@@ -80,3 +80,9 @@ export interface HomeZone { name: string; placements: HomePlacement[] }
 ```
 
 Examples: [`F09_examples/`](F09_examples/). Related Products is deferred. F07/F08 `priorityCoverage` remains a separate follow-up and is not included in F09 responses.
+
+## Cold-start highlights
+
+The home response includes `highlights: [{key, products}]`, using the existing public ProductCard. With an active campaign it is an empty array. With `fallbackType=DEFAULT_CATALOG`, nonempty sections may include `PUSH_PRIORITY`, `SEASONAL`, and `NEW_ARRIVALS`, in that order. Each section contains at most eight ACTIVE, non-deleted, sellable products.
+
+PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with positive remaining quantity and `pushDay <= today <= expiryDate`. Missing push days are excluded. Each product appears once, ordered by the earliest qualifying expiry then productId. SEASONAL requires an assigned season active on the Store-local date, inclusive, ordered by productId. NEW_ARRIVALS is ordered by product id descending as the order in which products were added; there is no creation timestamp. The Store calendar defaults to Asia/Ho_Chi_Minh. No inventory quantities or cost fields are exposed. See DEC-20261130-02.

@@ -33,7 +33,8 @@ public final class StorefrontContracts {
             @Schema(description = "Opaque F10 key, present only for a BUNDLE block on the active selected Layout B")
             String bundleKey) {}
     public record HomeZone(String name, List<HomePlacement> placements) {}
+    public record Highlight(String key, List<ProductCard> products) {}
     public record HomeView(StoreSummary store, String campaignName,
             @Schema(types = {"string", "null"}) String fallbackType,
-            List<HomeZone> zones, List<CatalogCategory> catalog) {}
+            List<HomeZone> zones, List<CatalogCategory> catalog, List<Highlight> highlights) {}
 }

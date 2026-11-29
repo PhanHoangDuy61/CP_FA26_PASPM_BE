@@ -16,10 +16,10 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [F06 Recommendations](#f06) | 18 | 9 | 8 | 1 | 6 | 2 | 8 | 1 | 1 | 0 | 0 |
 | [F07 Layout simulator](#f07) | 15 | 11 | 3 | 1 | 3 | 6 | 3 | 1 | 2 | 0 | 0 |
 | [F08 Campaigns and simulated A/B](#f08) | 19 | 13 | 4 | 2 | 1 | 6 | 3 | 1 | 7 | 0 | 1 |
-| [F09 Public storefront](#f09) | 16 | 8 | 6 | 2 | 4 | 2 | 3 | 3 | 1 | 1 | 2 |
+| [F09 Public storefront](#f09) | 18 | 10 | 6 | 2 | 5 | 2 | 4 | 3 | 1 | 1 | 2 |
 | [F10 Bundle cart](#f10) | 16 | 10 | 6 | 0 | 4 | 4 | 4 | 2 | 1 | 1 | 0 |
 | [F11 Dashboard](#f11) | 9 | 4 | 4 | 1 | 4 | 0 | 2 | 1 | 0 | 0 | 2 |
-| **Total** | **252** | **143** | **86** | **23** | **69** | **57** | **67** | **29** | **18** | **6** | **6** |
+| **Total** | **254** | **145** | **86** | **23** | **70** | **57** | **68** | **29** | **18** | **6** | **6** |
 
 ## F01
 
@@ -3455,7 +3455,7 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 
 ## F09
 
-**Public storefront** — 16 cases.
+**Public storefront** — 18 cases.
 
 | ID | Title | Priority | Type |
 |---|---|---|---|
@@ -3475,6 +3475,8 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [TC-F09-014](#tc-f09-014) | Public Store shows icon and banner URLs | Medium | functional |
 | [TC-F09-015](#tc-f09-015) | Customer homepage: sign-in button, stores directory, featured products, Store-local categories | Medium | UI |
 | [TC-F09-016](#tc-f09-016) | Product page: Thường được mua cùng (FBT) and Có thể bạn cũng thích (CROSS_SELL) | Medium | UI |
+| [TC-F09-017](#tc-f09-017) | Cold-start push-day boundaries | High | boundary |
+| [TC-F09-018](#tc-f09-018) | Cold-start season and new arrivals | High | functional |
 
 ### TC-F09-001
 
@@ -3714,6 +3716,36 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Steps | 1. Open the product page of P1<br>2. Add P2 to the cart as the End Customer (the cart page version is stale in a second tab: add again after the conflict)<br>3. As a guest, press Thêm vào giỏ on P2<br>4. Open the product page of P5 |
 | Expected result | `Thường được mua cùng` shows P2 and P3 and `Có thể bạn cũng thích` shows P4 (never P1 itself, no duplicates, at most 8 per section); each card shows its price and `Còn hàng` or `Hết hàng`, and P3's add button is disabled. Adding P2 uses the versioned Store cart (If-Match): a stale version shows `Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.`, the cart reloads without repeating the POST, the next add shows `Đã cập nhật giỏ hàng.` and the cart count is 1. A guest is sent to the sign-in page. P5 shows neither section. |
 | Priority / type | Medium / UI |
+| Status | NOT RUN |
+
+### TC-F09-017
+
+**Cold-start push-day boundaries**
+
+| Field | Value |
+|---|---|
+| Trace | FR-09.5; DEC-20261130-02 |
+| Role | Guest |
+| Preconditions | ACTIVE Store without transactions or active campaign |
+| Test data | Batches before/on push day, on/after expiry, null push day, blocked and deleted products |
+| Steps | 1. GET storefront home |
+| Expected result | Only sellable expiry-tracked products whose push day has arrived and expiry has not passed appear once in PUSH_PRIORITY, ordered by expiry then productId. |
+| Priority / type | High / boundary |
+| Status | NOT RUN |
+
+### TC-F09-018
+
+**Cold-start season and new arrivals**
+
+| Field | Value |
+|---|---|
+| Trace | FR-09.5; DEC-20261130-02 |
+| Role | Guest |
+| Preconditions | ACTIVE Store without active campaign |
+| Test data | Assigned active and inactive seasons; sellable and unavailable products |
+| Steps | 1. GET storefront home<br>2. Activate a campaign and GET home again |
+| Expected result | SEASONAL contains sellable assigned products ordered by productId; NEW_ARRIVALS orders productId descending; each section has at most eight. Active campaign highlights is empty. |
+| Priority / type | High / functional |
 | Status | NOT RUN |
 
 ## F10

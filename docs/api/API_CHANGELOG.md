@@ -333,3 +333,7 @@ No endpoint, DTO, authorization or idempotency-key change. Invalid overlong orde
 ## 2026-10-26 — F04 Excel import (stacked on CSV/V12 correction)
 
 Added `POST /api/transactions/imports/excel`, StoreAdmin multipart `file`, 201 ImportSummary. Reuses all CSV validation, history/error reads, transaction atomicity and CSV_UPLOAD idempotency; no historical label changes. Accepts one nonempty worksheet, seven ordered headers and text IDs/SKU/offset timestamp. [Approved contract and templates](../features/F04/F04_EXCEL_FORMAT_CONTRACT.md). Runtime OpenAPI now includes the actual new route. Shared-money bounds reject hostile exponent expansion before setScale while preserving valid DECIMAL(12,2) values.
+
+## 2026-11-30 — F09 cold-start highlights
+
+The storefront home response gains the additive `highlights` array. See [F09 API](F09_STOREFRONT_API.md#cold-start-highlights) and DEC-20261130-02. No routes or operation counts change.
