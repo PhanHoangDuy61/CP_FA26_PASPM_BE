@@ -15,7 +15,7 @@ Start with current canonical API/handoff and the feature index. `reference*` con
 | F10 | Ordinary cart and whole-bundle add implemented on the stacked F10 Part 2 branch (6 operations) | [API](../api/F10_BUNDLE_CART_API.md) · [handoff](../frontend_handoff/F10_HANDOFF.md) |
 | F11 | Dashboard Backend implemented on the stacked F11 branch (2 operations plus existing F08 reads) | [API](../api/F11_DASHBOARD_API.md) · [handoff](../frontend_handoff/F11_HANDOFF.md) |
 
-The [runtime export](../api/openapi.json) covers **118 paths / 147 operations** on the F11 branch, up from 112 paths / 139 operations on dev. See the [review register](../requirements/README.md#documentation-review-register).
+The [runtime export](../api/openapi.json) covers **120 paths / 150 operations** with F02 product image upload, up from 118 paths / 147 operations on the previous export. See the [review register](../requirements/README.md#documentation-review-register).
 
 ## Shared authentication dependency
 
