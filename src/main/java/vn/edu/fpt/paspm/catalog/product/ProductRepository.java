@@ -11,6 +11,7 @@ import vn.edu.fpt.paspm.catalog.CatalogContracts.CategoryView;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.ProductPage;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.ProductView;
 import vn.edu.fpt.paspm.catalog.product.persistence.ProductMetadataPersistence;
+import vn.edu.fpt.paspm.common.ApiException;
 
 @Repository
 public class ProductRepository {
@@ -108,6 +109,32 @@ public class ProductRepository {
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM inventory_batch WHERE product_id=? AND expiry_date IS NULL",
                 Integer.class, productId);
         return count != null && count > 0;
+    }
+
+    public boolean hasEffectivePromotion(int storeId, int productId, java.time.Instant now) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM campaign_promotion p
+                JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
+                WHERE p.store_id=? AND c.status='ACTIVE' AND p.starts_at<=? AND p.ends_at>?
+                  AND ((p.promotion_type='PRODUCT' AND p.product_id=?) OR
+                       (p.promotion_type='BUNDLE' AND EXISTS (
+                           SELECT 1 FROM layout_placement lp
+                           WHERE lp.store_id=p.store_id AND lp.layout_id=p.layout_id
+                             AND lp.zone='BUNDLE' AND lp.block_no=p.block_no AND lp.product_id=?)))
+                """, Integer.class, storeId, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now),
+                productId, productId);
+        return count != null && count > 0;
+    }
+
+    public void lockStoreAndProductForPriceUpdate(int storeId, int productId) {
+        if (jdbc.query("SELECT store_id FROM store WHERE store_id=? FOR UPDATE",
+                (rs, row) -> rs.getInt(1), storeId).isEmpty()) {
+            throw new ApiException(404, "Store not found");
+        }
+        if (jdbc.query("SELECT product_id FROM product WHERE store_id=? AND product_id=? FOR UPDATE",
+                (rs, row) -> rs.getInt(1), storeId, productId).isEmpty()) {
+            throw new ApiException(404, "Product not found");
+        }
     }
 
     public boolean updateStatus(int storeId, int id, String status) {

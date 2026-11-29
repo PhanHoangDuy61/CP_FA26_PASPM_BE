@@ -44,10 +44,13 @@ Every public Store object has two nullable image URLs: `GET /api/storefront/stor
 ```text
 productId, name, description, imageUrl, unit, sellingPrice,
 category { categoryId, name } | null,
-availability: AVAILABLE | OUT_OF_STOCK
+availability: AVAILABLE | OUT_OF_STOCK,
+promotion { referencePrice, discountAmount, promotionalPrice, startsAt, endsAt } | omitted
 ```
 
 `imageUrl` is an optional absolute HTTP(S) URL; upload is not implemented. `description` is optional (maximum 2,000 characters). Availability is a summary only (FR-09.3): `AVAILABLE` when the product has sellable stock, otherwise `OUT_OF_STOCK`; no quantity is returned. It uses Store-local today (`paspm.store-time-zone`, default `Asia/Ho_Chi_Minh`) and counts ACTIVE batches with positive remaining quantity whose expiry date is today or later: a batch is still sellable on its expiry date and expired only the day after (DEC-20261124-01). Soft-deleted Products are never AVAILABLE. Non-expiring Products may use batches without an expiry; when `requiresExpiry=true`, a missing-expiry batch contributes no sellable quantity.
+
+The optional `promotion` is emitted only while the matching campaign is ACTIVE and `startsAt <= now < endsAt`. It exposes the frozen reference price, discount amount, final promotional price and effective instants; it never exposes cost or inventory data. Without an effective offer, the field is omitted and `sellingPrice` remains the standard F02 price. Bundle placements similarly expose an optional `promotion` with the frozen bundle reference price, discount amount, final price and period; it is attached to that exact BUNDLE block. The price reference is frozen on Store Admin activation. Product promotions use `PROMOTION` placements; bundle offers use `BUNDLE + blockNo`. Offers do not stack.
 
 Product list query parameters follow F02 naming: `search` (name/description), `categoryId`, `page` (default 0), `pageSize` (default 20, maximum 100), `sortBy=name|sellingPrice` (default `name`), and `sortDirection=asc|desc` (default `asc`). Only ACTIVE, non-deleted Products are returned (soft-deleted Products are excluded before pagination). The response is `StorefrontProductPage {items,page,pageSize,totalElements}`, a distinct schema from the authenticated F02 `ProductPage`.
 
@@ -55,7 +58,7 @@ Product list query parameters follow F02 naming: `search` (name/description), `c
 
 `GET /home` returns `{store,campaignName,fallbackType,zones,catalog}`.
 
-- If an ACTIVE campaign exists, only `selected_layout_id` is read. The selected layout must be READY. Layout contents are emitted in stored zone/block/position order, one `HomePlacement` per zone and block. Since F07 product-level Layout B (DEC-20261125-01, `dev` `5436bf7`), `HomePlacement.type` is the zone name (`BUNDLE`, `CROSS_SELL`, `FBT` or `BANNER`); `BASELINE` is no longer emitted.
+- If an ACTIVE campaign exists, only `selected_layout_id` is read. The selected layout must be READY. Layout contents are emitted in stored zone/block/position order, one `HomePlacement` per zone and block. Since F07 product-level Layout B (DEC-20261125-01, `dev` `5436bf7`), `HomePlacement.type` is the zone name (`BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` or `PROMOTION`); `BASELINE` is no longer emitted.
 - On the F10 Part 2 branch, every `BUNDLE` block on the selected READY Layout B has an optional-in-schema opaque `HomePlacement.bundleKey`. The block remains visible even when all components are out of stock. Its public Product cards include ACTIVE, non-deleted components and their current availability. If all components are hidden, `products` is empty. Other placements omit `bundleKey`. The key is valid only for its Store, campaign, layout revision and block. Pass it to the [F10 add-bundle API](F10_BUNDLE_CART_API.md). Reload the homepage on `BUNDLE_UNAVAILABLE`.
 - In other zones and on Layout A, each placed product is checked on its own. A block is omitted only when none of its products pass. A product passes when it is ACTIVE, not soft-deleted, has no missing required-expiry metadata and has at least 1 sellable unit. A product placed from a recommendation also needs that recommendation APPROVED, from the selected snapshot, still containing the product, and stock at or above its captured F06 `minimumSellableQuantity`. The response does not expose recommendation ids, policy/evidence, review status/history, or utility.
 - When there is no ACTIVE campaign, the response has `fallbackType=DEFAULT_CATALOG`, no zones, and ACTIVE, non-deleted Products grouped by category; within each category products sort by name and then `productId`. This is not baseline A.
@@ -66,7 +69,7 @@ F06 permits BANNER recommendations to contain a singleton or larger product patt
 
 ## Example response shapes
 
-See [`../frontend_handoff/F09_examples/`](../frontend_handoff/F09_examples/) for synthetic Store list, active/fallback homepage, product list/detail, bundle and error examples. Related Products is deferred. The separate [F10 cart API](F10_BUNDLE_CART_API.md) handles cart writes. Checkout, payment, orders, discounts, image upload and priority-coverage calculation are outside F09.
+See [`../frontend_handoff/F09_examples/`](../frontend_handoff/F09_examples/) for synthetic Store list, active/fallback homepage, product list/detail, bundle and error examples. Related Products is deferred. The separate [F10 cart API](F10_BUNDLE_CART_API.md) handles cart writes. Checkout, payment, orders, image upload and priority-coverage calculation are outside F09. Public promotion display is read-only; promotion management is in F07/F08, and bundle discounts are applied by the F10 cart service.
 
 ## Verification scope
 

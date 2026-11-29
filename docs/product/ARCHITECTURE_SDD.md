@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Project | PASPM (FA26SE048) |
-| Version / date | 0.4 — 2026-11-20 (synced with `dev` @ `636952b`) |
+| Version / date | 0.4 — promotion and bundle-pricing supplement 2026-11-29 (unreleased branch) |
 | Baseline | Backend `dev` @ `530651b` (repo `PhanHoangDuy61/CP_FA26_PASPM_BE`); frontend `ThaiTuKien1012/FE-FA26` `dev` @ `86d677d` |
 | Audited against code | `530651bad5b02d90bcb48ecffaf7fa5a0f6b0b7e`, see (audit report kept outside the repo, 2026-11-19) |
 | Synced with | `dev` @ `636952b` (2026-11-20): F02 update `d22f735`; PR #20 (decisions); PR #21 (F04 Excel); PR #22 (zone caps, top-K baseline, equal-size simulation, DEC-20261119-06); PR #23 (SPMF whole-đồng fallback, DEC-20261119-05); PR #25 (agent kit). Checked for these changes only, not a full re-audit |
@@ -57,11 +57,11 @@ PASPM is **one web application**: a React single-page app and a single Spring Bo
 | 11 | Schedule dispatcher | Turns due occurrences into a snapshot plus a request (SYSTEM_SCHEDULER principal). Enable returns **503** | PARTIAL |
 | 12 | SPMF child process | Runs EFIM with heap, time, output and log limits. Output limit is enforced by the kernel on Linux and macOS, by polling on Windows | DONE |
 | 13 | Recommendation rules | BUNDLE / CROSS_SELL / FBT / BANNER from frozen evidence, live eligibility and fingerprint | DONE |
-| 14 | Layout & campaign | Baseline A, layout B revisions, zone policy, utility score, campaign lifecycle, offline replay simulation, active-layout projection | DONE (API); frozen priority coverage merged in PR #32 (`516183d`) |
-| 15 | Persistence | Hybrid: JPA for products and categories, JDBC (`JdbcTemplate`) for everything else | DONE |
+| 14 | Layout & campaign | Baseline A, layout B revisions, configurable zones, campaign lifecycle, offline replay, campaign promotion management and activation-time price freeze | Existing API plus additive promotion implementation on current branch |
+| 15 | Persistence | Hybrid: JPA for products and categories, JDBC (`JdbcTemplate`) for everything else; offer and cart-group data use JDBC | DONE |
 | 16 | Deployment / legacy recovery | Flyway callback and recovery of legacy utility-matrix data | DONE |
-| 17 | Storefront public API | Anonymous read by `storeSlug` (= `store.slug`), ACTIVE Stores only, non-deleted ACTIVE products | DONE (API, MVP; DEC-20261125-04) |
-| 18 | Cart service plus `storefront_event` | Customer cart and item events | Part 1 implemented on `Khoi/feat/f10-cart-core`; whole-bundle add **PLANNED** |
+| 17 | Storefront public API | Anonymous read by `storeSlug` (= `store.slug`), ACTIVE Stores only, non-deleted ACTIVE products, effective promotion display | Existing API plus additive offer fields on current branch |
+| 18 | Cart service plus `storefront_event` | Customer cart, item/bundle events, per-add bundle groups and temporary promotion pricing | Part 1/2 plus promotion changes on current branch; no reservation or checkout |
 | 19 | Dashboard | Aggregates for F11: snapshot weighted utility, `comparison_report` results, `storefront_event` bundle counts | Backend implemented on the stacked F11 branch |
 
 ## 3. Module (package) map
@@ -121,7 +121,7 @@ sequenceDiagram
 
 ### 5.1 Migrations
 
-Never edit V1–V26. New migrations start at **V32** (V27 is taken by Store management, V28 by product soft delete, V29 by the old F09 merge on `dev`, V30 by the F09 cleanup, V31 reserved for F10).
+Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes V1–V31.
 
 | Version | Purpose |
 |---|---|
@@ -147,10 +147,13 @@ Never edit V1–V26. New migrations start at **V32** (V27 is taken by Store mana
 | V28 | `product`: `deleted_at TIMESTAMP NULL`, `deleted_by INT NULL` (FK `app_user`), CHECK both-or-neither, index `(store_id, deleted_at)`. Nothing is backfilled — DEC-20261124-03 |
 | V29 *(Java)* | Old F09 merge on `dev` (`68d6f0b`), kept unchanged: `store.store_slug` (backfilled, unique `uq_store_store_slug`), `store.storefront_enabled BOOLEAN NOT NULL DEFAULT FALSE`, `product.image_url VARCHAR(2048) NULL`, `product.description TEXT NULL` |
 | V30 | Drops `uq_store_store_slug`, `store.store_slug` and `store.storefront_enabled`. F09 uses `store.slug` and `store.status`; `product.image_url`/`description` stay — DEC-20261125-04 (addendum "Migrations") |
+| V31 | F10 `shopping_cart`, `shopping_cart_item`, `storefront_event` |
+| V32 | Adds `PROMOTION` to the placement zone constraint and creates Store/campaign/layout-scoped `campaign_promotion`, including frozen reference price/cost/final price, effective period, version and below-cost audit |
+| V33 | Adds `shopping_cart_bundle_group` and `shopping_cart_bundle_component` to persist each bundle-add attempt, per-component contribution, exact layout revision and optional promotion |
 
 ### 5.2 Tables
 
-There are **45 tables**: 31 from V1–V19, plus 2 (V20), 8 (V23) and 4 (V25), with 100 foreign keys. The 31 are 29 from the SQL migrations plus `utility_matrix_item_legacy_v5` and `utility_snapshot_storage`, which `LegacyRecoverySchema` creates when V11 runs. The recovery-only tables `utility_legacy_recovery_journal` and `utility_matrix_item_f04_stage` exist only on the legacy recovery path and are not counted.
+There are **51 tables** on this branch: the 45-table documented V1–V30 baseline, 3 from V31, 1 from V32 and 2 from V33; these migrations add 13 foreign-key constraints (113 total by static migration count). The original 31-table subset is 29 SQL-migration tables plus `utility_matrix_item_legacy_v5` and `utility_snapshot_storage`, which `LegacyRecoverySchema` creates when V11 runs. Recovery-only tables `utility_legacy_recovery_journal` and `utility_matrix_item_f04_stage` exist only on the legacy recovery path and are not counted.
 
 | Area | Tables |
 |---|---|
@@ -162,6 +165,8 @@ There are **45 tables**: 31 from V1–V19, plus 2 (V20), 8 (V23) and 4 (V25), wi
 | Recommendation | `recommendation_rule_config`, `recommendation`, `recommendation_item`, `recommendation_source`, `recommendation_review_history` |
 | Layout & campaign | `campaign`, `campaign_history`, `storefront_layout`, `storefront_layout_revision`, `layout_placement`, `comparison_report`, `comparison_report_layout`, `comparison_report_transaction` |
 | V31 (F10 Part 1 branch) | `shopping_cart`, `shopping_cart_item`, `storefront_event` |
+| Campaign offers (V32) | `campaign_promotion` |
+| Cart bundle groups (V33) | `shopping_cart_bundle_group`, `shopping_cart_bundle_component` |
 
 ### 5.3 Data invariants
 
@@ -170,6 +175,8 @@ There are **45 tables**: 31 from V1–V19, plus 2 (V20), 8 (V23) and 4 (V25), wi
 - **Versioned JSON.** Frozen JSON columns carry `scoringVersion` and are never rewritten. Readers keep the legacy record types.
 - **Optimistic concurrency.** Versioned rows (configurations, seasons, recommendations, layouts, campaigns, schedules) use `version` / `expectedVersion`, and a stale version returns 409.
 - **Idempotency.** Mining requests use `(store_id, request_key)` and imports use an idempotency key. Recommendation identity is `(store_id, identity_hash)`.
+- **Promotions.** Standard Product prices and historical transaction rows remain unchanged. The activation transaction freezes reference selling price, cost and final price. Active offers require an ACTIVE campaign and `starts_at <= now < ends_at`; overlapping Product/time offers are rejected, not stacked.
+- **Bundle cart groups.** Each bundle add creates a separate group. V33 records required and actually added component quantities. Reconciliation removes contributions from newest groups first; incomplete groups do not receive bundle discounts or become complete through a later ordinary Product add.
 
 ### 5.4 State machines
 
@@ -227,19 +234,20 @@ flowchart LR
 
 - **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 35; older V1 layouts hold every product).
 - **Layout B** is built per product with optional F06 provenance, within the configured zone capacities. One source recommendation may be split across placements, and manual placement source is null. F06 evidence and Layout A are immutable.
-- **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT` and `BANNER`. Capacities are configured in `application.yml` since PR #22, and environment-overridable: BANNER 3 blocks / 3 products, BUNDLE 4 / 16, CROSS_SELL 2 / 8, FBT 2 / 8, BASELINE 35 / 35.
+- **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 3/3, BUNDLE 4/16, CROSS_SELL 2/8, FBT 2/8, PROMOTION 4/16, BASELINE 35/35 blocks/products.
 - **Score** = Σ weighted utility of the distinct products shown.
 - **Simulation** runs only on a DRAFT campaign. It replays later eligible transactions that are not in the snapshot, and stores the dataset hash, the transaction ids and the assumptions. Since PR #22 (`OFFLINE_REPLAY_V2`), B is compared with the top-N prefix of A, where N = products in B.
 - **Activation** locks the Store row, rechecks validity, ends the previously active campaign and records history.
+- **Campaign promotions** use a separate `campaign_promotion` row. A Product offer points to one product in PROMOTION; a bundle offer points to BUNDLE + blockNo. Store Admin activation freezes all prices and records below-cost approval when explicitly confirmed.
 - **Priority coverage (OFFLINE_REPLAY_V4):** distinct displayed products with W > 1 divided by the distinct products displayed. The service reads W from the frozen campaign snapshot and saves the rate and denominator in `comparison_report_layout`. Layout views use their complete placement list, and reports use the actual A prefix and full B. Historical reports are read as stored.
 
 ### 6.5 Storefront (F09 — DONE, MVP) and cart (F10 Part 2 branch)
 
 - `StorefrontController` (anonymous GETs, permitted in `SecurityConfig`) resolves `storeSlug` = `store.slug` of an ACTIVE Store to the active campaign's selected READY layout. With no ACTIVE campaign it returns `DEFAULT_CATALOG` (ACTIVE, non-deleted products by category), not baseline A.
 - Public DTOs carry no cost or batch data. `availability` is computed with aggregate queries.
-- The cart is per customer and per Store. Every mutation checks the optimistic version from If-Match.
+- The cart is per customer and per Store. Every mutation checks the optimistic version from If-Match. V33 group contributions are reconciled on line reduction/deletion and on cart clear.
 - Whole-bundle add binds the opaque F09 key to Store, campaign, layout revision and block. The cart transaction serializes on the customer and Store rows. The Store lock is shared with F08 campaign lifecycle writes. Success adds eligible components as ordinary Product lines, advances the cart version and records one event. An all-zero result commits only a rejection event.
-- F10 Part 1 migration V31 creates `shopping_cart`, `shopping_cart_item` and `storefront_event`. F11 reads snapshot, comparison report and bundle event aggregates without a separate schema. Migrations after V31 start at V32. See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md).
+- V31 creates cart/event rows, V32 campaign offers, and V33 per-add groups/components. F11 reads snapshot, comparison report and bundle event aggregates without a separate schema. See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md) and [DEC-20261129-01](../decisions/2026-11-29/DEC-20261129-01-campaign-promotions-and-bundle-discounts.md).
 
 ## 7. Cross-cutting concerns
 
@@ -313,7 +321,9 @@ The tables below were written against the V1–V19 state and `dev` @ `530651b`; 
 | R2-08.07 / R2-07.07 Seq & Class AD07 | Rewrite — done 2026-11-26 (ROC-20261126-012) | `MetricType {UTILITY, CTR, CONVERSION, ESTIMATED_REVENUE}` becomes `OfflineLayoutSimulation` with hitRate, bundleConversion, capturedUtility and priorityCoverage. Report tables: `comparison_report`, `_layout`, `_transaction`. Done: the class page now shows `LayoutCampaignService`, `OfflineLayoutSimulation`, `LayoutRules`, `CampaignReportView`, `ReportLayoutView`, `RatioMetric` instead of `MetricType`; the sequence shows the synchronous replay |
 | R2-08.08 / R2-07.08 Seq & Class AD08 | Keep (planned) | Align `CartService.addBundle` with the F10 plan (If-Match, partial adds, `storefront_event`) |
 
-### 9.2 ERD (V1–V19 → V26) — done 2026-11-19; committed 2026-11-26 as `PASPM_ERD_V1_V26.drawio` and extended to V30 in `PASPM_ERD_V1_V30.drawio` (DEC-20261126-01)
+### 9.2 ERD — V1–V30 draw.io baseline; focused V31–V33 overlay on this branch
+
+The maintained full-system `PASPM_ERD_V1_V30.drawio` remains the merged `dev` baseline. This branch's focused `docs/diagrams/mermaid/layout-campaign-erd.mmd` adds V31 cart/events, V32 campaign offers and V33 per-add bundle groups/components. It is not a full-system V33 export; the schema source of truth is the Flyway migration set. The focused diagram must be used together with the baseline ERD until the full Draw.io model is regenerated.
 
 The file in `outputs/diagrams/` has 9 pages (the 8 listed plus the new Layout & Campaign page). Its Logical ERD draws 45 tables and 100 relationship edges, matching §5.2 and §10.
 

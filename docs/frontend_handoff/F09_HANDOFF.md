@@ -23,6 +23,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 - [ ] Render the selected active layout only; DRAFT, PUBLISHED-but-not-active and ENDED campaigns are not public.
 - [ ] When `fallbackType=DEFAULT_CATALOG`, render category groups and their name-then-productId sorted products.
 - [ ] Render `BUNDLE`, `CROSS_SELL`, `FBT` and `BANNER` placement types. Only `fallbackType` identifies the catalog fallback.
+- [ ] Render `PROMOTION` as its own zone; do not map it to `BANNER`.
 - [ ] Treat omitted products or blocks as no longer eligible; do not infer why from private F06 evidence.
 - [ ] If an active layout returns `503` because capacities are unconfigured, show a generic unavailable state and retry later. Do not show the internal configuration error to shoppers.
 
@@ -34,6 +35,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 - [ ] Render `imageUrl` only as a URL; upload is not supported.
 - [ ] Use `productId` for detail navigation. Cross-Store, INACTIVE and soft-deleted Products return 404.
 - [ ] Do not show SKU, cost, batch/expiry data, F03 scores, utility, or review information.
+- [ ] If `promotion` is present, show its `promotionalPrice`, `referencePrice`, `discountAmount`, `startsAt` and `endsAt`. Keep `sellingPrice` as the standard F02 price; do not persist a display promotion as the regular price. The API omits offers unless the campaign is ACTIVE and `startsAt <= now < endsAt`.
 
 ### Bundles
 
@@ -67,16 +69,20 @@ export interface ProductCard {
   unit: string; sellingPrice: number;
   category: { categoryId: number; name: string } | null;
   availability: Availability;
+  promotion?: { referencePrice: number; discountAmount: number; promotionalPrice: number;
+    startsAt: string; endsAt: string };
 }
 export interface StorefrontProductPage {
   items: ProductCard[]; page: number; pageSize: number; totalElements: number;
 }
 export interface HomePlacement {
-  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER'; // the zone name
+  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER' | 'PROMOTION'; // the zone name
   blockNo: number; startPosition: number; products: ProductCard[];
   bundleKey?: string;
+  promotion?: { referencePrice: number; discountAmount: number; promotionalPrice: number;
+    startsAt: string; endsAt: string };
 }
 export interface HomeZone { name: string; placements: HomePlacement[] }
 ```
 
-Examples: [`F09_examples/`](F09_examples/). Related Products is deferred. F07/F08 `priorityCoverage` remains a separate follow-up and is not included in F09 responses.
+Examples: [`F09_examples/`](F09_examples/). A bundle promotion is attached to its exact BUNDLE placement. F10 applies eligible bundle discounts in the cart; homepage prices are public display data only, not a reservation or checkout quote. Related Products is deferred. F07/F08 `priorityCoverage` remains a separate follow-up and is not included in F09 responses.

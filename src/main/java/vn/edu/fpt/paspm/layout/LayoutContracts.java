@@ -33,7 +33,7 @@ public final class LayoutContracts {
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record PlacementRequest(
             @NotNull @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer productId,
-            @Schema(allowableValues = {"BANNER", "BUNDLE", "CROSS_SELL", "FBT"})
+            @Schema(allowableValues = {"BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
             @NotBlank String zone,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int blockNo,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int position,
@@ -41,7 +41,9 @@ public final class LayoutContracts {
             @Positive Long sourceRecommendationId) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
-    public record TransitionRequest(@NotNull @Positive Long expectedVersion) {}
+    public record TransitionRequest(@NotNull @Positive Long expectedVersion,
+            @Schema(description = "Required as true by a Store Admin when activation would set a promotion below cost")
+            Boolean confirmBelowCost) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record DecisionRequest(

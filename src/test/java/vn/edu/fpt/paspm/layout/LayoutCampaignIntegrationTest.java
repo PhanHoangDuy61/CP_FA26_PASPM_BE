@@ -65,6 +65,7 @@ class LayoutCampaignIntegrationTest {
     String adminToken;
     String foreignToken;
     int merchantUserId;
+    int adminUserId;
     LocalDate trainingDay;
     LocalDate today;
 
@@ -554,7 +555,113 @@ class LayoutCampaignIntegrationTest {
         var caps = new java.util.HashMap<String, List<Integer>>();
         for (JsonNode zone : policy.path("zones")) caps.put(zone.path("zone").asText(), List.of(zone.path("maxBlocks").asInt(), zone.path("maxProducts").asInt()));
         assertEquals(java.util.Map.of("BASELINE", List.of(35, 35), "BANNER", List.of(3, 3), "BUNDLE", List.of(4, 16),
-                "CROSS_SELL", List.of(2, 8), "FBT", List.of(2, 8)), caps);
+                "CROSS_SELL", List.of(2, 8), "FBT", List.of(2, 8), "PROMOTION", List.of(4, 16)), caps);
+    }
+
+    @Test
+    void promotionActivationFreezesPricesRequiresStoreAdminBelowCostConfirmationAndPublishesSafely() throws Exception {
+        int productId = products.get(0);
+        jdbc.update("UPDATE product SET cost_price=9 WHERE store_id=? AND product_id=?", storeId, productId);
+        JsonNode created = createCampaign(List.of());
+        long campaignId = created.path("campaignId").asLong();
+        long layoutB = created.path("layoutBId").asLong();
+        put("/api/layouts/" + layoutB + "/placements", merchantToken,
+                "{\"expectedVersion\":1,\"placements\":[{\"productId\":" + productId
+                        + ",\"zone\":\"PROMOTION\",\"blockNo\":1,\"position\":1,\"sourceRecommendationId\":null}]}")
+                .andExpect(status().isOk());
+        JsonNode promotion = createProductPromotion(campaignId, layoutB, productId, "20.00");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/layouts/" + layoutB + "/ready").header("Authorization", bearer(merchantToken))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":2}"))
+                .andExpect(status().isOk());
+        JsonNode decision = read(put("/api/campaigns/" + campaignId + "/decision", merchantToken,
+                "{\"expectedVersion\":1,\"decision\":\"CHOOSE_B\"}").andExpect(status().isOk()));
+        read(post("/api/campaigns/" + campaignId + "/promotions/validation", merchantToken, "{}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true)));
+        JsonNode published = read(post("/api/campaigns/" + campaignId + "/publish", merchantToken,
+                "{\"expectedVersion\":" + decision.path("version").asLong() + "}")
+                .andExpect(status().isOk()));
+
+        post("/api/campaigns/" + campaignId + "/activate", adminToken,
+                "{\"expectedVersion\":" + published.path("version").asLong() + "}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMOTION_BELOW_COST"));
+        assertNull(jdbc.queryForObject("SELECT reference_price FROM campaign_promotion WHERE promotion_id=?",
+                BigDecimal.class, promotion.path("promotionId").asLong()));
+
+        JsonNode active = read(post("/api/campaigns/" + campaignId + "/activate", adminToken,
+                "{\"expectedVersion\":" + published.path("version").asLong()
+                        + ",\"confirmBelowCost\":true}").andExpect(status().isOk()));
+        assertEquals("ACTIVE", active.path("status").asText());
+        assertEquals(new BigDecimal("10.00"), jdbc.queryForObject(
+                "SELECT reference_price FROM campaign_promotion WHERE promotion_id=?", BigDecimal.class,
+                promotion.path("promotionId").asLong()));
+        assertEquals(new BigDecimal("9.00"), jdbc.queryForObject(
+                "SELECT reference_cost FROM campaign_promotion WHERE promotion_id=?", BigDecimal.class,
+                promotion.path("promotionId").asLong()));
+        assertEquals(new BigDecimal("8.00"), jdbc.queryForObject(
+                "SELECT final_price FROM campaign_promotion WHERE promotion_id=?", BigDecimal.class,
+                promotion.path("promotionId").asLong()));
+        assertEquals(adminUserId, jdbc.queryForObject(
+                "SELECT approved_by FROM campaign_promotion WHERE promotion_id=?", Integer.class,
+                promotion.path("promotionId").asLong()));
+
+        String slug = jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/storefront/" + slug + "/products/" + productId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(10))
+                .andExpect(jsonPath("$.promotion.referencePrice").value(10))
+                .andExpect(jsonPath("$.promotion.discountAmount").value(2))
+                .andExpect(jsonPath("$.promotion.promotionalPrice").value(8))
+                .andExpect(jsonPath("$.promotion.startsAt").isString())
+                .andExpect(jsonPath("$.costPrice").doesNotExist());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/products/" + productId).header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Layout product 1\",\"categoryId\":null,\"unit\":\"each\","
+                                + "\"requiresExpiry\":false,\"sellingPrice\":11,\"costPrice\":9,"
+                                + "\"status\":\"ACTIVE\",\"confirmSimilarName\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ACTIVE_PROMOTION_PRICE_LOCKED"));
+
+        JsonNode ended = read(post("/api/campaigns/" + campaignId + "/end", adminToken,
+                "{\"expectedVersion\":" + active.path("version").asLong() + "}").andExpect(status().isOk()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/storefront/" + slug + "/products/" + productId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(10))
+                .andExpect(jsonPath("$.promotion").doesNotExist());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/products/" + productId).header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Layout product 1\",\"categoryId\":null,\"unit\":\"each\","
+                                + "\"requiresExpiry\":false,\"sellingPrice\":11,\"costPrice\":9,"
+                                + "\"status\":\"ACTIVE\",\"confirmSimilarName\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(11));
+        assertEquals("ENDED", ended.path("status").asText());
+    }
+
+    @Test
+    void overlappingProductPromotionsBlockPublishWithActionableConflict() throws Exception {
+        int productId = products.get(0);
+        JsonNode created = createCampaign(List.of());
+        long campaignId = created.path("campaignId").asLong();
+        long layoutB = created.path("layoutBId").asLong();
+        put("/api/layouts/" + layoutB + "/placements", merchantToken,
+                "{\"expectedVersion\":1,\"placements\":[{\"productId\":" + productId
+                        + ",\"zone\":\"PROMOTION\",\"blockNo\":1,\"position\":1,\"sourceRecommendationId\":null}]}")
+                .andExpect(status().isOk());
+        createProductPromotion(campaignId, layoutB, productId, "10.00");
+        createProductPromotion(campaignId, layoutB, productId, "15.00");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/layouts/" + layoutB + "/ready").header("Authorization", bearer(merchantToken))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":2}"))
+                .andExpect(status().isOk());
+        JsonNode decision = read(put("/api/campaigns/" + campaignId + "/decision", merchantToken,
+                "{\"expectedVersion\":1,\"decision\":\"CHOOSE_B\"}").andExpect(status().isOk()));
+        post("/api/campaigns/" + campaignId + "/publish", merchantToken,
+                "{\"expectedVersion\":" + decision.path("version").asLong() + "}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROMOTION_VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("overlap")));
     }
 
     /** Adds 37 products to one training transaction: ranking becomes p1 (2 transactions), then p0, p2, new1..new37 by id. */
@@ -763,6 +870,23 @@ class LayoutCampaignIntegrationTest {
                 .andExpect(status().isCreated()));
     }
 
+    private JsonNode createProductPromotion(long campaignId, long layoutId, int productId,
+            String percent) throws Exception {
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("type", "PRODUCT");
+        body.put("productId", productId);
+        body.put("layoutId", layoutId);
+        body.put("blockNo", 1);
+        body.put("discountType", "PERCENT");
+        body.put("discountValue", new BigDecimal(percent));
+        body.put("startsAt", Instant.now().minusSeconds(60).toString());
+        body.put("endsAt", Instant.now().plusSeconds(3600).toString());
+        body.put("allowBelowCost", true);
+        body.put("belowCostReason", "PO-approved clearance test");
+        return read(post("/api/campaigns/" + campaignId + "/promotions", merchantToken,
+                json.writeValueAsString(body)).andExpect(status().isCreated()));
+    }
+
     private JsonNode campaign(long id) throws Exception {
         return read(get("/api/campaigns/" + id, merchantToken).andExpect(status().isOk()));
     }
@@ -837,6 +961,7 @@ class LayoutCampaignIntegrationTest {
                 role, scope, null, null);
         jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?", user.id());
         if ("MERCHANDISER".equals(role) && scope != null && scope == storeId) merchantUserId = user.id();
+        if ("STORE_ADMIN".equals(role) && scope != null && scope == storeId) adminUserId = user.id();
         return auth.token(users.findById(user.id())).accessToken();
     }
 

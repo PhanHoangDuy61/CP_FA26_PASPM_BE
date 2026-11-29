@@ -1,6 +1,9 @@
 package vn.edu.fpt.paspm.storefront;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -9,10 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import vn.edu.fpt.paspm.catalog.store.StoreImageUrls;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.PublicStore;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.StoreSummary;
+import vn.edu.fpt.paspm.storefront.StorefrontContracts.PromotionOffer;
 
 @Repository
 public class StorefrontRepository {
@@ -156,6 +161,66 @@ public class StorefrontRepository {
                             rs.getBoolean("missing_required_expiry"))), args.toArray());
         }
         return Map.copyOf(result);
+    }
+
+    public Map<Integer, PromotionOffer> activeProductPromotions(int storeId, List<Integer> productIds, Instant now) {
+        if (productIds.isEmpty()) return Map.of();
+        var result = new LinkedHashMap<Integer, PromotionOffer>();
+        List<Integer> ids = new TreeSet<>(productIds).stream().toList();
+        for (int start = 0; start < ids.size(); start += ID_CHUNK_SIZE) {
+            List<Integer> chunk = ids.subList(start, Math.min(start + ID_CHUNK_SIZE, ids.size()));
+            String placeholders = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            List<Object> args = new ArrayList<>();
+            args.add(storeId);
+            args.add(Timestamp.from(now));
+            args.add(Timestamp.from(now));
+            args.addAll(chunk);
+            jdbc.query("""
+                    SELECT p.product_id,p.reference_price,p.final_price,p.starts_at,p.ends_at
+                    FROM campaign_promotion p
+                    JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
+                    WHERE p.store_id=? AND c.status='ACTIVE' AND p.promotion_type='PRODUCT'
+                      AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
+                      AND p.product_id IN (
+                    """ + placeholders + ") ORDER BY p.product_id,p.promotion_id",
+                    (RowCallbackHandler) rs -> result.putIfAbsent(rs.getInt("product_id"),
+                            promotionOffer(rs)), args.toArray());
+        }
+        return Map.copyOf(result);
+    }
+
+    public PromotionOffer activeBundlePromotion(int storeId, long campaignId, long layoutId,
+            int blockNo, Instant now) {
+        return jdbc.query("""
+                SELECT p.reference_price,p.final_price,p.starts_at,p.ends_at
+                FROM campaign_promotion p
+                JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
+                WHERE p.store_id=? AND p.campaign_id=? AND p.layout_id=? AND p.block_no=?
+                  AND p.promotion_type='BUNDLE' AND c.status='ACTIVE'
+                  AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
+                ORDER BY p.promotion_id
+                """, rs -> rs.next() ? promotionOffer(rs) : null,
+                storeId, campaignId, layoutId, blockNo, Timestamp.from(now), Timestamp.from(now));
+    }
+
+    public Long activeBundlePromotionId(int storeId, long campaignId, long layoutId, int blockNo, Instant now) {
+        return jdbc.query("""
+                SELECT p.promotion_id
+                FROM campaign_promotion p
+                JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
+                WHERE p.store_id=? AND p.campaign_id=? AND p.layout_id=? AND p.block_no=?
+                  AND p.promotion_type='BUNDLE' AND c.status='ACTIVE'
+                  AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
+                ORDER BY p.promotion_id LIMIT 1
+                """, rs -> rs.next() ? rs.getLong(1) : null,
+                storeId, campaignId, layoutId, blockNo, Timestamp.from(now), Timestamp.from(now));
+    }
+
+    private static PromotionOffer promotionOffer(java.sql.ResultSet rs) throws java.sql.SQLException {
+        BigDecimal reference = rs.getBigDecimal("reference_price");
+        BigDecimal finalPrice = rs.getBigDecimal("final_price");
+        return new PromotionOffer(reference, reference.subtract(finalPrice).setScale(2, RoundingMode.HALF_UP),
+                finalPrice, rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant());
     }
 
     public ActiveLayout activeLayout(int storeId) {

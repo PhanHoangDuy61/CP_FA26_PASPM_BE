@@ -5,7 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -372,6 +374,117 @@ class CartIntegrationTest {
         assertEquals(2, count("shopping_cart_item"));
     }
 
+    @Test
+    void bundleDiscountIsAllocatedExactlyAndRevokedWhenAGroupBecomesIncomplete() throws Exception {
+        int first = product(storeId, false);
+        int second = product(storeId, false);
+        jdbc.update("UPDATE product SET selling_price=20 WHERE product_id=?", second);
+        batch(first, 10, "ACTIVE", null);
+        batch(second, 10, "ACTIVE", null);
+        Block block = activeBlock(List.of(first, second));
+        bundlePromotion(block, "30.00", "24.00");
+
+        String slug = jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId);
+        mvc.perform(get("/api/storefront/" + slug + "/home")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.zones[0].placements[0].promotion.referencePrice").value(30))
+                .andExpect(jsonPath("$.zones[0].placements[0].promotion.promotionalPrice").value(24));
+
+        String key = bundleKey();
+        bundle(key, 0).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cart.subtotal").value(24))
+                .andExpect(jsonPath("$.cart.savings").value(6))
+                .andExpect(jsonPath("$.cart.items[0].discountAmount").value(2))
+                .andExpect(jsonPath("$.cart.items[1].discountAmount").value(4));
+        bundle(key, 1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cart.subtotal").value(48))
+                .andExpect(jsonPath("$.cart.savings").value(12));
+
+        long firstLine = jdbc.queryForObject(
+                "SELECT item_id FROM shopping_cart_item WHERE store_id=? AND product_id=?",
+                Long.class, storeId, first);
+        quantity(firstLine, 1, 2).andExpect(status().isOk())
+                .andExpect(jsonPath("$.savings").value(6))
+                .andExpect(jsonPath("$.subtotal").value(44));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM shopping_cart_bundle_group
+                WHERE store_id=? AND cart_id=? AND complete=TRUE
+                """, Integer.class, storeId, cartId()));
+        jdbc.update("UPDATE campaign_promotion SET ends_at=? WHERE store_id=? AND campaign_id=?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), storeId, block.campaign());
+        mvc.perform(get("/api/storefront/" + slug + "/home")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.zones[0].placements[0].promotion").doesNotExist());
+
+        long secondLine = jdbc.queryForObject(
+                "SELECT item_id FROM shopping_cart_item WHERE store_id=? AND product_id=?",
+                Long.class, storeId, second);
+        call(delete(base + "/items/" + secondLine).header("If-Match", tag(3)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.savings").value(0))
+                .andExpect(jsonPath("$.subtotal").value(10));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM shopping_cart_bundle_group
+                WHERE store_id=? AND cart_id=? AND complete=TRUE
+                """, Integer.class, storeId, cartId()));
+    }
+
+    @Test
+    void partialBundleDoesNotBecomeDiscountEligibleAfterMissingComponentIsAddedSeparately() throws Exception {
+        int stocked = product(storeId, false);
+        int initiallyMissing = product(storeId, false);
+        batch(stocked, 5, "ACTIVE", null);
+        Block block = activeBlock(List.of(stocked, initiallyMissing));
+        bundlePromotion(block, "20.00", "15.00");
+
+        bundle(bundleKey(), 0).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cart.savings").value(0))
+                .andExpect(jsonPath("$.components[0].added").value(1))
+                .andExpect(jsonPath("$.components[1].added").value(0));
+        batch(initiallyMissing, 5, "ACTIVE", null);
+        add(initiallyMissing, 1, 1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.savings").value(0))
+                .andExpect(jsonPath("$.subtotal").value(20));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM shopping_cart_bundle_group
+                WHERE store_id=? AND cart_id=? AND complete=TRUE
+                """, Integer.class, storeId, cartId()));
+    }
+
+    @Test
+    void productPromotionDiscountsOnlyAtTheCurrentActiveCampaignPrice() throws Exception {
+        int promoted = product(storeId, false);
+        batch(promoted, 10, "ACTIVE", null);
+        Block block = activeBlock(List.of(promoted));
+        jdbc.update("UPDATE layout_placement SET zone='PROMOTION' WHERE store_id=? AND layout_id=?",
+                storeId, block.layout());
+        productPromotion(block, promoted, "10.00", "8.00", Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(3600));
+
+        add(promoted, 2, 0).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].discountAmount").value(4))
+                .andExpect(jsonPath("$.items[0].lineTotal").value(16))
+                .andExpect(jsonPath("$.savings").value(4))
+                .andExpect(jsonPath("$.subtotal").value(16));
+    }
+
+    @Test
+    void expiredProductPromotionIsHiddenAndDoesNotDiscountStorefrontCart() throws Exception {
+        int promoted = product(storeId, false);
+        batch(promoted, 10, "ACTIVE", null);
+        Block block = activeBlock(List.of(promoted));
+        jdbc.update("UPDATE layout_placement SET zone='PROMOTION' WHERE store_id=? AND layout_id=?",
+                storeId, block.layout());
+        Instant now = Instant.now();
+        productPromotion(block, promoted, "10.00", "8.00", now.minusSeconds(120), now.minusSeconds(60));
+        String slug = jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId);
+
+        mvc.perform(get("/api/storefront/" + slug + "/products/" + promoted))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(10))
+                .andExpect(jsonPath("$.promotion").doesNotExist());
+        add(promoted, 1, 0).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].discountAmount").value(0))
+                .andExpect(jsonPath("$.savings").value(0))
+                .andExpect(jsonPath("$.subtotal").value(10));
+    }
+
     private String bundleKey() throws Exception {
         return json.readTree(mvc.perform(get(base.substring(0, base.length() - "/cart".length()) + "/home")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.zones[0].placements[0].bundleKey").isString())
@@ -389,6 +502,33 @@ class CartIntegrationTest {
     }
 
     private record Block(long campaign, long layout, int snapshot, int actor) {}
+
+    private long bundlePromotion(Block block, String referencePrice, String finalPrice) {
+        return insertPromotion(block, "BUNDLE", null, "FIXED_PRICE", referencePrice,
+                referencePrice, finalPrice, null);
+    }
+
+    private long productPromotion(Block block, int productId, String referencePrice, String finalPrice,
+            Instant startsAt, Instant endsAt) {
+        return insertPromotion(block, "PRODUCT", productId, "FIXED_AMOUNT", "2.00",
+                referencePrice, finalPrice, new Instant[] {startsAt, endsAt});
+    }
+
+    private long insertPromotion(Block block, String type, Integer productId, String discountType,
+            String discountValue, String referencePrice, String finalPrice, Instant[] period) {
+        Instant startsAt = period == null ? Instant.now().minusSeconds(60) : period[0];
+        Instant endsAt = period == null ? Instant.now().plusSeconds(3600) : period[1];
+        jdbc.update("""
+                INSERT INTO campaign_promotion(store_id,campaign_id,promotion_type,product_id,layout_id,block_no,
+                    discount_type,discount_value,reference_price,reference_cost,final_price,starts_at,ends_at,
+                    activated_at,created_by,updated_by)
+                VALUES (?,?,?,?,?,1,?,?,?,0,?,?,?,CURRENT_TIMESTAMP,?,?)
+                """, storeId, block.campaign(), type, productId, block.layout(), discountType,
+                new BigDecimal(discountValue), new BigDecimal(referencePrice), new BigDecimal(finalPrice),
+                java.sql.Timestamp.from(startsAt), java.sql.Timestamp.from(endsAt), block.actor(), block.actor());
+        return jdbc.queryForObject("SELECT promotion_id FROM campaign_promotion WHERE store_id=? AND campaign_id=?",
+                Long.class, storeId, block.campaign());
+    }
 
     private Block activeBlock(List<Integer> products) {
         int actor = users.createPendingUser("Test merchandiser", UUID.randomUUID() + "@example.test",
@@ -491,6 +631,10 @@ class CartIntegrationTest {
 
     private long line() {
         return jdbc.queryForObject("SELECT item_id FROM shopping_cart_item WHERE store_id=?", Long.class, storeId);
+    }
+
+    private long cartId() {
+        return jdbc.queryForObject("SELECT cart_id FROM shopping_cart WHERE store_id=?", Long.class, storeId);
     }
 
     private String token(String role, Integer store) {

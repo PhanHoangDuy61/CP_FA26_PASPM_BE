@@ -3,6 +3,7 @@ package vn.edu.fpt.paspm.storefront;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 public final class StorefrontContracts {
@@ -25,13 +26,17 @@ public final class StorefrontContracts {
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store banner, null without one") String bannerUrl) {}
     public record ProductCategory(Integer categoryId, String name) {}
     public record ProductCard(int productId, String name, String description, String imageUrl,
-            String unit, BigDecimal sellingPrice, ProductCategory category, Availability availability) {}
+            String unit, BigDecimal sellingPrice, ProductCategory category, Availability availability,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PromotionOffer promotion) {}
+    public record PromotionOffer(BigDecimal referencePrice, BigDecimal discountAmount, BigDecimal promotionalPrice,
+            Instant startsAt, Instant endsAt) {}
     public record StorefrontProductPage(List<ProductCard> items, int page, int pageSize, long totalElements) {}
     public record CatalogCategory(Integer categoryId, String name, List<ProductCard> products) {}
     public record HomePlacement(String type, int blockNo, int startPosition, List<ProductCard> products,
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Opaque F10 key, present only for a BUNDLE block on the active selected Layout B")
-            String bundleKey) {}
+            String bundleKey,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PromotionOffer promotion) {}
     public record HomeZone(String name, List<HomePlacement> placements) {}
     public record HomeView(StoreSummary store, String campaignName,
             @Schema(types = {"string", "null"}) String fallbackType,

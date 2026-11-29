@@ -1,5 +1,12 @@
 # API Changelog
 
+## 2026-11-29 — Campaign promotions and bundle discounts (unreleased branch)
+
+- Added six F07/F08 operations under `/api/campaigns/{campaignId}/promotions`: create, list, read, update, delete and validate before publish/activation. Product offers use a PROMOTION placement; bundle offers target a BUNDLE block. Publish/activation validates Store/layout/target eligibility, price and cost, below-cost authorization, and overlapping product-offer periods.
+- Additive response fields expose only an effective product or bundle offer on the public F09 DTOs. F10 cart responses add discount/savings values; each bundle add has its own V33 group and only complete groups receive bundle discounts. Existing cart version, stock, cap and event semantics remain.
+- F02 `sellingPrice` remains the standard price and cannot be changed while an effective promotion is active. Transaction `unit_price` remains the actual price paid; F03/F05 never apply current offers to historical transactions.
+- OpenAPI runtime export: **121 paths / 153 operations** (baseline 118 / 147); six routes added, none removed. Promotion/cart response schemas are additive. Migrations: V32 promotions; V33 bundle-add groups/components. See [DEC-20261129-01](../decisions/2026-11-29/DEC-20261129-01-campaign-promotions-and-bundle-discounts.md), [F07/F08](F07_F08_LAYOUT_CAMPAIGN_API.md), [F09](F09_STOREFRONT_API.md), [F10](F10_BUNDLE_CART_API.md), and [ROC-20261129-001](../record-of-changes/2026-11-29/01-campaign-promotions-and-bundle-discounts.md).
+
 ## 2026-11-27 — F05: request history list no longer fails on large frozen input (no contract change)
 
 - **No contract change.** `GET /api/mining/requests` returns the same body, order (newest `requestId` first), paging and `totalElements` as before; no route, request, field, status code or error changed. No migration. OpenAPI is unchanged (118 paths / 147 operations).

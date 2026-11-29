@@ -243,3 +243,15 @@ All mutations require `If-Match` and reject a stale version for an in-scope reso
 | GET `/api/dashboard/bundle-additions` | 200 same-Store successful bundle-event aggregates; 404 foreign or absent campaign | 403 | 401 |
 
 An inactive staff Store returns 403 `STORE_INACTIVE`. F11 reuses the existing own-Store F08 campaign and simulation-report GET operations. [F11 contract](F11_DASHBOARD_API.md).
+
+## 2026-11-29 — F07/F08 campaign promotions
+
+| Method / path | STORE_ADMIN | MERCHANDISER | SYSTEM_ADMIN / END_CUSTOMER | Anonymous |
+|---|---|---|---|---|
+| GET `/api/campaigns/{campaignId}/promotions[/{promotionId}]` | Read own Store | Read own Store | 403 | 401 |
+| POST `/api/campaigns/{campaignId}/promotions` | 403 | Create on own DRAFT campaign | 403 | 401 |
+| PUT `/api/campaigns/{campaignId}/promotions/{promotionId}` | 403 | Update unfrozen promotion on own DRAFT campaign | 403 | 401 |
+| DELETE `/api/campaigns/{campaignId}/promotions/{promotionId}` | 403 | Delete unfrozen promotion on own DRAFT campaign | 403 | 401 |
+| POST `/api/campaigns/{campaignId}/promotions/validation` | Validate own campaign | Validate own campaign | 403 | 401 |
+
+Campaign lifecycle roles remain unchanged: only STORE_ADMIN activates or ends; the Merchandiser edits and publishes. Public F09 promotion fields are included only in existing anonymous storefront GET responses and omit cost/private inventory. F10 continues to require END_CUSTOMER authentication for all cart routes.
