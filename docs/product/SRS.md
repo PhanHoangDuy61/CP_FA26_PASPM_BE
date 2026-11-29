@@ -130,6 +130,8 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 - FR-02.4: Product requests and responses contain no `expiryPushDays`, `stockPriorityScore` or `seasonalPriorityScore`. Sending any of them returns 400.
 - FR-02.5: A Store Admin soft-deletes a product of their own Store with `DELETE /api/products/{id}` (204; another Store's or unknown product 404). It is refused with 409 `PRODUCT_HAS_SELLABLE_STOCK` while ACTIVE, non-expired batches hold units, or `PRODUCT_IN_LIVE_CAMPAIGN` while a PUBLISHED or ACTIVE campaign layout (A or B) places it. A deleted product keeps its row, SKU (never reused), batches and every historical reference, becomes INACTIVE and is excluded from catalogue queries before pagination. There is no restore. F04 still resolves its SKU and warns on those rows; seasons keep the assignment (labelled deleted) and reject new ones.
 
+- FR-02.6: Store Admins upload or clear images for live products in their own Store. PNG/JPEG, magic-byte and decode checks, at most 4000×4000 px and 2 MiB by default. Anonymous GET serves the current file of a non-deleted product in an ACTIVE Store. External HTTP(S) URLs remain supported. [DEC-20261130-01](../decisions/2026-11-30/DEC-20261130-01-f02-product-image-upload.md)
+
 ### F03 — Utility profiling, Weight v2 (DONE)
 
 - FR-03.1: `W = 1 + λ(α·U_expiry + β·M)`, rounded half-up to 2 decimals. WeightedUtility = Base × W, at scale 6.
@@ -230,7 +232,7 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 - FR-09.1: Public read API, separate from the staff API, keyed by `storeSlug` = `store.slug` (V27). No login needed. The public Store has `storeSlug`, `name` and the nullable `iconUrl` / `bannerUrl` (public image routes of FR-01.10; `null` without an image). A Store is public exactly when it is ACTIVE; there is no separate visibility switch (DEC-20261125-04). Unknown or INACTIVE Store → 404.
 - FR-09.2: The homepage renders the zones of the **active** campaign layout in placement order. With no active campaign it falls back to the default layout. Draft and ended layouts are never shown.
 - FR-09.3: Product detail and the bundle list. On the F10 Part 2 branch, each BUNDLE block of the active selected Layout B keeps its public projection even when components are out of stock. Hidden Product metadata stays private. An out-of-stock product shows `OUT_OF_STOCK`: the public `availability` is `AVAILABLE | OUT_OF_STOCK` (PO review 2026-11-25, DEC-20261125-04 addendum). Soft-deleted and INACTIVE products are never public (DEC-20261124-03); a batch is sellable on its expiry date (DEC-20261124-01).
-- FR-09.4: No admin fields (cost, batches) in public DTOs. The product gets `image_url` and `description` columns in **V29** (V30 drops the Store columns V29 also added); F02 `ProductRequest`/`ProductView` accept and return them (`imageUrl` absolute HTTP(S) only).
+- FR-09.4: No admin fields (cost, batches) in public DTOs. The product gets `image_url` and `description` columns in **V29** (V30 drops the Store columns V29 also added); F02 `ProductRequest`/`ProductView` accept and return them (`imageUrl` is nullable, external HTTP(S) or the current managed public relative URL from FR-02.6).
 
 ### F10 — Bundle cart (implemented on `Khoi/feat/f10-bundle-add`, stacked on Part 1)
 
@@ -290,7 +292,7 @@ BR-01 to BR-13 keep Report 3 numbering. BR-14 onward are new proposals in this d
 ### 5.1 External interfaces
 
 - **Web SPA:** React and TypeScript, desktop and mobile widths from 320 to 1440 px.
-- **REST/JSON API:** Bearer JWT plus refresh cookie and CSRF. Errors are returned as `{"error":"…"}`. **147 operations / 118 paths** on the F11 branch (dev baseline: 139 operations / 112 paths). Swagger is at `/swagger`.
+- **REST/JSON API:** Bearer JWT plus refresh cookie and CSRF. Errors are returned as `{"error":"…"}`. **150 operations / 120 paths** with F02 product image upload (previous export: 147 operations / 118 paths). Swagger is at `/swagger`.
 - **Identity and email:** Google Identity for sign-in, SMTP for OTP (Mailpit in development).
 - **Mining runtime:** SPMF 2.67a on Java 25, pinned by SHA-256.
 - **Database:** MySQL 8.4 with Flyway **V1–V30** (V27 Store management, V28 product soft delete, V29 F09 storefront from the old `dev` merge, V30 drops its unused Store columns; V31 on the stacked F10 branch). H2 is used for some automated tests.

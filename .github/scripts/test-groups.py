@@ -19,7 +19,7 @@ GROUPS = {
                 "MiningOccurrenceLeaseTest", "MiningOccurrenceReconciliationTest",
                 "PushDayIntegrationTest", "WeightV2CalculationTest", "VersionedUtilityJsonTest", "VersionedUtilityPersistenceTest", "WeightRulesV12MigrationTest",
                 "StoreMigrationV27Test", "StoreInactiveGuardHttpTest", "StoreAdministrationHttpTest", "StoreProfileHttpTest",
-                "StoreImageHttpTest", "LocalMediaStorageTest", "MediaFileMissingHttpTest",
+                "StoreImageHttpTest", "ProductImageHttpTest", "LocalMediaStorageTest", "MediaFileMissingHttpTest",
                 "LayoutCampaignIntegrationTest", "CartIntegrationTest", "DashboardIntegrationTest",
                 "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest",
                 "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],

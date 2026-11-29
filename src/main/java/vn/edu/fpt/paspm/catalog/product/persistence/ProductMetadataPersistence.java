@@ -70,6 +70,10 @@ public class ProductMetadataPersistence {
         return true;
     }
 
+    public boolean updateImage(int storeId, int id, String url) {
+        return products.updateImage(storeId, id, url) == 1;
+    }
+
     public boolean updateStatus(int storeId, int id, String status) {
         // A scoped column-only update preserves concurrent price writes; clear removes stale managed metadata.
         return products.updateStatus(storeId,id,status) == 1;

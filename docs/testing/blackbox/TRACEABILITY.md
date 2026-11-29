@@ -2,7 +2,7 @@
 
 Maps every SRS v0.4 functional requirement, use case and business rule to the black-box cases in [TEST_CASES.md](TEST_CASES.md) / [TEST_CASES.csv](TEST_CASES.csv). Requirement IDs, names and statuses come from [SRS.md](../../product/SRS.md) §2–§4; newer DEC files win where they differ ([DEC-20261125-02](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/blob/Khoi/docs/source-of-truth-rule/docs/decisions/2026-11-25/DEC-20261125-02-source-of-truth-latest-po-decision.md), branch `Khoi/docs/source-of-truth-rule`, not yet on `dev`). All cases are **NOT RUN**.
 
-Coverage: 57/57 FR, 33/33 UC, 33/33 BR have at least one case.
+Coverage: 58/58 FR, 33/33 UC, 33/33 BR have at least one case.
 
 ## 1. Functional requirements → test cases
 
@@ -16,13 +16,14 @@ Coverage: 57/57 FR, 33/33 UC, 33/33 BR have at least one case.
 | FR-01.6 | Store fields (name, slug, status, address, phone, version, images) | DONE | TC-F01-028, TC-F01-031, TC-F01-032 |
 | FR-01.7 | System Admin creates, edits, (de)activates Stores; no delete; assigned users | DONE | TC-F01-028, TC-F01-034, TC-F01-035 |
 | FR-01.8 | Store Admin edits own address/phone; Merchandiser views own Store | DONE | TC-F01-041, TC-F01-042 |
-| FR-01.9 | INACTIVE Store: central 403 guard, 409 for new SA work/assignment, history readable | DONE | TC-F01-037, TC-F01-039, TC-F01-040, TC-F05-024 |
+| FR-01.9 | INACTIVE Store: central 403 guard, 409 for new SA work/assignment, history readable | DONE | TC-F01-037, TC-F01-039, TC-F01-040, TC-F02-042, TC-F05-024 |
 | FR-01.10 | Store icon/banner: PNG/JPEG, size and dimension limits, public GET for ACTIVE | DONE | TC-F01-043, TC-F01-044, TC-F01-045, TC-F01-046, TC-F01-047, TC-F01-048, TC-F01-049, TC-F01-050, TC-F09-014 |
 | FR-02.1 | Category/product CRUD, server SKU, similar-name confirmation | DONE | TC-F02-001, TC-F02-002, TC-F02-003, TC-F02-004, TC-F02-005, TC-F02-006, TC-F02-007, TC-F02-008, TC-F02-009, TC-F02-011, TC-F02-012 |
 | FR-02.2 | Batches: expiry, push day, effectiveStatus, daysToExpiry, MISSING_PUSH_DAY, batch code | DONE | TC-F02-015, TC-F02-016, TC-F02-017, TC-F02-018, TC-F02-019, TC-F02-020, TC-F02-021, TC-F02-022, TC-F02-024, TC-F02-025, TC-F02-026, TC-F02-027, TC-F02-028, TC-F02-029 |
 | FR-02.3 | Stock derived from sellable batches | DONE | TC-F02-026, TC-F02-030 |
 | FR-02.4 | No legacy score/expiry fields in product requests | DONE | TC-F02-004, TC-F03-007 |
-| FR-02.5 | Product soft delete with 409 guards | DONE | TC-F02-031, TC-F02-032, TC-F02-033, TC-F02-034, TC-F02-035, TC-F02-036 |
+| FR-02.5 | Product soft delete with 409 guards | DONE | TC-F02-031, TC-F02-032, TC-F02-033, TC-F02-034, TC-F02-035, TC-F02-036, TC-F02-042 |
+| FR-02.6 | Product image upload, clear and current public image GET | DONE (API) | TC-F02-038, TC-F02-039, TC-F02-040, TC-F02-041, TC-F02-042, TC-F02-043 |
 | FR-03.1 | W = 1 + λ(α·U_expiry + β·M), 2 dp HALF_UP | DONE | TC-F03-003, TC-F03-016, TC-F03-017 |
 | FR-03.2 | U_expiry by FEFO over push days; MISSING_PUSH_DAY; SLOW_MOVING | DONE | TC-F03-016, TC-F03-018, TC-F03-019, TC-F03-020, TC-F03-021, TC-F03-027 |
 | FR-03.3 | Seasons CRUD, assignment, delete guard, inclusive active window | DONE | TC-F03-010, TC-F03-011, TC-F03-012, TC-F03-013, TC-F03-014, TC-F03-015 |
@@ -59,7 +60,7 @@ Coverage: 57/57 FR, 33/33 UC, 33/33 BR have at least one case.
 | FR-09.1 | Public API by storeSlug; ACTIVE Stores only | DONE | TC-F09-001, TC-F09-004, TC-F09-011, TC-F09-014, TC-F09-015 |
 | FR-09.2 | Home renders the ACTIVE campaign layout or the default catalogue | DONE | TC-F09-002, TC-F09-003, TC-F09-012, TC-F09-015 |
 | FR-09.3 | Product detail, availability, bundle filtering | DONE (related products deferred) | TC-F09-005, TC-F09-007, TC-F09-009, TC-F09-013, TC-F09-016 |
-| FR-09.4 | No admin fields in public DTOs; product image URL and description | DONE | TC-F02-008, TC-F02-037, TC-F09-008, TC-F09-013 |
+| FR-09.4 | No admin fields in public DTOs; product image URL and description | DONE | TC-F02-008, TC-F02-037, TC-F02-038, TC-F09-008, TC-F09-013 |
 | FR-10.1 | END_CUSTOMER cart, 99 cap, If-Match versioning | DONE (API) | TC-F10-001, TC-F10-002, TC-F10-003, TC-F10-004, TC-F10-005, TC-F10-006, TC-F10-013, TC-F10-016 |
 | FR-10.2 | Whole-bundle add by bundleKey with per-component results | DONE (API) | TC-F10-007, TC-F10-008, TC-F10-009, TC-F10-010 |
 | FR-10.3 | Lines editable/removable; no reservation, discount, checkout | DONE (API) | TC-F10-006, TC-F10-012, TC-F10-014, TC-F10-015 |
@@ -110,7 +111,7 @@ UC03 and UC22 were removed before Report 3 and are not reused.
 
 | BR | Rule | Test cases |
 |---|---|---|
-| BR-01 | Store isolation; foreign resource 404 | TC-F01-047, TC-F02-011, TC-F02-013, TC-F03-013, TC-F03-026, TC-F05-011, TC-F09-006, TC-F10-013 |
+| BR-01 | Store isolation; foreign resource 404 | TC-F01-047, TC-F02-011, TC-F02-013, TC-F02-041, TC-F03-013, TC-F03-026, TC-F05-011, TC-F09-006, TC-F10-013 |
 | BR-02 | One role per account; Store binding | TC-F01-001, TC-F01-020 |
 | BR-03 | Stock derived, never stored | TC-F02-030 |
 | BR-04 | Only COMPLETED, price ≥ cost for utility | TC-F03-024 |
@@ -151,7 +152,7 @@ UC03 and UC22 were removed before Report 3 and are not reused.
 | NFR 5.1 — External interfaces (SPA widths, REST/JSON) | TC-F01-051 |
 | NFR 5.2 — Limits (import, mining, paging, images) | TC-F01-026, TC-F01-044, TC-F02-010, TC-F04-003, TC-F04-015, TC-F05-012, TC-F06-015, TC-F08-018 |
 | NFR 5.3 — Reliability | TC-F08-019 |
-| NFR 5.4 — Security (RBAC, 401/403/404, strict JSON, rate limits, cookies) | TC-F01-002, TC-F01-006, TC-F01-007, TC-F01-008, TC-F01-011, TC-F01-014, TC-F01-015, TC-F01-025, TC-F01-039, TC-F01-047, TC-F02-004, TC-F02-013, TC-F02-014, TC-F02-036, TC-F03-008, TC-F04-014, TC-F05-007, TC-F05-011, TC-F05-026, TC-F06-017, TC-F07-015, TC-F08-016, TC-F09-008, TC-F11-002 |
+| NFR 5.4 — Security (RBAC, 401/403/404, strict JSON, rate limits, cookies) | TC-F01-002, TC-F01-006, TC-F01-007, TC-F01-008, TC-F01-011, TC-F01-014, TC-F01-015, TC-F01-025, TC-F01-039, TC-F01-047, TC-F02-004, TC-F02-013, TC-F02-014, TC-F02-036, TC-F02-041, TC-F03-008, TC-F04-014, TC-F05-007, TC-F05-011, TC-F05-026, TC-F06-017, TC-F07-015, TC-F08-016, TC-F09-008, TC-F11-002 |
 | NFR 5.5 — Usability (role landing, per-field errors, empty states, progress) | TC-F01-001, TC-F01-051, TC-F04-004, TC-F04-008 |
 | Common 6 — Common requirements (time zone, money and utility scale, expectedVersion) | TC-F01-034, TC-F01-049, TC-F02-009, TC-F02-023, TC-F07-009, TC-F08-003, TC-F08-015, TC-F11-008 |
 
@@ -225,6 +226,7 @@ Decisions cited directly in a case's trace. Decisions not listed here are covere
 | DEC-20261126-02 | TC-F02-009, TC-F09-013, TC-F10-004, TC-F10-016, TC-F11-006 |
 | DEC-20261126-03 | TC-F01-001, TC-F01-027, TC-F01-044, TC-F02-006, TC-F03-028, TC-F05-006, TC-F05-007, TC-F05-020, TC-F05-021, TC-F05-022, TC-F05-023, TC-F05-024, TC-F05-025, TC-F08-009, TC-F08-017, TC-F09-001, TC-F09-013, TC-F09-016, TC-F10-006 |
 | DEC-20261127-01 | TC-F01-001, TC-F09-015 |
+| DEC-20261130-01 | TC-F02-038, TC-F02-039, TC-F02-040, TC-F02-041, TC-F02-042, TC-F02-043 |
 
 [DEC-20261126-02](../../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md) (PO answers of 2026-11-26) sets: VND displayed as whole đồng HALF_UP; F10 single-item writes above 99 refused whole with 409 `CART_QUANTITY_LIMIT`; F11 window of 90 days inclusive accepted, 91 refused; the Merchandiser screen gap on FE `dev` is a defect to fix before the run (TEST_PLAN.md §7 and §9).
 

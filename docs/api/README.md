@@ -16,7 +16,7 @@ Canonical contract locations stay stable in this directory. `CURRENT` describes 
 | F10 | [Bundle Cart](F10_BUNDLE_CART_API.md) | Part 2 implemented on the stacked F10 branch (ordinary cart, whole-bundle add and events; uses V31) | [F10](../frontend_handoff/F10_HANDOFF.md) |
 | F11 | [Dashboard](F11_DASHBOARD_API.md) | Read-only Backend implemented on the stacked F11 branch | [F11](../frontend_handoff/F11_HANDOFF.md) |
 
-[OpenAPI export](openapi.json) has **118 paths / 147 operations** on this branch. It includes six F10 and two F11 operations to the dev baseline of 112 paths / 139 operations. The generated server URL, `http://localhost:8080`, is the export test origin. Use the deployment's base URL for integration and the [RBAC matrix](F01_F02_RBAC_MATRIX.md) for role checks. Historical counts below describe their dated checkpoints. See the [API changelog](API_CHANGELOG.md).
+[OpenAPI export](openapi.json) has **120 paths / 150 operations** on this branch. F02 product images add two paths and three operations to the preceding export of 118 paths / 147 operations. The generated server URL, `http://localhost:8080`, is the export test origin. Use the deployment's base URL for integration and the [RBAC matrix](F01_F02_RBAC_MATRIX.md) for role checks. Historical counts below describe their dated checkpoints. See the [API changelog](API_CHANGELOG.md).
 
 The CSV async `Idempotency-Key` header remains required and its schema now shows `minLength: 1`. F07 snapshot-product search uses the explicit operation ID `layoutSnapshotProducts`. The export documents the allowed B zones, positive placement coordinates and nullable provenance. See the [F07/F08 contract](F07_F08_LAYOUT_CAMPAIGN_API.md).
 
