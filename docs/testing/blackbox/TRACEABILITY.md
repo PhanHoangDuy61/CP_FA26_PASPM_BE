@@ -2,7 +2,7 @@
 
 Maps every SRS v0.4 functional requirement, use case and business rule to the black-box cases in [TEST_CASES.md](TEST_CASES.md) / [TEST_CASES.csv](TEST_CASES.csv). Requirement IDs, names and statuses come from [SRS.md](../../product/SRS.md) §2–§4; newer DEC files win where they differ ([DEC-20261125-02](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/blob/Khoi/docs/source-of-truth-rule/docs/decisions/2026-11-25/DEC-20261125-02-source-of-truth-latest-po-decision.md), branch `Khoi/docs/source-of-truth-rule`, not yet on `dev`). All cases are **NOT RUN**.
 
-Coverage: 58/58 FR, 33/33 UC, 33/33 BR have at least one case.
+Coverage: 59/59 FR, 33/33 UC, 33/33 BR have at least one case.
 
 ## 1. Functional requirements → test cases
 
@@ -61,6 +61,7 @@ Coverage: 58/58 FR, 33/33 UC, 33/33 BR have at least one case.
 | FR-09.2 | Home renders the ACTIVE campaign layout or the default catalogue | DONE | TC-F09-002, TC-F09-003, TC-F09-012, TC-F09-015 |
 | FR-09.3 | Product detail, availability, bundle filtering | DONE (related products deferred) | TC-F09-005, TC-F09-007, TC-F09-009, TC-F09-013, TC-F09-016 |
 | FR-09.4 | No admin fields in public DTOs; product image URL and description | DONE | TC-F02-008, TC-F02-037, TC-F02-038, TC-F09-008, TC-F09-013 |
+| FR-09.5 | Cold-start sellable highlights (push-day, seasonal, new arrivals) when no campaign is active | DONE (API) | TC-F09-017, TC-F09-018 |
 | FR-10.1 | END_CUSTOMER cart, 99 cap, If-Match versioning | DONE (API) | TC-F10-001, TC-F10-002, TC-F10-003, TC-F10-004, TC-F10-005, TC-F10-006, TC-F10-013, TC-F10-016 |
 | FR-10.2 | Whole-bundle add by bundleKey with per-component results | DONE (API) | TC-F10-007, TC-F10-008, TC-F10-009, TC-F10-010 |
 | FR-10.3 | Lines editable/removable; no reservation, discount, checkout | DONE (API) | TC-F10-006, TC-F10-012, TC-F10-014, TC-F10-015 |
@@ -227,6 +228,7 @@ Decisions cited directly in a case's trace. Decisions not listed here are covere
 | DEC-20261126-03 | TC-F01-001, TC-F01-027, TC-F01-044, TC-F02-006, TC-F03-028, TC-F05-006, TC-F05-007, TC-F05-020, TC-F05-021, TC-F05-022, TC-F05-023, TC-F05-024, TC-F05-025, TC-F08-009, TC-F08-017, TC-F09-001, TC-F09-013, TC-F09-016, TC-F10-006 |
 | DEC-20261127-01 | TC-F01-001, TC-F09-015 |
 | DEC-20261130-01 | TC-F02-038, TC-F02-039, TC-F02-040, TC-F02-041, TC-F02-042, TC-F02-043 |
+| DEC-20261130-02 | TC-F09-017, TC-F09-018 |
 
 [DEC-20261126-02](../../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md) (PO answers of 2026-11-26) sets: VND displayed as whole đồng HALF_UP; F10 single-item writes above 99 refused whole with 409 `CART_QUANTITY_LIMIT`; F11 window of 90 days inclusive accepted, 91 refused; the Merchandiser screen gap on FE `dev` is a defect to fix before the run (TEST_PLAN.md §7 and §9).
 

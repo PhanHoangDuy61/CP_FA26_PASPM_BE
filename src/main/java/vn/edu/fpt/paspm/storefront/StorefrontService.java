@@ -109,8 +109,16 @@ public class StorefrontService {
                 .map(entry -> new CatalogCategory(entry.getKey().id(), entry.getKey().name(),
                         List.copyOf(entry.getValue())))
                 .toList();
+        LocalDate today = timeZone.today();
+        List<Highlight> highlights = new ArrayList<>();
+        for (String key : List.of("PUSH_PRIORITY", "SEASONAL", "NEW_ARRIVALS")) {
+            List<ProductRow> selected = repository.highlightProducts(store.id(), today, key);
+            if (!selected.isEmpty()) {
+                highlights.add(new Highlight(key, cards(selected, repository.availability(store.id(), ids(selected), today))));
+            }
+        }
         return new HomeView(store.toSummary(), null, "DEFAULT_CATALOG",
-                List.of(), catalog);
+                List.of(), catalog, List.copyOf(highlights));
     }
 
     private HomeView activeHome(StoreRow store, ActiveLayout active) {
@@ -160,7 +168,7 @@ public class StorefrontService {
                 .map(entry -> new HomeZone(entry.getKey(), List.copyOf(entry.getValue())))
                 .toList();
         return new HomeView(store.toSummary(), active.campaignName(),
-                null, result, List.of());
+                null, result, List.of(), List.of());
     }
 
     private boolean validPlacement(ActiveLayout active, PlacementRow row, RecommendationRow recommendation,

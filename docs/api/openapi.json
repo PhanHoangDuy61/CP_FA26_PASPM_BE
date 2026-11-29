@@ -9048,6 +9048,20 @@
   },
   "components": {
     "schemas": {
+      "Highlight": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductCard"
+            }
+          }
+        }
+      },
       "BundleAdditionDay": {
         "type": "object",
         "properties": {
@@ -14189,27 +14203,36 @@
         }
       },
       "HomeView" : {
-        "type" : "object",
-        "properties" : {
-          "store" : {
-            "$ref" : "#/components/schemas/StoreSummary"
+        "type": "object",
+        "properties": {
+          "store": {
+            "$ref": "#/components/schemas/StoreSummary"
           },
-          "campaignName" : {
-            "type" : "string"
+          "campaignName": {
+            "type": "string"
           },
-          "fallbackType" : {
-            "type" : [ "string", "null" ]
+          "fallbackType": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "zones" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/HomeZone"
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeZone"
             }
           },
-          "catalog" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogCategory"
+          "catalog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategory"
+            }
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
             }
           }
         }

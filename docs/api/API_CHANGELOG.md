@@ -1,5 +1,9 @@
 # API Changelog
 
+## 2026-11-30 — F09 cold-start highlights
+
+The storefront home response gains the additive `highlights` array. See [F09 API](F09_STOREFRONT_API.md#cold-start-highlights) and DEC-20261130-02. No routes or operation counts change.
+
 ## 2026-11-30 — F02 product image upload (additive)
 
 - Added Store Admin POST and DELETE `/api/products/{id}/image` returning 200 ProductView, plus anonymous GET `/api/public/products/{productId}/images/{fileName}`. PNG/JPEG only, maximum 2 MiB by default, with 400 for invalid or oversize files. See [F02 contract](F02_PRODUCT_INVENTORY_API.md#product-images).

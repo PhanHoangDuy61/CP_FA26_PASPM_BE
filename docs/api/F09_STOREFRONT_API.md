@@ -71,3 +71,9 @@ See [`../frontend_handoff/F09_examples/`](../frontend_handoff/F09_examples/) for
 ## Verification scope
 
 `StorefrontIntegrationTest` (registered in the CI `backend` group) covers anonymous access, INACTIVE Store hiding and reactivation, soft-deleted Product hiding (list, detail, homepage, availability), Store-isolated Product reads, fallback behavior, selected active layout/recommendation filtering, the expiry-date boundary, public DTO privacy, one bulk availability query, and runtime OpenAPI paths (the removed visibility route must be absent). `MigrationVersioningTest` checks V27/V28/V29 ordering and an H2 V28→V29 upgrade. A fresh MySQL 8.4 migrate V1→V29 was run for the merge; see the record of changes.
+
+## Cold-start highlights
+
+The home response includes `highlights: [{key, products}]`, using the existing public ProductCard. With an active campaign it is an empty array. With `fallbackType=DEFAULT_CATALOG`, nonempty sections may include `PUSH_PRIORITY`, `SEASONAL`, and `NEW_ARRIVALS`, in that order. Each section contains at most eight ACTIVE, non-deleted, sellable products.
+
+PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with positive remaining quantity and `pushDay <= today <= expiryDate`. Missing push days are excluded. Each product appears once, ordered by the earliest qualifying expiry then productId. SEASONAL requires an assigned season active on the Store-local date, inclusive, ordered by productId. NEW_ARRIVALS is ordered by product id descending as the order in which products were added; there is no creation timestamp. The Store calendar defaults to Asia/Ho_Chi_Minh. No inventory quantities or cost fields are exposed. See DEC-20261130-02.
