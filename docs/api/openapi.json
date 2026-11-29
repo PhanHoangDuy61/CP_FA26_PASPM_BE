@@ -30,6 +30,201 @@
     }
   ],
   "paths": {
+    "/api/products/{id}/image": {
+      "post": {
+        "tags": [
+          "product-image-controller"
+        ],
+        "summary": "Upload or replace the product image",
+        "description": "STORE_ADMIN in the owning Store. Multipart file: PNG/JPEG, up to 2 MiB by default (PASPM_PRODUCT_IMAGE_MAX_BYTES), at most 4000×4000 pixels. Invalid or oversized uploads return 400.",
+        "operationId": "uploadProductImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "product-image-controller"
+        ],
+        "summary": "Clear the product image URL",
+        "description": "STORE_ADMIN in the owning Store. Deletes a managed uploaded file after commit.",
+        "operationId": "deleteProductImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/public/products/{productId}/images/{fileName}": {
+      "get": {
+        "tags": [
+          "product-image-controller"
+        ],
+        "summary": "Read the current uploaded product image",
+        "description": "Anonymous GET. Serves only the current file of a non-deleted product in an ACTIVE Store.",
+        "operationId": "getPublicProductImage",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          }
+        },
+        "security": []
+      }
+    },
     "/api/dashboard/bundle-additions": {
       "get": {
         "tags": [
@@ -9775,7 +9970,7 @@
           },
           "imageUrl" : {
             "type" : "string",
-            "description" : "Optional absolute HTTP(S) image URL for F09 display (no upload)",
+            "description" : "Optional absolute HTTP(S) URL, or the same current uploaded URL on PUT. Null clears the image",
             "maxLength" : 2048,
             "minLength" : 0
           },
@@ -9852,7 +10047,8 @@
             "readOnly": true
           },
           "imageUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "External HTTP(S) URL or a server-generated relative public product image URL"
           },
           "description" : {
             "type" : "string"

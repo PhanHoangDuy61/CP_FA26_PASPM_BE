@@ -34,7 +34,7 @@ public final class CatalogContracts {
             @NotBlank @Schema(allowableValues = {"ACTIVE", "INACTIVE"}) String status,
             @Schema(description = "Set true only after confirming the similar-name warning returned with 409")
             Boolean confirmSimilarName,
-            @Size(max = 2048) @Schema(description = "Optional absolute HTTP(S) image URL for F09 display (no upload)")
+            @Size(max = 2048) @Schema(description = "Optional absolute HTTP(S) URL, or the same current uploaded URL on PUT. Null clears the image")
             String imageUrl,
             @Size(max = 2000) @Schema(description = "Optional display description for F09")
             String description) {}
@@ -50,6 +50,7 @@ public final class CatalogContracts {
             String status,
             @Schema(accessMode = Schema.AccessMode.READ_ONLY,
                     description = "Derived sum of inventory batch remainingQuantity values") long stockQuantity,
+            @Schema(description = "External HTTP(S) URL or a server-generated relative public product image URL")
             String imageUrl, String description) {}
 
     public record ProductPage(List<ProductView> content, int page, int pageSize,

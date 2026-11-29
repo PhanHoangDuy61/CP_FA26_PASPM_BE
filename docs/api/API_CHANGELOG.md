@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-11-30 — F02 product image upload (additive)
+
+- Added Store Admin POST and DELETE `/api/products/{id}/image` returning 200 ProductView, plus anonymous GET `/api/public/products/{productId}/images/{fileName}`. PNG/JPEG only, maximum 2 MiB by default, with 400 for invalid or oversize files. See [F02 contract](F02_PRODUCT_INVENTORY_API.md#product-images).
+- Existing external URL and description writes remain available. Clients should handle a server-generated relative `imageUrl` on Product and storefront reads and echo it unchanged on a full product update to retain it. No migration.
+- OpenAPI: **118 → 120 paths; 147 → 150 operations**. [DEC-20261130-01](../decisions/2026-11-30/DEC-20261130-01-f02-product-image-upload.md).
+
 ## 2026-11-27 — F05: request history list no longer fails on large frozen input (no contract change)
 
 - **No contract change.** `GET /api/mining/requests` returns the same body, order (newest `requestId` first), paging and `totalElements` as before; no route, request, field, status code or error changed. No migration. OpenAPI is unchanged (118 paths / 147 operations).

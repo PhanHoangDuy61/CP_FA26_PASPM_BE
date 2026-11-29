@@ -61,8 +61,8 @@ Store-scoped product catalogue, categories and inventory batches. Stock is never
 
 Foreign or absent records answer 404 after the role gate. Matrix: [RBAC matrix](../../api/F01_F02_RBAC_MATRIX.md).
 
-## 3. Implemented functionality (18 operations)
-Categories 5, products 6 (`GET` list with search/filter/sort/page, detail, create, full update, status, soft delete), batches 6 (list/create, detail/PATCH, and clear-expiry/clear-push-day DELETE routes), inventory summary 1 — 18 operations total. Product and Category writes use JPA; catalogue reads and inventory use JDBC (hybrid persistence, see [architecture decisions](../../architecture/HYBRID_PERSISTENCE_DECISIONS.md)).
+## 3. Implemented functionality (21 operations)
+Categories 5, products 6 (`GET` list with search/filter/sort/page, detail, create, full update, status, soft delete), batches 6 (list/create, detail/PATCH, and clear-expiry/clear-push-day DELETE routes), inventory summary 1, product image upload/clear/public GET 3 — 21 operations total. Product and Category writes use JPA; catalogue reads and inventory use JDBC (hybrid persistence, see [architecture decisions](../../architecture/HYBRID_PERSISTENCE_DECISIONS.md)).
 
 ## 4. Business rules
 - SKU is generated as `SKU-` plus the database Product ID padded to 11 digits; clients omit it from create/update requests and treat it as read-only. Batch code is generated as `BATCH-YYYYMMDD-NNN` with a Product-scoped sequence. Similar product names are confirmable warnings, not unique constraints.
@@ -109,4 +109,4 @@ None open. P5 (accept but ignore `expiryPushDays`) was an assumption on 2026-11-
 Store Admin can clear a batch push day with DELETE `/api/inventory-batches/{id}/push-day`; idempotent, returns BatchView, foreign/unknown 404. PATCH null retains the value. See the current API contract.
 
 ## 2026-11-25 — F09 product display metadata (V29)
-Product create/update accepts optional `imageUrl` (absolute HTTP(S) URL; no upload) and `description` (maximum 2,000 characters); F02 views return both (`product.image_url`, `product.description`, migration V29). F02 responses remain administrative and include `costPrice` / `stockQuantity`. The public storefront uses a separate DTO with neither field: [F09 API contract](../../api/F09_STOREFRONT_API.md).
+Product create/update accepts optional `imageUrl` (absolute HTTP(S) URL, or echo the current uploaded URL on PUT) and `description` (maximum 2,000 characters); F02 views return both (`product.image_url`, `product.description`, migration V29). F02 responses remain administrative and include `costPrice` / `stockQuantity`. Store Admins can also [upload and clear product images](../../api/F02_PRODUCT_INVENTORY_API.md#product-images). The public storefront uses a separate DTO with neither field: [F09 API contract](../../api/F09_STOREFRONT_API.md).
