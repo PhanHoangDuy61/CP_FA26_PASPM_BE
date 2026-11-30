@@ -61,6 +61,40 @@ class CartIntegrationTest {
     }
 
     @Test
+    void customerCheckoutOrderListReturnsEmptyArray() throws Exception {
+        String url = base.substring(0, base.length() - "/cart".length()) + "/checkout/orders";
+        mvc.perform(get(url).header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeCheckoutOrderListReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/store/orders").header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeCheckoutOrderListWithStatusReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/store/orders").param("status", "PENDING_PAYMENT")
+                .header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeReconciliationListReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/store/payments/reconciliation")
+                .header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void systemReconciliationListReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/system/payments/reconciliation")
+                .header("Authorization", "Bearer " + token("SYSTEM_ADMIN", null)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
     void virtualCartAndNoOpClearCreateNoRows() throws Exception {
         call(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.cartId").doesNotExist())
                 .andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.items").isEmpty())
