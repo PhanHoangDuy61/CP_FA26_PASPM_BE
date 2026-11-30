@@ -70,6 +70,70 @@ erDiagram
     VARCHAR new_status
     BIGINT previous_active_campaign_id FK
   }
+  campaign_promotion {
+    BIGINT promotion_id PK
+    INT store_id FK
+    BIGINT campaign_id FK
+    VARCHAR promotion_type
+    INT product_id FK
+    BIGINT layout_id FK
+    INT block_no
+    VARCHAR discount_type
+    DECIMAL discount_value
+    DECIMAL reference_price
+    DECIMAL reference_cost
+    DECIMAL final_price
+    DATETIME starts_at
+    DATETIME ends_at
+    BOOLEAN allow_below_cost
+    VARCHAR below_cost_reason
+    INT approved_by FK
+    BIGINT version
+  }
+  shopping_cart {
+    BIGINT cart_id PK
+    INT store_id FK
+    INT customer_user_id FK
+    BIGINT version
+  }
+  shopping_cart_item {
+    BIGINT item_id PK
+    INT store_id FK
+    BIGINT cart_id FK
+    INT product_id FK
+    INT quantity
+    BOOLEAN added_from_bundle
+  }
+  shopping_cart_bundle_group {
+    BIGINT bundle_group_id PK
+    INT store_id FK
+    BIGINT cart_id FK
+    BIGINT campaign_id FK
+    BIGINT layout_id FK
+    BIGINT layout_version FK
+    INT block_no
+    BIGINT promotion_id FK
+    INT expected_component_count
+    BOOLEAN complete
+  }
+  shopping_cart_bundle_component {
+    INT store_id PK, FK
+    BIGINT bundle_group_id PK, FK
+    INT product_id PK, FK
+    INT required_quantity
+    INT added_quantity
+  }
+  storefront_event {
+    BIGINT event_id PK
+    INT store_id FK
+    BIGINT cart_id FK
+    VARCHAR event_type
+    BIGINT campaign_id FK
+    BIGINT layout_id FK
+    INT block_no
+    VARCHAR bundle_origin
+    INT added_product_units
+  }
 
   campaign ||--|{ storefront_layout : owns_A_and_B
   storefront_layout ||--|{ storefront_layout_revision : versions
@@ -79,3 +143,15 @@ erDiagram
   storefront_layout_revision ||--o{ comparison_report_layout : pins_exact_version
   comparison_report ||--o{ comparison_report_transaction : evaluates_ids
   campaign ||--o{ campaign_history : records_transitions
+  campaign ||--o{ campaign_promotion : configures
+  storefront_layout ||--o{ campaign_promotion : targets
+  product ||--o{ campaign_promotion : product_offer
+  shopping_cart ||--o{ shopping_cart_item : contains
+  product ||--o{ shopping_cart_item : item
+  shopping_cart ||--o{ shopping_cart_bundle_group : records_adds
+  campaign ||--o{ shopping_cart_bundle_group : source
+  storefront_layout_revision ||--o{ shopping_cart_bundle_group : pins_revision
+  campaign_promotion o|--o{ shopping_cart_bundle_group : optional_offer
+  shopping_cart_bundle_group ||--|{ shopping_cart_bundle_component : tracks_components
+  product ||--o{ shopping_cart_bundle_component : component
+  shopping_cart ||--o{ storefront_event : emits

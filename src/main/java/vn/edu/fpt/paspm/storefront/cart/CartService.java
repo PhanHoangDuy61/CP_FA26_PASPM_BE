@@ -1,7 +1,10 @@
 package vn.edu.fpt.paspm.storefront.cart;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -15,6 +18,7 @@ import vn.edu.fpt.paspm.storefront.StorefrontContracts.PublicStore;
 import vn.edu.fpt.paspm.storefront.StorefrontRepository;
 import vn.edu.fpt.paspm.storefront.StorefrontRepository.AvailabilityRow;
 import vn.edu.fpt.paspm.storefront.StorefrontRepository.StoreRow;
+import vn.edu.fpt.paspm.storefront.StorefrontContracts.PromotionOffer;
 import vn.edu.fpt.paspm.storefront.cart.CartContracts.BundleAddResult;
 import vn.edu.fpt.paspm.storefront.cart.CartContracts.BundleComponentResult;
 import vn.edu.fpt.paspm.storefront.cart.CartContracts.CartLineState;
@@ -78,6 +82,7 @@ public class CartService {
         Cart cart = carts.find(store.id(), customerId);
         checkVersion(cart, version);
         LocalDate today = timeZone.today();
+        Instant now = Instant.now();
         Map<Integer, AvailabilityRow> stock = storefront.availability(store.id(), bundle.productIds(), today);
         Map<Integer, Line> existing = cart == null ? Map.of() : carts.lines(store.id(), cart.id()).stream()
                 .collect(Collectors.toMap(Line::productId, Function.identity()));
@@ -100,6 +105,9 @@ public class CartService {
                 carts.addBundleToLine(store.id(), cart.id(), line.id(), line.quantity() + component.added());
             }
         }
+        Long promotionId = storefront.activeBundlePromotionId(store.id(), bundle.campaignId(),
+                bundle.layoutId(), bundle.blockNo(), now);
+        carts.insertBundleGroup(store.id(), cart.id(), bundle, promotionId, components);
         carts.advanceVersion(store.id(), cart.id());
         carts.recordBundle(store.id(), cart.id(), bundle, total);
         return new BundleAddResult(view(store, carts.find(store.id(), customerId), today), components);
@@ -138,6 +146,9 @@ public class CartService {
             checkQuantity(quantity, requireActiveProduct(store, line.productId(), today));
         }
         carts.updateQuantity(store.id(), cart.id(), line.id(), quantity);
+        if (quantity < line.quantity()) {
+            carts.reconcileBundleComponents(store.id(), cart.id(), line.productId(), quantity);
+        }
         return changed(store, customerId, cart, Event.ITEM_QUANTITY_CHANGED, today);
     }
 
@@ -149,6 +160,7 @@ public class CartService {
         Line line = requireLine(store, cart, itemId);
         checkVersion(cart, version);
         carts.deleteLine(store.id(), cart.id(), line.id());
+        carts.reconcileBundleComponents(store.id(), cart.id(), line.productId(), 0);
         return changed(store, customerId, cart, Event.ITEM_REMOVED, timeZone.today());
     }
 
@@ -160,6 +172,7 @@ public class CartService {
         checkVersion(cart, version);
         LocalDate today = timeZone.today();
         if (cart == null || carts.clear(store.id(), cart.id()) == 0) return view(store, cart, today);
+        carts.clearBundleContributions(store.id(), cart.id());
         return changed(store, customerId, cart, Event.CART_CLEARED, today);
     }
 
@@ -204,29 +217,104 @@ public class CartService {
 
     private CartView view(StoreRow store, Cart cart, LocalDate today) {
         PublicStore publicStore = store.toPublic();
-        if (cart == null) return new CartView(null, publicStore, 0, "VND", null, List.of(), EMPTY_SUBTOTAL);
+        if (cart == null) return new CartView(null, publicStore, 0, "VND", null,
+                List.of(), EMPTY_SUBTOTAL, EMPTY_SUBTOTAL);
         List<Line> rows = carts.lines(store.id(), cart.id());
         Map<Integer, AvailabilityRow> inventory = storefront.availability(store.id(),
                 rows.stream().map(Line::productId).toList(), today);
-        List<CartLineView> items = rows.stream().map(line -> lineView(line, inventory.get(line.productId()))).toList();
+        Instant now = Instant.now();
+        Map<Integer, BigDecimal> discounts = new java.util.HashMap<>();
+        Map<Integer, Integer> bundleUnits = new java.util.HashMap<>();
+        Map<Integer, Line> linesByProduct = rows.stream()
+                .collect(Collectors.toMap(Line::productId, Function.identity()));
+        for (CartRepository.BundleGroup group : carts.bundleGroups(store.id(), cart.id(), now)) {
+            if (!eligible(group, linesByProduct)) continue;
+            Map<Integer, BigDecimal> allocation = allocateBundleDiscount(group, linesByProduct);
+            allocation.forEach((productId, amount) -> discounts.merge(productId, amount, BigDecimal::add));
+            group.components().forEach(component -> bundleUnits.merge(component.productId(),
+                    component.addedQuantity(), Integer::sum));
+        }
+        Map<Integer, PromotionOffer> productPromotions = storefront.activeProductPromotions(store.id(),
+                rows.stream().map(Line::productId).toList(), now);
+        for (Line line : rows) {
+            if (line.price() == null) continue;
+            PromotionOffer offer = productPromotions.get(line.productId());
+            if (offer == null) continue;
+            int independentQuantity = Math.max(0, line.quantity() - bundleUnits.getOrDefault(line.productId(), 0));
+            if (independentQuantity > 0) {
+                discounts.merge(line.productId(),
+                        offer.discountAmount().multiply(BigDecimal.valueOf(independentQuantity)), BigDecimal::add);
+            }
+        }
+        List<CartLineView> items = rows.stream()
+                .map(line -> lineView(line, inventory.get(line.productId()),
+                        discounts.getOrDefault(line.productId(), EMPTY_SUBTOTAL))).toList();
         BigDecimal subtotal = EMPTY_SUBTOTAL;
+        BigDecimal savings = EMPTY_SUBTOTAL;
         for (CartLineView item : items) {
+            savings = savings.add(item.discountAmount());
             if (item.lineTotal() == null) {
                 subtotal = null;
-                break;
+                continue;
             }
             subtotal = subtotal.add(item.lineTotal());
         }
-        return new CartView(cart.id(), publicStore, cart.version(), "VND", cart.updatedAt(), items, subtotal);
+        return new CartView(cart.id(), publicStore, cart.version(), "VND", cart.updatedAt(), items,
+                subtotal, savings.setScale(2, RoundingMode.HALF_UP));
     }
 
-    private static CartLineView lineView(Line line, AvailabilityRow stock) {
+    private static CartLineView lineView(Line line, AvailabilityRow stock, BigDecimal discount) {
         if (stock == null || !stock.productActive() || line.price() == null) {
             return new CartLineView(line.id(), line.productId(), null, null, null, line.quantity(),
-                    null, null, CartLineState.NO_LONGER_AVAILABLE, line.fromBundle());
+                    null, EMPTY_SUBTOTAL, null, CartLineState.NO_LONGER_AVAILABLE, line.fromBundle());
         }
         CartLineState state = stock.sellableQuantity() > 0 ? CartLineState.AVAILABLE : CartLineState.OUT_OF_STOCK;
+        BigDecimal lineDiscount = discount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal lineTotal = line.price().multiply(BigDecimal.valueOf(line.quantity()))
+                .subtract(lineDiscount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         return new CartLineView(line.id(), line.productId(), line.name(), line.imageUrl(), line.unit(), line.quantity(),
-                line.price(), line.price().multiply(BigDecimal.valueOf(line.quantity())), state, line.fromBundle());
+                line.price(), lineDiscount, lineTotal, state, line.fromBundle());
     }
+
+    private static boolean eligible(CartRepository.BundleGroup group, Map<Integer, Line> linesByProduct) {
+        return group.complete() && group.activeDiscount() != null
+                && !group.components().isEmpty()
+                && group.components().stream().allMatch(component -> component.productActive()
+                        && component.requiredQuantity() == component.addedQuantity()
+                        && linesByProduct.containsKey(component.productId())
+                        && linesByProduct.get(component.productId()).price() != null);
+    }
+
+    private static Map<Integer, BigDecimal> allocateBundleDiscount(CartRepository.BundleGroup group,
+            Map<Integer, Line> linesByProduct) {
+        BigDecimal totalReference = group.components().stream().map(component ->
+                linesByProduct.get(component.productId()).price()
+                        .multiply(BigDecimal.valueOf(component.addedQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal discount = group.activeDiscount().setScale(2, RoundingMode.HALF_UP);
+        if (totalReference.signum() <= 0 || discount.signum() <= 0) return Map.of();
+        var shares = new java.util.ArrayList<DiscountShare>();
+        BigDecimal allocated = BigDecimal.ZERO;
+        for (CartRepository.BundleComponent component : group.components()) {
+            BigDecimal reference = linesByProduct.get(component.productId()).price()
+                    .multiply(BigDecimal.valueOf(component.addedQuantity()));
+            BigDecimal exact = discount.multiply(reference).divide(totalReference, MathContext.DECIMAL128);
+            BigDecimal roundedDown = exact.setScale(2, RoundingMode.DOWN);
+            shares.add(new DiscountShare(component.productId(), roundedDown, exact.subtract(roundedDown)));
+            allocated = allocated.add(roundedDown);
+        }
+        int remainingCents = discount.subtract(allocated).movePointRight(2).intValueExact();
+        shares.sort(java.util.Comparator.comparing(DiscountShare::remainder).reversed()
+                .thenComparingInt(DiscountShare::productId));
+        var result = new java.util.LinkedHashMap<Integer, BigDecimal>();
+        for (int i = 0; i < shares.size(); i++) {
+            DiscountShare share = shares.get(i);
+            BigDecimal amount = share.amount().add(i < remainingCents
+                    ? new BigDecimal("0.01") : BigDecimal.ZERO);
+            result.put(share.productId(), amount);
+        }
+        return Map.copyOf(result);
+    }
+
+    private record DiscountShare(int productId, BigDecimal amount, BigDecimal remainder) {}
 }

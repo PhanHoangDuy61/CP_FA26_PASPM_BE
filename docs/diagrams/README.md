@@ -1,6 +1,6 @@
 # Diagrams and Database Models
 
-> **Source of truth: the `.drawio` files and their exported images.** [`PASPM_Unified_UML2_Editable.drawio`](PASPM_Unified_UML2_Editable.drawio) (UML, 42 pages) and [`PASPM_ERD_V1_V30.drawio`](PASPM_ERD_V1_V30.drawio) (ERD, 9 pages) follow `dev`. Every Mermaid file in this folder (`mermaid/`, the top-level `*.mmd` and `rendered/`) is an **ARCHIVED**, outdated mirror (mostly Flyway V1–V19) and is no longer maintained or regenerated (PO decision of 2026-11-26).
+> **Source of truth for the merged baseline:** the `.drawio` files and their exported images. [`PASPM_Unified_UML2_Editable.drawio`](PASPM_Unified_UML2_Editable.drawio) (UML, 42 pages) and [`PASPM_ERD_V1_V30.drawio`](PASPM_ERD_V1_V30.drawio) (ERD, 9 pages) follow `dev`. The promotion branch adds V31–V33; its focused [layout/campaign/cart ERD](mermaid/layout-campaign-erd.mmd) is updated to show the V32/V33 offer and bundle-group tables. The V1–V30 draw.io remains the baseline file and is not represented as a V33 full-system diagram. Other Mermaid files remain archived as described below.
 
 ## Review 2 Mermaid pack (`mermaid/`) — ARCHIVED
 
@@ -17,7 +17,7 @@ The files in [`mermaid/`](mermaid/) were transcribed on 2026-11-04 from the **fi
 | `state-mining-run.mmd` | R2-06.04 — Mining Run State | SDD Figure 15 |
 | `state-recommendation-review.mmd` | R2-06.05 — Recommendation Review State | SDD Figure 16 |
 | `state-campaign.mmd` | F08 campaign lifecycle implemented in V23 |
-| `layout-campaign-erd.mmd` | Focused F07/F08 physical model from Flyway V23 |
+| `layout-campaign-erd.mmd` | Focused F07/F08/F10 schema slice; V23 base plus V31–V33 cart, promotion, and bundle-group tables |
 | `layout-campaign-sequence.mmd` | F07/F08 campaign, layout edit, optional simulation, and activation interactions |
 | `state-staging-row.mmd` | R2-06.06 — Staging Row State | SDD Figure 12 |
 | `activity-ad01-overall-system-workflow.mmd` | AD01 - Overall System Workflow | SDD Figure 19 |

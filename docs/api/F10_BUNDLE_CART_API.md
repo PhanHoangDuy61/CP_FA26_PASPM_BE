@@ -1,6 +1,6 @@
 # F10 — Bundle Cart API
 
-**Part 2: IMPLEMENTED on `Khoi/feat/f10-bundle-add`, stacked on Part 1.** This branch includes the ordinary cart, whole-bundle add, the F09 key and storefront events. The separate [F11 dashboard contract](F11_DASHBOARD_API.md) describes the bundle-event metrics. Decision: [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md). The F09 baseline is [the storefront contract on dev](F09_STOREFRONT_API.md) and its [StorefrontService](../../src/main/java/vn/edu/fpt/paspm/storefront/StorefrontService.java), merged in PR #33. Dev keeps V29 and applies F09 V30. V31 adds `shopping_cart`, `shopping_cart_item` and `storefront_event`. Migrations after V31 start at V32.
+**Part 2: implemented on the current promotion branch, stacked on Part 1.** This branch includes the ordinary cart, whole-bundle add, the F09 key, storefront events, and temporary promotion pricing. The separate [F11 dashboard contract](F11_DASHBOARD_API.md) describes the bundle-event metrics. Decision: [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md), amended by [DEC-20261129-01](../decisions/2026-11-29/DEC-20261129-01-campaign-promotions-and-bundle-discounts.md). Dev keeps V29 and applies F09 V30. V31 creates the cart and events; V32/V33 add campaign offers and per-add bundle groups.
 
 ## Access and Store isolation
 
@@ -17,7 +17,7 @@ The prefix is `/api/storefront/{storeSlug}/cart`. All routes require Bearer JWT 
 | DELETE cart root | No body | 200 empty `CartView`. Clears the current Store cart and retains its identity if persisted. |
 | POST `/bundles` | `{"bundleKey":"opaque-f09-value"}` | 200 `BundleAddResult`. Adds eligible components to the cart, once per request. |
 
-Strict JSON rejects unknown fields and string or fractional quantities. Individual writes use positive integer quantities, with a total limit of 99 per Product in the cart. Quantity zero uses DELETE. The server reads current price and validates available stock on adds and increases. For a single-item POST or an increase by PATCH, reject the entire mutation with `409 CART_QUANTITY_LIMIT` if the resulting quantity exceeds 99; nothing is clamped ([DEC-20261126-02](../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md)). The requested increment must also fit the F09 sellable quantity minus the units already in the cart. On PATCH the increment is the target quantity minus the current line quantity. If it exceeds the available stock, reject the entire mutation with `409 INSUFFICIENT_SELLABLE_STOCK` (Q-13b, [DEC-20261126-03](../decisions/2026-11-26/DEC-20261126-03-blackbox-test-round-scope-and-remaining-answers.md)). Both rejections preserve the existing cart, version and events. Removal and reduction remain available for stale lines. Money persists at scale 2 and is returned unchanged. FE displays VND as whole đồng rounded HALF_UP (21,000.50 → `21.001 ₫`, 21,000.49 → `21.000 ₫`) and formats the server `subtotal` itself instead of adding rounded line totals ([DEC-20261126-02](../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md)). Subtotal and line totals are computed server-side, with no discount.
+Strict JSON rejects unknown fields and string or fractional quantities. Individual writes use positive integer quantities, with a total limit of 99 per Product in the cart. Quantity zero uses DELETE. The server reads current price and validates available stock on adds and increases. For a single-item POST or an increase by PATCH, reject the entire mutation with `409 CART_QUANTITY_LIMIT` if the resulting quantity exceeds 99; nothing is clamped ([DEC-20261126-02](../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md)). The requested increment must also fit the F09 sellable quantity minus the units already in the cart. On PATCH the increment is the target quantity minus the current line quantity. If it exceeds the available stock, reject the entire mutation with `409 INSUFFICIENT_SELLABLE_STOCK` (Q-13b, [DEC-20261126-03](../decisions/2026-11-26/DEC-20261126-03-blackbox-test-round-scope-and-remaining-answers.md)). Both rejections preserve the existing cart, version and events. Removal and reduction remain available for stale lines. Money persists at scale 2 and is returned unchanged. FE displays VND as whole đồng rounded HALF_UP (21,000.50 → `21.001 ₫`, 21,000.49 → `21.000 ₫`) and formats the server `subtotal` itself instead of adding rounded line totals ([DEC-20261126-02](../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md)). The server calculates line totals, `discountAmount`, aggregate `savings` and `subtotal`; subtotal is null if any cart line cannot be priced.
 
 ## Versioning
 
@@ -37,12 +37,22 @@ A changed cart records exactly one of `ITEM_ADDED`, `ITEM_QUANTITY_CHANGED`, `IT
 - When an authenticated, scoped, current block yields `added = 0` for every component, commit a `BUNDLE_ADD_REJECTED` event with origin and zero units without changing the cart/version, then return 409. Invalid requests, failed authorization, stale cart versions and foreign resources produce no business event. For a stale block key return `BUNDLE_UNAVAILABLE`; it is not an evaluation of current block stock. The F11 metric excludes every rejection.
 - Event data is append-only. Separate rejected bundle requests can create separate rejection records.
 
+## Product and bundle promotion pricing
+
+The F10 read model recalculates current prices and eligible discounts on GET and after every successful mutation. A Product offer applies to units in the cart that are not attributed to a bundle group. A bundle offer applies separately to each complete group created by one bundle-add request; incomplete groups do not qualify and are never completed retroactively when the missing Product is added as an ordinary item. Surplus units outside complete groups are not included in the bundle discount.
+
+V33 stores each bundle-add attempt, its expected/added quantities per component, the layout revision and the linked promotion ID. Reducing or deleting a line revokes its bundle contributions newest group first and recalculates completeness; clearing a cart zeroes all contributions. The line remains a regular Product line. No stock is reserved, checkout/payment is not introduced, and no existing item or event is silently removed.
+
+For each complete group, the bundle discount is distributed by each component's current standard-price share. Shares are rounded down to cents, then leftover cents are assigned by descending fractional remainder and ascending Product ID. The allocated line discounts sum exactly to the frozen bundle discount. For a Product promotion, the per-unit reduction is multiplied by independent units. Both discounts are recomputed from ACTIVE campaigns and `startsAt <= now < endsAt`; when an offer expires or its campaign is no longer ACTIVE, only the standard `unitPrice` remains.
+
+`CartLineView` adds `discountAmount`; `CartView` adds aggregate `savings`. These are additive response fields. `unitPrice` remains the standard F02 selling price, and `lineTotal`/`subtotal` reflect discounts. All money persists at scale 2. Display VND as whole đồng using the existing HALF_UP rule. These are temporary cart estimates, not a price guarantee, reservation or checkout quote.
+
 ## Response examples
 
 A virtual empty cart in Part 1 is returned with HTTP 200.
 
 ```json
-{"cartId":null,"store":{"storeSlug":"demo-store","name":"Demo Store","iconUrl":null,"bannerUrl":null},"version":0,"currency":"VND","updatedAt":null,"items":[],"subtotal":0}
+{"cartId":null,"store":{"storeSlug":"demo-store","name":"Demo Store","iconUrl":null,"bannerUrl":null},"version":0,"currency":"VND","updatedAt":null,"items":[],"subtotal":0,"savings":0}
 ```
 
 The following example illustrates whole-bundle partial success. Product 501 had one unit in the cart and the block added another. Product 502 was skipped.
@@ -59,10 +69,10 @@ The following example illustrates whole-bundle partial success. Product 501 had 
       {
         "itemId": 71, "productId": 501, "name": "Oat milk", "imageUrl": null,
         "unit": "carton", "quantity": 2, "unitPrice": 32000.00,
-        "lineTotal": 64000.00, "state": "AVAILABLE", "addedFromBundle": true
+        "discountAmount": 0.00, "lineTotal": 64000.00, "state": "AVAILABLE", "addedFromBundle": true
       }
     ],
-    "subtotal": 64000.00
+    "subtotal": 64000.00, "savings": 0.00
   },
   "components": [
     {"productId":501,"requested":1,"added":1},
@@ -71,7 +81,7 @@ The following example illustrates whole-bundle partial success. Product 501 had 
 }
 ```
 
-Part 1 returns `CartView` directly, with the same shape as the `cart` object in the bundle response. IDs and version are signed int64 except Product IDs (int32). A line's state is `AVAILABLE`, `OUT_OF_STOCK` or `NO_LONGER_AVAILABLE`. A previously added hidden Product keeps its editable/removable line identity, with public metadata and money fields null when unavailable. Subtotal is null if any line cannot be priced. No internal inventory quantities, cost, batch data or recommendation evidence is exposed.
+Cart writes return `CartView` directly, with the same shape as the `cart` object in the bundle response. IDs and version are signed int64 except Product IDs (int32). A line's state is `AVAILABLE`, `OUT_OF_STOCK` or `NO_LONGER_AVAILABLE`. A previously added hidden Product keeps its editable/removable line identity, with public metadata and money fields null when unavailable. Subtotal is null if any line cannot be priced. No internal inventory quantities, cost, batch data or recommendation evidence is exposed.
 
 ```json
 {

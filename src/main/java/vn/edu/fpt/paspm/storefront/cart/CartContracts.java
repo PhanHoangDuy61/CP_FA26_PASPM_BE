@@ -61,6 +61,7 @@ public final class CartContracts {
             @Schema(types = {"string", "null"}) String unit,
             int quantity,
             @Schema(types = {"number", "null"}) BigDecimal unitPrice,
+            BigDecimal discountAmount,
             @Schema(types = {"number", "null"}) BigDecimal lineTotal,
             CartLineState state, boolean addedFromBundle) {}
 
@@ -68,5 +69,6 @@ public final class CartContracts {
             @Schema(types = {"integer", "null"}, format = "int64") Long cartId,
             PublicStore store, long version, @Schema(allowableValues = {"VND"}) String currency,
             @Schema(types = {"string", "null"}, format = "date-time") Instant updatedAt,
-            List<CartLineView> items, @Schema(types = {"number", "null"}) BigDecimal subtotal) {}
+            List<CartLineView> items, @Schema(types = {"number", "null"}) BigDecimal subtotal,
+            BigDecimal savings) {}
 }

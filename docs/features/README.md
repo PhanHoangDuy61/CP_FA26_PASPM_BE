@@ -10,12 +10,12 @@ Start with current canonical API/handoff and the feature index. `reference*` con
 | F04 | Async CSV and Excel on dev (`28a6b27`, PR #21) · 9 operations | [F04](F04/README.md) |
 | F05 | EFIM mining on dev (`2a944c5`); scheduler implementation (PR #13), activation disabled by default · 23 operations | [F05](F05/README.md) |
 | F06 | Recommendation Engine with Weight v2 on dev (PRs #18/#19) · 8 operations | [F06](F06/README.md) |
-| F07/F08 | Layout simulator and campaigns on dev (`8f94f94`, `5436bf7`, PR #32) · 21 operations | [API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md) · [schema](../architecture/F07_F08_LAYOUT_CAMPAIGN_SCHEMA.md) · [handoff](../frontend_handoff/F07_F08_HANDOFF.md) |
-| F09 | Public Storefront MVP on dev (PR #33) · 4 operations | [F09](F09/README.md) · [API](../api/F09_STOREFRONT_API.md) · [handoff](../frontend_handoff/F09_HANDOFF.md) |
-| F10 | Ordinary cart and whole-bundle add implemented on the stacked F10 Part 2 branch (6 operations) | [API](../api/F10_BUNDLE_CART_API.md) · [handoff](../frontend_handoff/F10_HANDOFF.md) |
+| F07/F08 | Layout simulator and campaigns on dev; promotion management and PROMOTION zone added on current unreleased branch | [API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md) · [schema](../architecture/F07_F08_LAYOUT_CAMPAIGN_SCHEMA.md) · [handoff](../frontend_handoff/F07_F08_HANDOFF.md) |
+| F09 | Public Storefront MVP on dev; effective offer fields additive on current unreleased branch | [F09](F09/README.md) · [API](../api/F09_STOREFRONT_API.md) · [handoff](../frontend_handoff/F09_HANDOFF.md) |
+| F10 | Ordinary cart, bundle add, events and complete-group promotion pricing on current unreleased branch | [F10](F10/README.md) · [API](../api/F10_BUNDLE_CART_API.md) · [handoff](../frontend_handoff/F10_HANDOFF.md) |
 | F11 | Dashboard Backend implemented on the stacked F11 branch (2 operations plus existing F08 reads) | [API](../api/F11_DASHBOARD_API.md) · [handoff](../frontend_handoff/F11_HANDOFF.md) |
 
-The [runtime export](../api/openapi.json) covers **120 paths / 150 operations** with F02 product image upload, up from 118 paths / 147 operations on the previous export. See the [review register](../requirements/README.md#documentation-review-register).
+The [runtime export](../api/openapi.json) covers **123 paths / 156 operations** on the promotion branch, up from the merged Dev baseline of 120 paths / 150 operations. See the [review register](../requirements/README.md#documentation-review-register).
 
 ## Shared authentication dependency
 

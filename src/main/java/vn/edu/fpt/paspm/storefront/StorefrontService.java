@@ -1,6 +1,7 @@
 package vn.edu.fpt.paspm.storefront;
 
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,8 +77,11 @@ public class StorefrontService {
             throw new ApiException(404, "Category not found");
         }
         var result = repository.products(store.id(), search, categoryId, sortColumn, direction, page, pageSize);
-        var availability = repository.availability(store.id(), ids(result.items()), timeZone.today());
-        return new StorefrontProductPage(cards(result.items(), availability), page, pageSize, result.totalElements());
+        var productIds = ids(result.items());
+        var availability = repository.availability(store.id(), productIds, timeZone.today());
+        var promotions = repository.activeProductPromotions(store.id(), productIds, Instant.now());
+        return new StorefrontProductPage(cards(result.items(), availability, promotions),
+                page, pageSize, result.totalElements());
     }
 
     @Transactional(readOnly = true)
@@ -85,9 +89,10 @@ public class StorefrontService {
         StoreRow store = requirePublicStore(storeSlug);
         ProductRow product = repository.activeProduct(store.id(), productId);
         if (product == null) throw new ApiException(404, "Product not found");
-        Map<Integer, AvailabilityRow> availability = repository.availability(store.id(),
-                List.of(product.id()), timeZone.today());
-        return card(product, availability.get(product.id()));
+        List<Integer> ids = List.of(product.id());
+        Map<Integer, AvailabilityRow> availability = repository.availability(store.id(), ids, timeZone.today());
+        var promotions = repository.activeProductPromotions(store.id(), ids, Instant.now());
+        return card(product, availability.get(product.id()), promotions.get(product.id()));
     }
 
     private StoreRow requirePublicStore(String slug) {
@@ -98,12 +103,14 @@ public class StorefrontService {
 
     private HomeView fallbackHome(StoreRow store) {
         List<ProductRow> products = repository.activeProductsByCategory(store.id());
-        Map<Integer, AvailabilityRow> availability = repository.availability(store.id(), ids(products), timeZone.today());
+        List<Integer> productIds = ids(products);
+        Map<Integer, AvailabilityRow> availability = repository.availability(store.id(), productIds, timeZone.today());
+        var promotions = repository.activeProductPromotions(store.id(), productIds, Instant.now());
         Map<CategoryKey, List<ProductCard>> grouped = new LinkedHashMap<>();
         for (ProductRow product : products) {
             grouped.computeIfAbsent(new CategoryKey(product.categoryId(),
                     product.categoryName() == null ? "Uncategorized" : product.categoryName()),
-                    ignored -> new ArrayList<>()).add(card(product, availability.get(product.id())));
+                    ignored -> new ArrayList<>())                    .add(card(product, availability.get(product.id()), promotions.get(product.id())));
         }
         List<CatalogCategory> catalog = grouped.entrySet().stream()
                 .map(entry -> new CatalogCategory(entry.getKey().id(), entry.getKey().name(),
@@ -114,7 +121,11 @@ public class StorefrontService {
         for (String key : List.of("PUSH_PRIORITY", "SEASONAL", "NEW_ARRIVALS")) {
             List<ProductRow> selected = repository.highlightProducts(store.id(), today, key);
             if (!selected.isEmpty()) {
-                highlights.add(new Highlight(key, cards(selected, repository.availability(store.id(), ids(selected), today))));
+                List<Integer> selectedIds = ids(selected);
+                Map<Integer, AvailabilityRow> selectedAvailability =
+                        repository.availability(store.id(), selectedIds, today);
+                var selectedPromotions = repository.activeProductPromotions(store.id(), selectedIds, Instant.now());
+                highlights.add(new Highlight(key, cards(selected, selectedAvailability, selectedPromotions)));
             }
         }
         return new HomeView(store.toSummary(), null, "DEFAULT_CATALOG",
@@ -123,8 +134,11 @@ public class StorefrontService {
 
     private HomeView activeHome(StoreRow store, ActiveLayout active) {
         List<PlacementRow> rows = repository.placements(store.id(), active.layoutId());
+        Instant now = Instant.now();
+        List<Integer> productIds = rows.stream().map(PlacementRow::productId).distinct().toList();
         Map<Integer, AvailabilityRow> availability = repository.availability(store.id(),
-                rows.stream().map(PlacementRow::productId).distinct().toList(), timeZone.today());
+                productIds, timeZone.today());
+        var promotions = repository.activeProductPromotions(store.id(), productIds, now);
         List<Long> recommendationIds = rows.stream().map(PlacementRow::recommendationId)
                 .filter(java.util.Objects::nonNull).distinct().toList();
         Map<Long, RecommendationRow> recommendations = repository.recommendations(store.id(), recommendationIds);
@@ -146,7 +160,7 @@ public class StorefrontService {
             for (PlacementRow row : block) {
                 if (purchasable) {
                     AvailabilityRow value = availability.get(row.productId());
-                    if (publicProduct(row, value)) products.add(card(row, value));
+                    if (publicProduct(row, value)) products.add(card(row, value, promotions.get(row.productId())));
                     continue;
                 }
                 RecommendationRow recommendation = row.recommendationId() == null
@@ -154,14 +168,16 @@ public class StorefrontService {
                 List<Integer> storedProducts = row.recommendationId() == null
                         ? null : recommendationProducts.get(row.recommendationId());
                 if (validPlacement(active, row, recommendation, storedProducts, availability)) {
-                    products.add(card(row, availability.get(row.productId())));
+                    products.add(card(row, availability.get(row.productId()), promotions.get(row.productId())));
                 }
             }
             if (purchasable || !products.isEmpty()) {
                 String key = purchasable ? bundleKeys.encode(new BundleKeys.BlockRef(store.id(),
                         active.campaignId(), active.layoutId(), active.layoutVersion(), first.blockNo())) : null;
                 zones.computeIfAbsent(first.zone(), ignored -> new ArrayList<>()).add(new HomePlacement(
-                        first.zone(), first.blockNo(), first.position(), List.copyOf(products), key));
+                        first.zone(), first.blockNo(), first.position(), List.copyOf(products), key,
+                        purchasable ? repository.activeBundlePromotion(store.id(), active.campaignId(),
+                                active.layoutId(), first.blockNo(), now) : null));
             }
         }
         List<HomeZone> result = zones.entrySet().stream()
@@ -193,22 +209,24 @@ public class StorefrontService {
         return json.read(recommendation.policy(), RecPolicy.class);
     }
 
-    private List<ProductCard> cards(List<ProductRow> products, Map<Integer, AvailabilityRow> availability) {
-        return products.stream().map(product -> card(product, availability.get(product.id()))).toList();
+    private List<ProductCard> cards(List<ProductRow> products, Map<Integer, AvailabilityRow> availability,
+            Map<Integer, PromotionOffer> promotions) {
+        return products.stream().map(product -> card(product, availability.get(product.id()),
+                promotions.get(product.id()))).toList();
     }
 
-    private ProductCard card(ProductRow product, AvailabilityRow availability) {
+    private ProductCard card(ProductRow product, AvailabilityRow availability, PromotionOffer promotion) {
         return new ProductCard(product.id(), product.name(), product.description(), product.imageUrl(),
                 product.unit(), product.sellingPrice(), category(product.categoryId(), product.categoryName()),
                 availability != null && availability.productActive() && availability.sellableQuantity() > 0
-                        ? Availability.AVAILABLE : Availability.OUT_OF_STOCK);
+                        ? Availability.AVAILABLE : Availability.OUT_OF_STOCK, promotion);
     }
 
-    private ProductCard card(PlacementRow product, AvailabilityRow availability) {
+    private ProductCard card(PlacementRow product, AvailabilityRow availability, PromotionOffer promotion) {
         return new ProductCard(product.productId(), product.name(), product.description(), product.imageUrl(),
                 product.unit(), product.sellingPrice(), category(product.categoryId(), product.categoryName()),
                 availability != null && availability.productActive() && availability.sellableQuantity() > 0
-                        ? Availability.AVAILABLE : Availability.OUT_OF_STOCK);
+                        ? Availability.AVAILABLE : Availability.OUT_OF_STOCK, promotion);
     }
 
     private ProductCategory category(Integer id, String name) {
