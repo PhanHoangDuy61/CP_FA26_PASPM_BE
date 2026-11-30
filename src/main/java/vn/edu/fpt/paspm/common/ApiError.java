@@ -2,6 +2,8 @@ package vn.edu.fpt.paspm.common;
 
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -13,9 +15,16 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import vn.edu.fpt.paspm.catalog.product.ProductDeleteBlockedException;
 import vn.edu.fpt.paspm.catalog.product.ProductNameConfirmationRequiredException;
+import vn.edu.fpt.paspm.common.media.ProductImageUploadLimit;
 
 @RestControllerAdvice
 public class ApiError {
+    private final ProductImageUploadLimit productImage;
+
+    public ApiError(ProductImageUploadLimit productImage) {
+        this.productImage = productImage;
+    }
+
     @ExceptionHandler(UnsupportedScoringVersion.class)
     public ResponseEntity<Map<String,String>> unsupportedVersion(UnsupportedScoringVersion exception) {
         org.slf4j.LoggerFactory.getLogger(ApiError.class).error("Stored scoring model is unsupported",exception);
@@ -68,7 +77,11 @@ public class ApiError {
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Map<String, String>> uploadTooLarge(MaxUploadSizeExceededException exception) {
+    public ResponseEntity<Map<String, String>> uploadTooLarge(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if ("POST".equals(request.getMethod()) && path.matches("/api/products/[^/]+/image")) {
+            return ResponseEntity.badRequest().body(Map.of("error", productImage.errorMessage()));
+        }
         return ResponseEntity.status(413)
                 .body(Map.of("error", "Uploaded file exceeds the 5 MiB limit"));
     }

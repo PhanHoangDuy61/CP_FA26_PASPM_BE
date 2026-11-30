@@ -36,10 +36,11 @@ public class ProductService {
     private final CatalogAccess access;
 
     private final UtilityTimeZone timeZone;
+    private final ProductImageService images;
 
     public ProductService(ProductRepository products, CategoryRepository categories, CatalogAccess access,
-                          UtilityTimeZone timeZone) {
-        this.products = products; this.categories = categories; this.access = access; this.timeZone = timeZone;
+                          UtilityTimeZone timeZone, ProductImageService images) {
+        this.products = products; this.categories = categories; this.access = access; this.timeZone = timeZone; this.images = images;
     }
 
     public ProductPage list(Jwt jwt, String search, Integer categoryId, String status,
@@ -63,7 +64,7 @@ public class ProductService {
     @Transactional
     public ProductView create(Jwt jwt, ProductRequest request) {
         int storeId = access.currentStoreId(jwt);
-        validateRequest(storeId, request);
+        validateRequest(storeId, 0, request, null);
         requireNameConfirmation(storeId, 0, request.name(), request.confirmSimilarName());
         return products.create(storeId, request.name(), request.categoryId(), request.unit(),
                 request.requiresExpiry(), request.sellingPrice(), request.costPrice(), request.status(),
@@ -74,17 +75,19 @@ public class ProductService {
     public ProductView update(Jwt jwt, int id, ProductRequest request) {
         int storeId = access.currentStoreId(jwt);
         ProductView current = requireProduct(storeId, id);
-        validateRequest(storeId, request);
-        requireNameConfirmation(storeId, id, request.name(), request.confirmSimilarName());
-        if (current.sellingPrice().compareTo(request.sellingPrice()) != 0) {
+        boolean priceChangedAtRead = current.sellingPrice().compareTo(request.sellingPrice()) != 0;
+        if (priceChangedAtRead) {
             products.lockStoreAndProductForPriceUpdate(storeId, id);
-            current = requireProduct(storeId, id);
-            if (current.sellingPrice().compareTo(request.sellingPrice()) != 0
-                    && products.hasEffectivePromotion(storeId, id, java.time.Instant.now())) {
-                throw new ApiException(409,
-                        "End or revise the active promotion before changing the standard selling price",
-                        "ACTIVE_PROMOTION_PRICE_LOCKED");
-            }
+        }
+        var previous = products.lockImage(storeId, id).orElseThrow(ProductService::missing);
+        current = requireProduct(storeId, id);
+        validateRequest(storeId, id, request, previous.url());
+        requireNameConfirmation(storeId, id, request.name(), request.confirmSimilarName());
+        if (current.sellingPrice().compareTo(request.sellingPrice()) != 0
+                && products.hasEffectivePromotion(storeId, id, java.time.Instant.now())) {
+            throw new ApiException(409,
+                    "End or revise the active promotion before changing the standard selling price",
+                    "ACTIVE_PROMOTION_PRICE_LOCKED");
         }
         if (request.requiresExpiry() && products.hasExpirylessBatches(id)) {
             throw new ApiException(400, "Cannot require expiry while a batch has no expiry date");
@@ -93,6 +96,9 @@ public class ProductService {
                 request.requiresExpiry(), request.sellingPrice(), request.costPrice(), request.status(),
                 request.imageUrl(), request.description())) {
             throw missing();
+        }
+        if (request.imageUrl() == null || !request.imageUrl().trim().equals(previous.url())) {
+            images.removeAfterCommit(id, previous.url());
         }
         return requireProduct(storeId, id);
     }
@@ -104,7 +110,7 @@ public class ProductService {
     @Transactional
     public void delete(Jwt jwt, int id) {
         int storeId = access.currentStoreId(jwt);
-        if (!products.lockForDelete(storeId, id)) throw missing();
+        var previous = products.lockForDelete(storeId, id).orElseThrow(ProductService::missing);
         long sellable = products.sellableQuantity(id, timeZone.today());
         var campaigns = products.liveCampaigns(storeId, id);
         if (sellable > 0) {
@@ -119,6 +125,7 @@ public class ProductService {
                     0, campaigns);
         }
         if (!products.softDelete(storeId, id, Integer.parseInt(jwt.getSubject()))) throw missing();
+        images.removeAfterCommit(id, previous.url());
     }
 
     @Transactional
@@ -130,9 +137,13 @@ public class ProductService {
         return requireProduct(storeId, id);
     }
 
-    private void validateRequest(int storeId, ProductRequest request) {
+    private void validateRequest(int storeId, int productId, ProductRequest request, String currentImageUrl) {
         validateStatus(request.status());
-        validateImageUrl(request.imageUrl());
+        String imageUrl = request.imageUrl();
+        if (imageUrl == null || !imageUrl.trim().equals(currentImageUrl)
+                || !ProductImageService.isUploadedUrl(productId, currentImageUrl)) {
+            validateImageUrl(imageUrl);
+        }
         if (request.categoryId() != null && categories.find(storeId, request.categoryId()) == null) {
             throw new ApiException(404, "Category not found");
         }
@@ -178,7 +189,7 @@ public class ProductService {
         return name.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
-    /** F09 display metadata: only an absolute HTTP(S) URL is stored; the storefront never fetches it server-side. */
+    /** F09 display metadata: New URL values must be absolute HTTP(S); an existing uploaded URL may be echoed unchanged on PUT. */
     private void validateImageUrl(String value) {
         if (value == null || value.isBlank()) return;
         try {
@@ -202,5 +213,5 @@ public class ProductService {
         if (status == null || !STATUSES.contains(status)) throw new ApiException(400, "Invalid product status");
     }
 
-    private ApiException missing() { return new ApiException(404, "Product not found"); }
+    static ApiException missing() { return new ApiException(404, "Product not found"); }
 }

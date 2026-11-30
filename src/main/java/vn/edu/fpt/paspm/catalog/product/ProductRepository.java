@@ -1,6 +1,7 @@
 package vn.edu.fpt.paspm.catalog.product;
 
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -141,11 +142,28 @@ public class ProductRepository {
         return metadata.updateStatus(storeId,id,status);
     }
 
+    record LockedImage(String url) {}
+
+    Optional<LockedImage> lockImage(int storeId, int id) {
+        return jdbc.query("SELECT image_url FROM product WHERE store_id=? AND product_id=? AND deleted_at IS NULL FOR UPDATE",
+                (rs, row) -> new LockedImage(rs.getString(1)), storeId, id).stream().findFirst();
+    }
+
+    boolean updateImage(int storeId, int id, String url) {
+        return metadata.updateImage(storeId, id, url);
+    }
+
+    String publicImageUrl(int id) {
+        return jdbc.query("""
+                SELECT p.image_url FROM product p JOIN store s ON s.store_id=p.store_id
+                WHERE p.product_id=? AND p.deleted_at IS NULL AND s.status='ACTIVE' AND p.image_url IS NOT NULL
+                """, (rs, row) -> rs.getString(1), id).stream().findFirst().orElse(null);
+    }
+
     /** Locks the live product row, then its batches, so a concurrent receive/edit cannot slip past the delete checks. */
-    public boolean lockForDelete(int storeId, int productId) {
-        boolean live = !jdbc.query("SELECT product_id FROM product WHERE store_id=? AND product_id=? AND deleted_at IS NULL FOR UPDATE",
-                (rs, row) -> rs.getInt(1), storeId, productId).isEmpty();
-        if (live) jdbc.query("SELECT batch_id FROM inventory_batch WHERE product_id=? FOR UPDATE", (rs, row) -> rs.getInt(1), productId);
+    Optional<LockedImage> lockForDelete(int storeId, int productId) {
+        var live = lockImage(storeId, productId);
+        if (live.isPresent()) jdbc.query("SELECT batch_id FROM inventory_batch WHERE product_id=? FOR UPDATE", (rs, row) -> rs.getInt(1), productId);
         return live;
     }
 

@@ -130,6 +130,51 @@ public class StorefrontRepository {
                 """, productMapper(), storeId);
     }
 
+    public List<ProductRow> highlightProducts(int storeId, LocalDate today, String key) {
+        String sellable = """
+                EXISTS (SELECT 1 FROM inventory_batch b WHERE b.product_id=p.product_id
+                    AND b.status='ACTIVE' AND b.remaining_quantity>0
+                    AND (b.expiry_date IS NULL OR b.expiry_date>=?)
+                    AND (p.requires_expiry=FALSE OR b.expiry_date IS NOT NULL))
+                """;
+        String extra;
+        String order;
+        List<Object> parameters = new ArrayList<>(List.of(storeId, today));
+        switch (key) {
+            case "PUSH_PRIORITY" -> {
+                extra = """
+                        AND p.requires_expiry=TRUE AND EXISTS
+                        (SELECT 1 FROM inventory_batch b WHERE b.product_id=p.product_id
+                         AND b.status='ACTIVE' AND b.remaining_quantity>0 AND b.push_day IS NOT NULL
+                         AND b.push_day<=? AND b.expiry_date>=?)
+                        """;
+                order = """
+                        (SELECT MIN(b.expiry_date) FROM inventory_batch b WHERE b.product_id=p.product_id
+                         AND b.status='ACTIVE' AND b.remaining_quantity>0 AND b.push_day IS NOT NULL
+                         AND b.push_day<=? AND b.expiry_date>=?),p.product_id
+                        """;
+                parameters.addAll(List.of(today, today, today, today));
+            }
+            case "SEASONAL" -> {
+                extra = """
+                        AND EXISTS (SELECT 1 FROM product_season ps JOIN season s
+                         ON s.store_id=ps.store_id AND s.season_id=ps.season_id
+                         WHERE ps.store_id=p.store_id AND ps.product_id=p.product_id
+                         AND s.start_date<=? AND s.end_date>=?)
+                        """;
+                order = "p.product_id";
+                parameters.addAll(List.of(today, today));
+            }
+            case "NEW_ARRIVALS" -> {
+                extra = "";
+                order = "p.product_id DESC";
+            }
+            default -> throw new IllegalArgumentException("Unknown highlight");
+        }
+        return jdbc.query(PRODUCT_SELECT + " WHERE p.store_id=? AND p.status='ACTIVE' AND p.deleted_at IS NULL AND "
+                + sellable + extra + " ORDER BY " + order + " LIMIT 8", productMapper(), parameters.toArray());
+    }
+
     public Map<Integer, AvailabilityRow> availability(int storeId, List<Integer> productIds, LocalDate today) {
         if (productIds.isEmpty()) return Map.of();
         var result = new HashMap<Integer, AvailabilityRow>();

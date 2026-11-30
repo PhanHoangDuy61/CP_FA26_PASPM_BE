@@ -9,17 +9,17 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Feature | Cases | High | Medium | Low | functional | negative | boundary | security | state transition | decision table | UI |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [F01 Identity, access and Store management](#f01) | 52 | 28 | 18 | 6 | 14 | 14 | 11 | 9 | 3 | 0 | 1 |
-| [F02 Catalogue and inventory](#f02) | 37 | 19 | 16 | 2 | 11 | 4 | 13 | 4 | 2 | 3 | 0 |
+| [F02 Catalogue and inventory](#f02) | 43 | 24 | 17 | 2 | 13 | 4 | 14 | 7 | 2 | 3 | 0 |
 | [F03 Utility profiling (Weight v2)](#f03) | 29 | 16 | 11 | 2 | 9 | 6 | 10 | 2 | 1 | 1 | 0 |
 | [F04 Transaction import](#f04) | 15 | 11 | 2 | 2 | 7 | 4 | 3 | 1 | 0 | 0 | 0 |
 | [F05 EFIM mining](#f05) | 26 | 14 | 8 | 4 | 6 | 9 | 7 | 4 | 0 | 0 | 0 |
 | [F06 Recommendations](#f06) | 18 | 9 | 8 | 1 | 6 | 2 | 8 | 1 | 1 | 0 | 0 |
 | [F07 Layout simulator](#f07) | 15 | 11 | 3 | 1 | 3 | 6 | 3 | 1 | 2 | 0 | 0 |
 | [F08 Campaigns and simulated A/B](#f08) | 19 | 13 | 4 | 2 | 1 | 6 | 3 | 1 | 7 | 0 | 1 |
-| [F09 Public storefront](#f09) | 16 | 8 | 6 | 2 | 4 | 2 | 3 | 3 | 1 | 1 | 2 |
+| [F09 Public storefront](#f09) | 18 | 10 | 6 | 2 | 5 | 2 | 4 | 3 | 1 | 1 | 2 |
 | [F10 Bundle cart](#f10) | 16 | 10 | 6 | 0 | 4 | 4 | 4 | 2 | 1 | 1 | 0 |
 | [F11 Dashboard](#f11) | 9 | 4 | 4 | 1 | 4 | 0 | 2 | 1 | 0 | 0 | 2 |
-| **Total** | **252** | **143** | **86** | **23** | **69** | **57** | **67** | **29** | **18** | **6** | **6** |
+| **Total** | **260** | **150** | **87** | **23** | **72** | **57** | **69** | **32** | **18** | **6** | **6** |
 
 ## F01
 
@@ -862,7 +862,7 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 
 ## F02
 
-**Catalogue and inventory** — 37 cases.
+**Catalogue and inventory** — 43 cases.
 
 | ID | Title | Priority | Type |
 |---|---|---|---|
@@ -903,6 +903,12 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [TC-F02-035](#tc-f02-035) | Effects of a soft delete on other features | Medium | functional |
 | [TC-F02-036](#tc-f02-036) | Delete RBAC and repeat | High | security |
 | [TC-F02-037](#tc-f02-037) | Product image URL and description are kept by full update | Low | functional |
+| [TC-F02-038](#tc-f02-038) | Upload PNG and JPEG product images | High | functional |
+| [TC-F02-039](#tc-f02-039) | Reject wrong image bytes, empty parts, and oversize files | High | boundary |
+| [TC-F02-040](#tc-f02-040) | Clear an image or replace it with an external URL | High | functional |
+| [TC-F02-041](#tc-f02-041) | Product image mutation is Store Admin only | High | security |
+| [TC-F02-042](#tc-f02-042) | Product image visibility follows Store and soft-delete rules | High | security |
+| [TC-F02-043](#tc-f02-043) | Public route serves only the current exact product file and GET | Medium | security |
 
 ### TC-F02-001
 
@@ -1457,6 +1463,96 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Steps | 1. Edit the price on /store/edit-product and save<br>2. [API] PUT without imageUrl/description |
 | Expected result | UI save keeps both fields. The API PUT without them clears them (full replacement), as documented. |
 | Priority / type | Low / functional |
+| Status | NOT RUN |
+
+### TC-F02-038
+
+**Upload PNG and JPEG product images**
+
+| Field | Value |
+|---|---|
+| Trace | FR-02.6; FR-09.4; DEC-20261130-01 |
+| Role | Store Admin, anonymous |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); active Store and a live product |
+| Test data | PNG and JPEG files within 2 MiB and 4000×4000 px |
+| Steps | 1. [API] POST /api/products/{id}/image with multipart part file<br>2. [API] GET the returned imageUrl without authentication<br>3. [API] Replace the image with a JPEG whose client filename ends in .png |
+| Expected result | Both uploads return 200 ProductView with a new relative URL. Public GET returns the original bytes, the detected image MIME type and nosniff. The old URL returns 404 on an uncached origin request. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F02-039
+
+**Reject wrong image bytes, empty parts, and oversize files**
+
+| Field | Value |
+|---|---|
+| Trace | FR-02.6; DEC-20261130-01 |
+| Role | Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); existing product image |
+| Test data | empty file, fake PNG, truncated JPEG, SVG, 4001px PNG, and valid 2 MiB PNG with a 2 MiB + 1 byte variant |
+| Steps | 1. [API] Upload each file with field file; also omit the part<br>2. [API] Read the previous image after every rejected request |
+| Expected result | Only the valid 2 MiB PNG is accepted. Every invalid upload returns 400 with an error message, and each rejection preserves the image that was current before that request. |
+| Priority / type | High / boundary |
+| Status | NOT RUN |
+
+### TC-F02-040
+
+**Clear an image or replace it with an external URL**
+
+| Field | Value |
+|---|---|
+| Trace | FR-02.6; DEC-20261130-01 |
+| Role | Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); product with a managed image |
+| Test data | existing public URL and absolute HTTPS URL |
+| Steps | 1. [API] PUT product with its exact current imageUrl, then PUT with the HTTPS URL<br>2. [API] GET the old managed URL<br>3. [API] DELETE /api/products/{id}/image twice |
+| Expected result | First PUT keeps the managed image. Second PUT returns the external URL and old managed URL returns 404. Both DELETEs return 200 ProductView with imageUrl null. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F02-041
+
+**Product image mutation is Store Admin only**
+
+| Field | Value |
+|---|---|
+| Trace | FR-02.6; BR-01; NFR 5.4; DEC-20261130-01 |
+| Role | System Admin, Store Admin, Merchandiser, End Customer, anonymous |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); SETUP-B |
+| Test data | live product owned by Store A |
+| Steps | 1. [API] Call upload and delete as anonymous, System Admin, Merchandiser, End Customer and Store Admin B<br>2. [API] Read Store A's product as its Merchandiser |
+| Expected result | Anonymous 401; System Admin, Merchandiser and End Customer 403; foreign Store Admin 404. Owning Merchandiser still reads imageUrl on ProductView. |
+| Priority / type | High / security |
+| Status | NOT RUN |
+
+### TC-F02-042
+
+**Product image visibility follows Store and soft-delete rules**
+
+| Field | Value |
+|---|---|
+| Trace | FR-02.6; FR-02.5; FR-01.9; DEC-20261130-01 |
+| Role | Store Admin, anonymous |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); disposable product with a managed image and no stock or live placements |
+| Test data | current image URL |
+| Steps | 1. [API] While Store A is INACTIVE, GET anonymously and attempt upload/delete as an authenticated Store A Admin<br>2. [API] Reactivate the Store, soft-delete the product, then repeat all three requests |
+| Expected result | While Store is INACTIVE: public GET 404, mutations 403 STORE_INACTIVE. After product soft-delete: all three requests 404. |
+| Priority / type | High / security |
+| Status | NOT RUN |
+
+### TC-F02-043
+
+**Public route serves only the current exact product file and GET**
+
+| Field | Value |
+|---|---|
+| Trace | FR-02.6; DEC-20261130-01 |
+| Role | Store Admin, anonymous |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); two live products with uploaded images |
+| Test data | generated filenames from both products |
+| Steps | 1. [API] GET a filename from the other product under the first product id, then GET a malformed filename<br>2. [API] POST anonymously to the valid public URL<br>3. [API] GET the valid URL anonymously |
+| Expected result | Mismatched and malformed filenames return 404. Anonymous POST is not allowed (401). Anonymous GET of the current file returns 200. |
+| Priority / type | Medium / security |
 | Status | NOT RUN |
 
 ## F03
@@ -3455,7 +3551,7 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 
 ## F09
 
-**Public storefront** — 16 cases.
+**Public storefront** — 18 cases.
 
 | ID | Title | Priority | Type |
 |---|---|---|---|
@@ -3475,6 +3571,8 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [TC-F09-014](#tc-f09-014) | Public Store shows icon and banner URLs | Medium | functional |
 | [TC-F09-015](#tc-f09-015) | Customer homepage: sign-in button, stores directory, featured products, Store-local categories | Medium | UI |
 | [TC-F09-016](#tc-f09-016) | Product page: Thường được mua cùng (FBT) and Có thể bạn cũng thích (CROSS_SELL) | Medium | UI |
+| [TC-F09-017](#tc-f09-017) | Cold-start push-day boundaries | High | boundary |
+| [TC-F09-018](#tc-f09-018) | Cold-start season and new arrivals | High | functional |
 
 ### TC-F09-001
 
@@ -3714,6 +3812,36 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Steps | 1. Open the product page of P1<br>2. Add P2 to the cart as the End Customer (the cart page version is stale in a second tab: add again after the conflict)<br>3. As a guest, press Thêm vào giỏ on P2<br>4. Open the product page of P5 |
 | Expected result | `Thường được mua cùng` shows P2 and P3 and `Có thể bạn cũng thích` shows P4 (never P1 itself, no duplicates, at most 8 per section); each card shows its price and `Còn hàng` or `Hết hàng`, and P3's add button is disabled. Adding P2 uses the versioned Store cart (If-Match): a stale version shows `Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.`, the cart reloads without repeating the POST, the next add shows `Đã cập nhật giỏ hàng.` and the cart count is 1. A guest is sent to the sign-in page. P5 shows neither section. |
 | Priority / type | Medium / UI |
+| Status | NOT RUN |
+
+### TC-F09-017
+
+**Cold-start push-day boundaries**
+
+| Field | Value |
+|---|---|
+| Trace | FR-09.5; DEC-20261130-02 |
+| Role | Guest |
+| Preconditions | ACTIVE Store without transactions or active campaign |
+| Test data | Batches before/on push day, on/after expiry, null push day, blocked and deleted products |
+| Steps | 1. [API] GET storefront home |
+| Expected result | Only sellable expiry-tracked products whose push day has arrived and expiry has not passed appear once in PUSH_PRIORITY, ordered by expiry then productId. |
+| Priority / type | High / boundary |
+| Status | NOT RUN |
+
+### TC-F09-018
+
+**Cold-start season and new arrivals**
+
+| Field | Value |
+|---|---|
+| Trace | FR-09.5; DEC-20261130-02 |
+| Role | Guest |
+| Preconditions | ACTIVE Store without active campaign |
+| Test data | Assigned active and inactive seasons; sellable and unavailable products |
+| Steps | 1. [API] GET storefront home<br>2. Activate a campaign and GET home again |
+| Expected result | SEASONAL contains sellable assigned products ordered by productId; NEW_ARRIVALS orders productId descending; each section has at most eight. Active campaign highlights is empty. |
+| Priority / type | High / functional |
 | Status | NOT RUN |
 
 ## F10

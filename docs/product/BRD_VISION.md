@@ -97,7 +97,7 @@ Workflow ownership (Review 2):
 | ID | Feature | Status on `dev` @ `530651b` |
 |---|---|---|
 | F01 | User & RBAC: accounts, email OTP, Google sign-in, JWT plus refresh cookie/CSRF. **Store management** (2026-11-23, DEC-20261123-01): System Admin creates, edits and deactivates/reactivates Stores (no delete); own Store profile with icon and banner | Implemented. Store management merged in PR #27 (`3d51f5b`) |
-| F02 | Product & Inventory: categories, products, prices/costs, batches, **push day** | Implemented. 2026-11-19 update (`d22f735`): SKU format, similar-name confirmation, generated batch codes, editable/clearable batch expiry date |
+| F02 | Product & Inventory: categories, products, prices/costs, batches, **push day** | Implemented. 2026-11-19 update (`d22f735`): SKU format, similar-name confirmation, generated batch codes, editable/clearable batch expiry date. 2026-11-30: Store Admin product image upload and removal (DEC-20261130-01) |
 | F03 | Utility Profiling: Weight v2, seasons, immutable snapshots | Implemented |
 | F04 | Transaction Pipeline: CSV import (sync and async), Excel import, validation, preprocessing | Implemented. Excel (`POST /api/transactions/imports/excel`, synchronous, `STORE_ADMIN`) merged 2026-11-19 (PR #21) |
 | F05 | Mining Engine: EFIM via SPMF, minUtil policy, async worker, progress, schedules | Implemented. **Schedule enable stays HTTP 503** until sign-off |

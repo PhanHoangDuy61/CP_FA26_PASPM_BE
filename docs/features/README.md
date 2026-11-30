@@ -15,7 +15,7 @@ Start with current canonical API/handoff and the feature index. `reference*` con
 | F10 | Ordinary cart, bundle add, events and complete-group promotion pricing on current unreleased branch | [F10](F10/README.md) · [API](../api/F10_BUNDLE_CART_API.md) · [handoff](../frontend_handoff/F10_HANDOFF.md) |
 | F11 | Dashboard Backend implemented on the stacked F11 branch (2 operations plus existing F08 reads) | [API](../api/F11_DASHBOARD_API.md) · [handoff](../frontend_handoff/F11_HANDOFF.md) |
 
-The [runtime export](../api/openapi.json) covers **121 paths / 153 operations** on the current promotion branch, up from the F11 branch baseline of 118 paths / 147 operations. See the [review register](../requirements/README.md#documentation-review-register).
+The [runtime export](../api/openapi.json) covers **123 paths / 156 operations** on the promotion branch, up from the merged Dev baseline of 120 paths / 150 operations. See the [review register](../requirements/README.md#documentation-review-register).
 
 ## Shared authentication dependency
 

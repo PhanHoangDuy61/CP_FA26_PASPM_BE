@@ -32,7 +32,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 - [ ] Use `search`, `categoryId`, `page`, `pageSize`, `sortBy=name|sellingPrice`, and `sortDirection=asc|desc`.
 - [ ] Render only `AVAILABLE` / `OUT_OF_STOCK` (show "Hết hàng" for `OUT_OF_STOCK`); never estimate or display stock quantities.
 - [ ] Display `sellingPrice` in VND as whole đồng rounded HALF_UP (`15000.50` → `15.001 ₫`, `15000.49` → `15.000 ₫`); the API value keeps 2 decimals ([DEC-20261126-02](../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md)).
-- [ ] Render `imageUrl` only as a URL; upload is not supported.
+- [ ] Render `imageUrl` as an external HTTP(S) URL or resolve the uploaded relative path against the API origin. Upload and deletion are Store Admin actions in [F02](F02_HANDOFF.md#upload-replace-or-clear-a-product-image).
 - [ ] Use `productId` for detail navigation. Cross-Store, INACTIVE and soft-deleted Products return 404.
 - [ ] Do not show SKU, cost, batch/expiry data, F03 scores, utility, or review information.
 - [ ] If `promotion` is present, show its `promotionalPrice`, `referencePrice`, `discountAmount`, `startsAt` and `endsAt`. Keep `sellingPrice` as the standard F02 price; do not persist a display promotion as the regular price. The API omits offers unless the campaign is ACTIVE and `startsAt <= now < endsAt`.
@@ -86,3 +86,9 @@ export interface HomeZone { name: string; placements: HomePlacement[] }
 ```
 
 Examples: [`F09_examples/`](F09_examples/). A bundle promotion is attached to its exact BUNDLE placement. F10 applies eligible bundle discounts in the cart; homepage prices are public display data only, not a reservation or checkout quote. Related Products is deferred. F07/F08 `priorityCoverage` remains a separate follow-up and is not included in F09 responses.
+
+## Cold-start highlights
+
+The home response includes `highlights: [{key, products}]`, using the existing public ProductCard. With an active campaign it is an empty array. With `fallbackType=DEFAULT_CATALOG`, nonempty sections may include `PUSH_PRIORITY`, `SEASONAL`, and `NEW_ARRIVALS`, in that order. Each section contains at most eight ACTIVE, non-deleted, sellable products.
+
+PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with positive remaining quantity and `pushDay <= today <= expiryDate`. Missing push days are excluded. Each product appears once, ordered by the earliest qualifying expiry then productId. SEASONAL requires an assigned season active on the Store-local date, inclusive, ordered by productId. NEW_ARRIVALS is ordered by product id descending as the order in which products were added; there is no creation timestamp. The Store calendar defaults to Asia/Ho_Chi_Minh. No inventory quantities or cost fields are exposed. See DEC-20261130-02.

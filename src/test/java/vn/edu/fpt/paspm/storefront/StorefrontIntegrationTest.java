@@ -51,6 +51,55 @@ class StorefrontIntegrationTest {
     @MockitoSpyBean JdbcTemplate jdbcSpy;
 
     @Test
+    void coldStartHighlightsUseSellablePushDatesWithoutTransactions() throws Exception {
+        int store = store("Cold " + UUID.randomUUID(), true);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        int eligible = product(store, "Eligible", true, "ACTIVE", null, null);
+        batch(eligible, 4, "ACTIVE", today);
+        jdbc.update("UPDATE inventory_batch SET push_day=? WHERE product_id=?", today, eligible);
+        JsonNode home = json.readTree(mvc.perform(get("/api/storefront/" + slug(store) + "/home"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("PUSH_PRIORITY", home.path("highlights").get(0).path("key").asText());
+        assertEquals(eligible, home.path("highlights").get(0).path("products").get(0).path("productId").asInt());
+        assertEquals("NEW_ARRIVALS", home.path("highlights").get(1).path("key").asText());
+    }
+
+    @Test
+    void highlightDatesSeasonAndVisibilityBoundaries() throws Exception {
+        int store = store("Boundaries " + UUID.randomUUID(), true);
+        int actor = user("MERCHANDISER", store);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        int pushed = product(store, "Pushed", true, "ACTIVE", null, null);
+        int future = product(store, "Tomorrow", true, "ACTIVE", null, null);
+        int expired = product(store, "Expired", true, "ACTIVE", null, null);
+        int missing = product(store, "Missing", true, "ACTIVE", null, null);
+        int blocked = product(store, "Blocked", true, "ACTIVE", null, null);
+        int inactive = product(store, "Inactive", true, "INACTIVE", null, null);
+        int deleted = product(store, "Deleted", true, "ACTIVE", null, null);
+        for (int id : List.of(pushed, future, missing, blocked, inactive, deleted)) batch(id, 3, id == blocked ? "BLOCKED" : "ACTIVE", today.plusDays(1));
+        batch(expired, 3, "ACTIVE", today.minusDays(1));
+        jdbc.update("UPDATE inventory_batch SET push_day=? WHERE product_id IN (?,?,?,?)", today, pushed, blocked, inactive, deleted);
+        jdbc.update("UPDATE inventory_batch SET push_day=? WHERE product_id=?", today.plusDays(1), future);
+        jdbc.update("UPDATE inventory_batch SET push_day=? WHERE product_id=?", today.minusDays(1), expired);
+        jdbc.update("UPDATE product SET deleted_at=CURRENT_TIMESTAMP, deleted_by=?, status='INACTIVE' WHERE product_id=?", actor, deleted);
+        jdbc.update("INSERT INTO season(store_id,name,start_date,end_date,weight,created_by,updated_by) VALUES (?,?,?,?,?,?,?)",
+                store, "Active", today, today, 0.5, actor, actor);
+        int season = jdbc.queryForObject("SELECT MAX(season_id) FROM season WHERE store_id=?", Integer.class, store);
+        for (int id : List.of(pushed, blocked, inactive, deleted)) jdbc.update(
+                "INSERT INTO product_season(store_id,season_id,product_id,assigned_by) VALUES (?,?,?,?)", store, season, id, actor);
+        assertEquals(List.of(pushed), storefronts.highlightProducts(store, today, "PUSH_PRIORITY").stream().map(StorefrontRepository.ProductRow::id).toList());
+        assertEquals(List.of(pushed), storefronts.highlightProducts(store, today, "SEASONAL").stream().map(StorefrontRepository.ProductRow::id).toList());
+        assertTrue(storefronts.highlightProducts(store, today.minusDays(1), "SEASONAL").isEmpty());
+        assertTrue(storefronts.highlightProducts(store, today.plusDays(1), "SEASONAL").isEmpty());
+        assertFalse(storefronts.highlightProducts(store, today.minusDays(1), "PUSH_PRIORITY").stream().anyMatch(p -> p.id() == pushed));
+        assertEquals(List.of(pushed), storefronts.highlightProducts(store, today.plusDays(1), "PUSH_PRIORITY").stream()
+                .map(StorefrontRepository.ProductRow::id).filter(id -> id == pushed).toList());
+        assertFalse(storefronts.highlightProducts(store, today.plusDays(2), "PUSH_PRIORITY").stream().anyMatch(p -> p.id() == pushed));
+        assertEquals(List.of(missing, future, pushed), storefronts.highlightProducts(store, today, "NEW_ARRIVALS").stream()
+                .map(StorefrontRepository.ProductRow::id).toList());
+    }
+
+    @Test
     void publicStoreAndCatalogRoutesAreAnonymousAndExposeOnlyPublicFields() throws Exception {
         mvc.perform(get("/api/storefront/active-layout")).andExpect(status().isUnauthorized());
         int store = store("Public " + UUID.randomUUID(), true);
@@ -272,6 +321,7 @@ class StorefrontIntegrationTest {
         JsonNode home = json.readTree(mvc.perform(get("/api/storefront/" + slug(store) + "/home"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertTrue(home.path("fallbackType").isNull());
+        assertTrue(home.path("highlights").isEmpty());
         assertEquals("Chosen campaign", home.path("campaignName").asText());
         var renderedTypes = new java.util.HashSet<String>();
         home.path("zones").forEach(zone -> zone.path("placements")

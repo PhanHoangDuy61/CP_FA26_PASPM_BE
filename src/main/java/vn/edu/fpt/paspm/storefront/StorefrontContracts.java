@@ -38,7 +38,8 @@ public final class StorefrontContracts {
             String bundleKey,
             @JsonInclude(JsonInclude.Include.NON_NULL) PromotionOffer promotion) {}
     public record HomeZone(String name, List<HomePlacement> placements) {}
+    public record Highlight(String key, List<ProductCard> products) {}
     public record HomeView(StoreSummary store, String campaignName,
             @Schema(types = {"string", "null"}) String fallbackType,
-            List<HomeZone> zones, List<CatalogCategory> catalog) {}
+            List<HomeZone> zones, List<CatalogCategory> catalog, List<Highlight> highlights) {}
 }
