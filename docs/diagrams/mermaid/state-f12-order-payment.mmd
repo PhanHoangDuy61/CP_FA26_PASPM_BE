@@ -1,0 +1,37 @@
+stateDiagram-v2
+  state "Order fulfillment" as Order {
+    [*] --> PENDING_PAYMENT
+    PENDING_PAYMENT --> CONFIRMED: exact verified transfer
+    PENDING_PAYMENT --> CANCELLED: customer cancels while unpaid
+    PENDING_PAYMENT --> EXPIRED: hold deadline
+    CONFIRMED --> PREPARING: Store staff
+    PREPARING --> READY: Store staff
+    READY --> COMPLETED: STORE_ADMIN confirms pickup/receipt
+  }
+  state "Order payment" as Payment {
+    [*] --> UNPAID
+    UNPAID --> PAID: exact automatic match
+    UNPAID --> REVIEW_REQUIRED: mismatch or late transfer
+    PAID --> PARTIALLY_REFUNDED: manual refund record
+    PAID --> REFUNDED: full manual refund
+    PARTIALLY_REFUNDED --> REFUNDED: remaining manual refund
+  }
+  state "Payment attempt" as Attempt {
+    [*] --> PENDING
+    PENDING --> PAID: exact match
+    PENDING --> SUPERSEDED: later attempt
+    PENDING --> EXPIRED: reservation expires
+    PENDING --> MANUAL_REVIEW: exception
+  }
+  state "Reservation" as Reservation {
+    [*] --> HELD
+    HELD --> CONSUMED: exact payment
+    HELD --> RELEASED: cancellation
+    HELD --> EXPIRED: 15 minutes or expiry-day boundary
+  }
+  state "Webhook event" as Webhook {
+    [*] --> RECEIVED
+    RECEIVED --> PROCESSED: exact match
+    RECEIVED --> MANUAL_REVIEW: mismatch
+    MANUAL_REVIEW --> RESOLVED: audit-only resolution
+  }

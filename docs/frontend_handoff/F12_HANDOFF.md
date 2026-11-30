@@ -1,0 +1,84 @@
+# F12 Checkout and SePay — Frontend Handoff
+
+F12 uses the authenticated F10 cart but does not change it. The cart remains an estimate. A quote lasts five minutes; the order created from an accepted quote is the immutable price/discount snapshot. No guest checkout or delivery-address flow is supported in this MVP; the Store confirms pickup/receipt.
+
+See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
+
+## Screen checklist
+
+### Checkout
+
+- [ ] Require F01 login with role `END_CUSTOMER`; return to the same Store after login.
+- [ ] Fetch the current F10 cart, then request `POST .../checkout/quotes`.
+- [ ] Show the server's standard unit price, discount and final line total. Do not recompute product offers or bundle discounts.
+- [ ] Show the quote expiry. A quote is valid for five minutes and does not reserve stock.
+- [ ] On customer confirmation, create the order with only `quoteId` and a stable `Idempotency-Key`.
+- [ ] On `CHECKOUT_QUOTE_STALE` or insufficient stock, retain no success state; fetch a new cart/quote and ask the customer to confirm again.
+- [ ] Never send Store ID, customer ID, amount, price, discount, order/payment status or inventory values in a request.
+
+### Payment instructions and order history
+
+- [ ] Display the server-provided receiving bank/account, exact amount, transfer reference and expiry. Generate a QR only from those values.
+- [ ] A payment redirect, screenshot or client response is not proof of payment. Poll/read the backend order/payment status.
+- [ ] If the attempt needs manual review, show a neutral pending-review message and do not ask the customer to pay again without refreshing payment state.
+- [ ] Show separate order fulfillment and payment states. A paid order progresses through `CONFIRMED`, `PREPARING`, `READY`, `COMPLETED`.
+- [ ] Allow cancellation only for an unpaid `PENDING_PAYMENT` order. Do not offer cancel after payment or while a transfer is under review.
+- [ ] Use the order list/detail APIs scoped to the logged-in user and current `storeSlug`.
+
+### Store operations
+
+- [ ] Store Admin configures only that Store's receiving account. Never place webhook credentials in a browser request or frontend config.
+- [ ] Store Admin and Merchandiser may update progress with the current `expectedVersion`; refresh after 409.
+- [ ] Only Store Admin can confirm `COMPLETED`, record a manual refund or resolve Store-assigned payment exceptions.
+- [ ] System Admin handles only reconciliation events that cannot be attributed to a Store.
+- [ ] Resolving an exception records an audit decision; it does not change payment to PAID or issue a refund.
+
+## Request types
+
+```ts
+type CheckoutQuote = {
+  quoteId: number;
+  cartVersion: number;
+  currency: 'VND';
+  quotedAt: string;
+  expiresAt: string;
+  items: Array<{
+    productId: number;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    discountAmount: number;
+    lineTotal: number;
+  }>;
+  subtotal: number;
+  savings: number;
+  totalAmount: number;
+};
+
+type CreateOrderRequest = { quoteId: number };
+type PaymentInstructions = {
+  paymentStatus: 'UNPAID' | 'PAID' | 'REVIEW_REQUIRED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  amount: number;
+  transferReference: string;
+  transferDescription: string;
+  createdAt: string;
+  expiresAt: string;
+};
+```
+
+## Retry and error handling
+
+- Use one `Idempotency-Key` per intentional order creation, attempt creation, cancellation, progress update, refund or reconciliation action. Reuse it for transport retries; do not generate a new key after a timeout.
+- On `409 CHECKOUT_QUOTE_STALE`, request a new quote and obtain confirmation; never silently place an order at the new price.
+- On `409 ORDER_VERSION_CONFLICT`, reload the order before a user-confirmed retry.
+- `REVIEW_REQUIRED` means payment is not confirmed. Wait for staff resolution; do not show PAID.
+- `404` must not reveal that an order belongs to another customer or Store. `503` means payment configuration is unavailable; do not collect a transfer.
+- `ZERO_TOTAL_NOT_PAYABLE` means the backend will not create an order for a zero-VND cart; refresh the quote/cart and do not bypass the payment rule.
+- Format VND as whole đồng using the existing HALF_UP rule, but keep the exact server decimal amount when rendering transfer instructions.
+
+## Provider readiness limitation
+
+The receiving account and actual provider authentication/webhook payload must be supplied and verified by the Store account owner. Until then, webhook processing remains fail-closed. Use SePay's test-webhook facility first if no sandbox is available. Do not make a real transfer without the account owner's explicit authorization. This handoff is not evidence that a SePay sandbox, VA API or live bank callback has been tested.
