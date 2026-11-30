@@ -108,6 +108,18 @@ class CartIntegrationTest {
     }
 
     @Test
+    void systemReconciliationReturnsOnlyUnassignedEventsNewestFirst() throws Exception {
+        String hash = "1".repeat(64);
+        jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (NULL, 'INCOMING', 10, ?, ?)", hash, java.sql.Timestamp.valueOf("2037-01-01 00:00:00"));
+        jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (NULL, 'INCOMING', 20, ?, ?)", hash, java.sql.Timestamp.valueOf("2037-01-02 00:00:00"));
+        jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (?, 'INCOMING', 30, ?, ?)", storeId, hash, java.sql.Timestamp.valueOf("2037-01-03 00:00:00"));
+        mvc.perform(get("/api/system/payments/reconciliation")
+                .header("Authorization", "Bearer " + token("SYSTEM_ADMIN", null)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].amount").value(20))
+                .andExpect(jsonPath("$[1].amount").value(10));
+    }
+
+    @Test
     void virtualCartAndNoOpClearCreateNoRows() throws Exception {
         call(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.cartId").doesNotExist())
                 .andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.items").isEmpty())
