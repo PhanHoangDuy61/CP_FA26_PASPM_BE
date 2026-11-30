@@ -8346,13 +8346,24 @@
         "tags": [
           "F07 Layouts and F08 Campaigns"
         ],
-        "summary": "List same-snapshot APPROVED recommendations currently ready for B",
+        "summary": "List APPROVED recommendations currently ready for Layout B",
+        "description": "Pass miningRunId (an own-Store COMPLETED Analysis) to list only recommendations sourced from that run; snapshotId may accompany it and must match the run's Snapshot (400 ANALYSIS_SNAPSHOT_MISMATCH). snapshotId alone is the legacy snapshot-scoped listing for campaigns created before DEC-20261130-04. Neither parameter is 400 ANALYSIS_OR_SNAPSHOT_REQUIRED.",
         "operationId": "recommendations",
         "parameters": [
           {
+            "name": "miningRunId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
             "name": "snapshotId",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -8394,26 +8405,26 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict"
-          },
-          "503": {
-            "description": "Service configuration or required dependency unavailable"
-          },
-          "400": {
-            "description": "Invalid request / verification"
-          },
-          "401": {
-            "description": "Authentication required / invalid"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
           },
           "403": {
             "description": "Permission denied"
           },
-          "404": {
-            "description": "Resource not found or outside the authenticated Store"
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -8456,6 +8467,73 @@
           },
           "404": {
             "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
+    "/api/layouts/analyses": {
+      "get": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "List the Store's COMPLETED Analyses (mining runs with a READY Snapshot) a campaign can be created from, newest first",
+        "operationId": "listLayoutAnalyses",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAnalysisOption"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -11795,6 +11873,45 @@
           "expectedVersion"
         ]
       },
+      "AnalysisSummary": {
+        "type": "object",
+        "description": "The Analysis (COMPLETED mining run) a campaign was created from, with the frozen facts the planner needs to recognise it.",
+        "properties": {
+          "miningRunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "snapshotId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minUtilMode": {
+            "type": "string"
+          },
+          "minUtilValue": {
+            "type": "number"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "snapshotRangeStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "snapshotRangeEnd": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "CampaignView": {
         "type": "object",
         "properties": {
@@ -11805,6 +11922,18 @@
           "snapshotId": {
             "type": "integer",
             "format": "int32"
+          },
+          "miningRunId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source)."
+          },
+          "analysis": {
+            "$ref": "#/components/schemas/AnalysisSummary",
+            "description": "Summary of the source Analysis; null for a legacy campaign."
           },
           "name": {
             "type": "string"
@@ -13274,9 +13403,21 @@
             "maxLength": 150,
             "minLength": 0
           },
+          "miningRunId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The COMPLETED Analysis (mining run id, the id F06 generation uses) the campaign is created from. Required for every new campaign: a missing value is 400 MINING_RUN_REQUIRED. DEC-20261130-04."
+          },
           "snapshotId": {
-            "type": "integer",
-            "format": "int32"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional. The Snapshot is resolved from the Analysis; when sent it must equal it, otherwise 400 ANALYSIS_SNAPSHOT_MISMATCH."
           },
           "recommendationIds": {
             "type": "array",
@@ -13290,8 +13431,7 @@
         },
         "required": [
           "name",
-          "recommendationIds",
-          "snapshotId"
+          "recommendationIds"
         ]
       },
       "SimulationRequest": {
@@ -13341,6 +13481,14 @@
           "snapshotId": {
             "type": "integer",
             "format": "int32"
+          },
+          "miningRunId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Source Analysis of the campaign; null for a legacy campaign."
           },
           "createdBy": {
             "type": "integer",
@@ -13481,6 +13629,14 @@
           "snapshotId": {
             "type": "integer",
             "format": "int32"
+          },
+          "miningRunId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source)."
           },
           "name": {
             "type": "string"
@@ -15236,6 +15392,73 @@
           "maxProducts": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AnalysisOption": {
+        "type": "object",
+        "description": "One selectable Analysis: a COMPLETED mining run of the Store whose Snapshot is READY.",
+        "properties": {
+          "miningRunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "snapshotId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minUtilMode": {
+            "type": "string"
+          },
+          "minUtilValue": {
+            "type": "number"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "snapshotRangeStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "snapshotRangeEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "approvedRecommendationCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "APPROVED recommendations sourced from this run. Eligibility is not re-checked here; use the options list for that."
+          }
+        }
+      },
+      "PageAnalysisOption": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisOption"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

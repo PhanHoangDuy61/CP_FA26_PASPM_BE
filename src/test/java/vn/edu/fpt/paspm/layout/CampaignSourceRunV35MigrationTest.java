@@ -16,9 +16,12 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  */
 class CampaignSourceRunV35MigrationTest {
     @Test void v35AddsTheNullableSourceRunWithoutTouchingExistingCampaigns() {
-        String url = "jdbc:h2:mem:campaign_v35_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-        Flyway.configure().dataSource(url, "sa", "").target("34").load().migrate();
-        var db = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
+        verify("jdbc:h2:mem:campaign_v35_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+    }
+
+    static void verify(String url, String user, String password) {
+        Flyway.configure().dataSource(url, user, password).target("34").load().migrate();
+        var db = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
         int store = store(db, "V35 store");
         int otherStore = store(db, "V35 other store");
         int actor = user(db, store);
@@ -33,7 +36,7 @@ class CampaignSourceRunV35MigrationTest {
         List<Map<String, Object>> before = db.queryForList("SELECT * FROM campaign ORDER BY campaign_id");
         var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE success=TRUE ORDER BY installed_rank");
 
-        var latest = Flyway.configure().dataSource(url, "sa", "").load();
+        var latest = Flyway.configure().dataSource(url, user, password).load();
         assertTrue(latest.migrate().migrationsExecuted >= 1, "V35 must be pending after V34");
         latest.validate();
         assertEquals(checksums, db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE success=TRUE ORDER BY installed_rank")
