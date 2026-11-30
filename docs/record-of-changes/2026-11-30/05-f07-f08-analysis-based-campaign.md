@@ -9,7 +9,7 @@
 | Features | F07, F08 (F05/F06 read only; F09/F10/F12, promotions and storefront unchanged) |
 | Branch / base HEAD | `Khoi/feat/f07-analysis-based-campaign` / `50ef3ef` (`origin/dev` after PR #61) |
 | Execution status | COMPLETED (local) |
-| Release status | UNRELEASED — local commits, not pushed, no PR |
+| Release status | UNRELEASED — pushed, PR [#62](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/pull/62) open to `dev` (not merged) |
 | Daily summary | [README](README.md) |
 
 ## 1. Request and scope
@@ -88,4 +88,4 @@ None is claimed as executed here. Baseline counts (139 / 174) come from the comm
 
 ## 8. Delivery
 
-Local commits on `Khoi/feat/f07-analysis-based-campaign`. No push, PR, merge or deployment performed.
+Pushed `Khoi/feat/f07-analysis-based-campaign`; PR [#62](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/pull/62) to `dev`, marked BREAKING — merge together with FE `Khoi/feat/f07-analysis-picker`. No merge or deployment performed.
