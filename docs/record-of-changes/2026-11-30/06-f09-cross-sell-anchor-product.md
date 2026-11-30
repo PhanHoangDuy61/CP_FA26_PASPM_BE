@@ -9,7 +9,7 @@
 | Features | F09 (F06 data read only; F07/F08, F10, F12, promotions and highlights unchanged) |
 | Branch / base HEAD | `Khoi/feat/f09-placement-anchor` / `50ef3ef` (`origin/dev` after PR #61) |
 | Execution status | COMPLETED (local) |
-| Release status | UNRELEASED — branch pushed, PR to `dev` (not merged) |
+| Release status | UNRELEASED — pushed, PR [#63](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/pull/63) open to `dev` (not merged) |
 | Daily summary | [README](README.md) |
 
 Number 005 of this day is used by the open branch `Khoi/feat/f07-analysis-based-campaign` (PR #62), so this record is 006 and the decision is DEC-20261130-05 (checked on `origin/dev` and every `origin/*` branch).
@@ -69,4 +69,4 @@ NOT RUN: CI MySQL group and integration job (need the CI provisioner, SPMF JAR a
 
 ## 7. Delivery
 
-Pushed `Khoi/feat/f09-placement-anchor`; PR to `dev` opened, not merged.
+Pushed `Khoi/feat/f09-placement-anchor`; PR [#63](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/pull/63) to `dev`, not merged.
