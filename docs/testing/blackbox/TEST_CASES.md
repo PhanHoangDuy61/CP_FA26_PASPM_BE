@@ -19,7 +19,8 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [F09 Public storefront](#f09) | 18 | 10 | 6 | 2 | 5 | 2 | 4 | 3 | 1 | 1 | 2 |
 | [F10 Bundle cart](#f10) | 16 | 10 | 6 | 0 | 4 | 4 | 4 | 2 | 1 | 1 | 0 |
 | [F11 Dashboard](#f11) | 9 | 4 | 4 | 1 | 4 | 0 | 2 | 1 | 0 | 0 | 2 |
-| **Total** | **260** | **150** | **87** | **23** | **72** | **57** | **69** | **32** | **18** | **6** | **6** |
+| [F12 Checkout and payments](#f12) | 5 | 5 | 0 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **Total** | **265** | **155** | **87** | **23** | **77** | **57** | **69** | **32** | **18** | **6** | **6** |
 
 ## F01
 
@@ -4256,4 +4257,91 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Steps | 1. Open the dashboard |
 | Expected result | That panel shows an unavailable state (not zero); the other two render. |
 | Priority / type | Low / UI |
+| Status | NOT RUN |
+
+## F12
+
+**Checkout and payments** — 5 cases.
+
+| ID | Title | Priority | Type |
+|---|---|---|---|
+| [TC-F12-001](#tc-f12-001) | Customer orders list SQL and isolation | High | functional |
+| [TC-F12-002](#tc-f12-002) | Store orders list SQL and isolation | High | functional |
+| [TC-F12-003](#tc-f12-003) | Store orders filtered list SQL and isolation | High | functional |
+| [TC-F12-004](#tc-f12-004) | Store reconciliation list SQL and isolation | High | functional |
+| [TC-F12-005](#tc-f12-005) | System reconciliation list SQL and isolation | High | functional |
+
+### TC-F12-001
+
+**Customer orders list SQL and isolation**
+
+| Field | Value |
+|---|---|
+| Trace | F12 checkout |
+| Role | End Customer |
+| Preconditions | Two Stores with distinct test records and authorized identities |
+| Test data | /api/storefront/{slug}/checkout/orders |
+| Steps | 1. Call GET /api/storefront/{slug}/checkout/orders<br>2. Check returned records, order, pagination and Store scope |
+| Expected result | HTTP 200; rows in descending order; foreign Store records are not exposed. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F12-002
+
+**Store orders list SQL and isolation**
+
+| Field | Value |
+|---|---|
+| Trace | F12 checkout |
+| Role | Store Admin |
+| Preconditions | Two Stores with distinct test records and authorized identities |
+| Test data | /api/store/orders |
+| Steps | 1. Call GET /api/store/orders<br>2. Check returned records, order, pagination and Store scope |
+| Expected result | HTTP 200; rows in descending order; foreign Store records are not exposed. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F12-003
+
+**Store orders filtered list SQL and isolation**
+
+| Field | Value |
+|---|---|
+| Trace | F12 checkout |
+| Role | Store Admin |
+| Preconditions | Two Stores with distinct test records and authorized identities |
+| Test data | /api/store/orders?status=PENDING_PAYMENT |
+| Steps | 1. Call GET /api/store/orders?status=PENDING_PAYMENT<br>2. Check returned records, order, pagination and Store scope |
+| Expected result | HTTP 200; rows in descending order; foreign Store records are not exposed. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F12-004
+
+**Store reconciliation list SQL and isolation**
+
+| Field | Value |
+|---|---|
+| Trace | F12 checkout |
+| Role | Store Admin |
+| Preconditions | Two Stores with distinct test records and authorized identities |
+| Test data | /api/store/payments/reconciliation |
+| Steps | 1. Call GET /api/store/payments/reconciliation<br>2. Check returned records, order, pagination and Store scope |
+| Expected result | HTTP 200; rows in descending order; foreign Store records are not exposed. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F12-005
+
+**System reconciliation list SQL and isolation**
+
+| Field | Value |
+|---|---|
+| Trace | F12 checkout |
+| Role | System Admin |
+| Preconditions | Two Stores with distinct test records and authorized identities |
+| Test data | /api/system/payments/reconciliation |
+| Steps | 1. Call GET /api/system/payments/reconciliation<br>2. Check returned records, order, pagination and Store scope |
+| Expected result | HTTP 200; rows in descending order; foreign Store records are not exposed. |
+| Priority / type | High / functional |
 | Status | NOT RUN |
