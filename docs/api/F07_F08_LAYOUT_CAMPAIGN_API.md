@@ -1,6 +1,6 @@
 # F07 Layout Simulator and F08 Campaign API
 
-Source-derived contract for the current working tree. This adds Store-scoped layout and campaign operations; it does not change F01–F06 contracts. Swagger is `/swagger`, the UI is `/swagger-ui/index.html`, and the runtime OpenAPI endpoint is `/v3/api-docs`.
+Source-derived contract for the current working tree. This adds Store-scoped layout, campaign, and promotion operations; it does not change F01–F06 contracts. Swagger is `/swagger`, the UI is `/swagger-ui/index.html`, and the runtime OpenAPI endpoint is `/v3/api-docs`.
 
 ## Authorization and common behavior
 
@@ -34,6 +34,12 @@ Paged reads use `page` (default `0`, minimum `0`) and `pageSize` (default `20`, 
 | `POST /api/campaigns/{id}/end` | Store Admin | Ended campaign; active-layout API returns default |
 | `POST /api/campaigns/{id}/rollback` | Store Admin | Restored active-layout projection |
 | `GET /api/storefront/active-layout` | Both | Active selected layout or `defaultLayout:true` |
+| `GET /api/campaigns/{campaignId}/promotions` | Both | Campaign promotions |
+| `GET /api/campaigns/{campaignId}/promotions/{promotionId}` | Both | Campaign promotion detail |
+| `POST /api/campaigns/{campaignId}/promotions` | Merchandiser | `201`, new promotion on a DRAFT campaign |
+| `PUT /api/campaigns/{campaignId}/promotions/{promotionId}` | Merchandiser | Updated unfrozen promotion; requires `expectedVersion` |
+| `DELETE /api/campaigns/{campaignId}/promotions/{promotionId}` | Merchandiser | `204`, removes an unfrozen promotion |
+| `POST /api/campaigns/{campaignId}/promotions/validation` | Both | `{valid,errors}`; runs before publish and activation |
 
 ## Request examples
 
@@ -60,7 +66,7 @@ Replace all placements in B with individual product placements and provenance us
 }
 ```
 
-Each B placement requires positive `blockNo` and `position`. The allowed zones are `BANNER`, `BUNDLE`, `CROSS_SELL` and `FBT`. OpenAPI now declares those constraints and nullable `sourceRecommendationId` on the request and response. The legacy response alias `recommendationId` is also nullable. The snapshot product search operation ID is `layoutSnapshotProducts`.
+Each B placement requires positive `blockNo` and `position`. The allowed zones are `BANNER`, `BUNDLE`, `CROSS_SELL`, `FBT` and `PROMOTION`. `PROMOTION` placements are manually sourced (`sourceRecommendationId:null`) and only accept PRODUCT promotions; a BUNDLE promotion targets one concrete `BUNDLE + blockNo`. OpenAPI declares the zone set, positive coordinates and nullable `sourceRecommendationId` on the request and response. The legacy response alias `recommendationId` is also nullable. The snapshot product search operation ID is `layoutSnapshotProducts`.
 
 `PUT /api/layouts/{id}/placements` is the only B placement write. A product can appear once, but the same source recommendation ID may be used by multiple placements. Removing or moving one product updates only F07 placement/revision data and does not change F06 evidence or Layout A.
 
@@ -104,9 +110,33 @@ Publish, withdraw, activate, end, and rollback accept `{"expectedVersion": <curr
 | BUNDLE | 4 | 16 | `PASPM_LAYOUT_MAX_BLOCKS_BUNDLE`, `PASPM_LAYOUT_MAX_PRODUCTS_BUNDLE` |
 | CROSS_SELL | 2 | 8 | `PASPM_LAYOUT_MAX_BLOCKS_CROSS_SELL`, `PASPM_LAYOUT_MAX_PRODUCTS_CROSS_SELL` |
 | FBT | 2 | 8 | `PASPM_LAYOUT_MAX_BLOCKS_FBT`, `PASPM_LAYOUT_MAX_PRODUCTS_FBT` |
+| PROMOTION | 4 | 16 | `PASPM_LAYOUT_MAX_BLOCKS_PROMOTION`, `PASPM_LAYOUT_MAX_PRODUCTS_PROMOTION` |
 | BASELINE | 35 | 35 | `PASPM_LAYOUT_MAX_BLOCKS_BASELINE`, `PASPM_LAYOUT_MAX_PRODUCTS_BASELINE` |
 
 A B placement that exceeds a cap is rejected with 400 (`<ZONE> exceeds configured blocks|products capacity <n>`); a stored layout that exceeds one is shown with that validation error and cannot become READY.
+
+## Campaign promotions (2026-11-29, additive)
+
+Merchandisers manage promotions only while the campaign is `DRAFT`. PRODUCT promotions target one product in a `PROMOTION` placement and allow `PERCENT` or `FIXED_AMOUNT`; BUNDLE promotions target one `BUNDLE` block with at least two products and allow `PERCENT` or `FIXED_PRICE`. `discountValue` is non-negative; percentage is limited to 0–100. Requests use ISO-8601 instants, and a valid period has `startsAt < endsAt`.
+
+```json
+{
+  "type": "PRODUCT",
+  "productId": 1001,
+  "layoutId": 91,
+  "blockNo": 1,
+  "discountType": "PERCENT",
+  "discountValue": 15,
+  "startsAt": "2026-12-01T00:00:00Z",
+  "endsAt": "2026-12-15T00:00:00Z",
+  "allowBelowCost": false,
+  "belowCostReason": null
+}
+```
+
+Update accepts the same fields plus the current `expectedVersion`. The campaign check validates the selected Layout B, target placements, active/non-deleted Products, prices, cost floor and overlaps. Publish/activation fail with `409 PROMOTION_VALIDATION_FAILED` and actionable error text when the check fails. Offers for the same Product cannot have intersecting periods; promotions do not stack. Store Admin activation is the only point that freezes the reference selling price, cost and final price. A below-cost final price additionally requires `allowBelowCost:true`, a reason and explicit `confirmBelowCost:true` on activation; the approver and reason are persisted. F02 `sellingPrice` remains the standard price and changing it is blocked while a promotion is ACTIVE and in its effective period.
+
+Instants are compared in UTC; a storefront offer is effective only while its campaign is ACTIVE and `startsAt <= now < endsAt`. Currency persists at scale 2 and follows the project VND whole-đồng HALF_UP display rule. Existing transaction `unit_price` values remain the actual paid price; promotions never rewrite transactions or change Mining inputs. Offline replay remains simulated historical analysis, not a revenue forecast or evidence that a discount increased sales.
 
 **Baseline A (`F07_BASELINE_V2`)**: a new campaign's A keeps only the top-K snapshot products in the existing frequency order, `K` = BASELINE `maxProducts`; `baseline_params` stores `ruleVersion`, `k` and `candidateProducts`. Campaign creation therefore succeeds for snapshots with more than 35 products. Without a BASELINE cap the V1 behaviour (all products, `F07_BASELINE_V1`) is kept. Existing A layouts are not changed; the BASELINE cap is validated only for V2 baselines.
 

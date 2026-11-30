@@ -106,7 +106,7 @@ source_order_id,occurred_at,sku,quantity,unit_price,unit_cost,status
 | `unit_cost` | decimal | Same numeric rules as `unit_price`. |
 | `status` | string enum | `COMPLETED`, `CANCELLED`, `REFUNDED`, or `PARTIAL_REFUND`; all lines in an order must match. |
 
-Default limits are 5 MiB per file and 10,000 nonblank data rows. Operators can override `paspm.transaction.import.max-file-bytes` and `paspm.transaction.import.max-rows`. A valid order is persisted atomically. Same order ID + same normalized content is a duplicate; the same ID with different content is a conflict and historical data is retained. Only `COMPLETED` orders with every unit price at least its unit cost are eligible for F03. Other valid statuses and below-cost sales remain historical transaction data. Imports never change inventory batches.
+Default limits are 5 MiB per file and 10,000 nonblank data rows. Operators can override `paspm.transaction.import.max-file-bytes` and `paspm.transaction.import.max-rows`. A valid order is persisted atomically. Same order ID + same normalized content is a duplicate; the same ID with different content is a conflict and historical data is retained. `transaction_item.unit_price` records the actual price paid for that transaction. Only `COMPLETED` orders with every unit price at least its unit cost are eligible for F03 under the existing eligibility rule; other valid statuses and below-cost sales remain historical transaction data. F03/F05 use the recorded transaction values, never the current F02 price, and never apply a later promotion retroactively. Imports never change inventory batches.
 
 Example response:
 

@@ -1,6 +1,6 @@
 # F07/F08 layout and campaign schema
 
-The current working-tree migration [V23](../../src/main/resources/db/migration/V23__f07_f08_layout_campaign.sql) adds layout, campaign, revision, placement, report, evaluation-membership, and campaign-history storage. Earlier migrations are unchanged. V23 was not present in the starting Git history for this task; deploy environments must apply it through the normal Flyway migration process before using these APIs.
+V23 owns the layout/campaign base schema. V32 adds `campaign_promotion` and the PROMOTION placement zone; V33 adds per-add bundle groups and component contributions. V1–V31 remain unchanged. Deploy environments apply V32/V33 through the normal Flyway process before using the promotion/cart pricing behavior.
 
 ## Tables and invariants
 
@@ -10,6 +10,8 @@ The current working-tree migration [V23](../../src/main/resources/db/migration/V
 - `storefront_layout_revision` stores immutable placement JSON and SHA-256 per layout version. Simulation report-layout rows reference the exact revision version.
 - `comparison_report` is immutable evidence with source namespace, date range, dataset hash, sample count, algorithm and assumptions, simulated marker, runner and timestamp. `comparison_report_transaction` persists evaluation transaction IDs.
 - `campaign_history` records status transitions and the previously active campaign for rollback.
+- `campaign_promotion` stores draft offer rules and activation-frozen reference price, reference cost, final price, period, below-cost reason/approver and version. PRODUCT offers target a PROMOTION placement; BUNDLE offers target a `BUNDLE + blockNo`.
+- `shopping_cart_bundle_group` records one attempt to add a bundle, its exact campaign/layout/revision/block and optional offer. `shopping_cart_bundle_component` records required and actually added quantity per Product. A partial group stays incomplete; a later ordinary add does not repair it.
 - Withdrawal clears the selected-layout decision in the same versioned update; the report itself remains immutable and available for audit.
 - Composite foreign keys preserve Store/snapshot/campaign/layout/recommendation/product boundaries. Report-layout foreign keys bind each metric row to the exact layout revision that was evaluated.
 - There is no unique index that can safely encode “at most one ACTIVE campaign per Store” while retaining campaign identity. Activate and rollback therefore lock the owning Store row and perform transitions in one database transaction.
@@ -25,4 +27,6 @@ Baseline A ranks products by the count of distinct transactions in the snapshot 
 
 Shared capacity is configured in `paspm.layout.max-blocks-by-zone` and `paspm.layout.max-products-by-zone`; absent entries are intentionally unbounded. Both F07 and the F09 active-layout reader use `GET /api/layouts/policy` and the same rule component. No default capacities are invented by this migration.
 
-Apply with the project's normal Flyway startup/upgrade procedure. There is no new worker or external dependency; preview, simulation, and lifecycle requests run synchronously. See [F07/F08 API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md) and [layout/campaign diagrams](../diagrams/README.md).
+The PROMOTION zone cap is environment-configurable (default 4 blocks / 16 products). F10 recalculates eligible discounts on reads/writes; group reductions and deletions revoke contributions newest-first. Cart values are estimates, not reservations or checkout prices.
+
+Apply with the project's normal Flyway startup/upgrade procedure. There is no new worker or external dependency; preview, simulation, and lifecycle requests run synchronously. H2 migration verification is executed; MySQL 8.4 is NOT RUN in this change. See [F07/F08 API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md), [F10 API contract](../api/F10_BUNDLE_CART_API.md), and the [focused schema diagram](../diagrams/mermaid/layout-campaign-erd.mmd).

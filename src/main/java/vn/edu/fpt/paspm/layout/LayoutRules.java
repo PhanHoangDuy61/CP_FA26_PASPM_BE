@@ -13,12 +13,19 @@ import static vn.edu.fpt.paspm.layout.LayoutContracts.*;
 @Component
 public class LayoutRules {
     private static final String BASELINE = "BASELINE";
+    private static final String PROMOTION = "PROMOTION";
     private final LayoutPolicyProperties properties;
     private final Map<RecType, String> zones = new EnumMap<>(RecType.class);
+    private final List<String> allZones;
 
     public LayoutRules(LayoutPolicyProperties properties) {
         this.properties = properties;
         for (RecType type : RecType.values()) zones.put(type, type.name());
+        var allZones = new ArrayList<String>();
+        allZones.add(BASELINE);
+        allZones.addAll(zones.values());
+        allZones.add(PROMOTION);
+        this.allZones = List.copyOf(allZones);
         validateConfiguredCaps(properties.getMaxBlocksByZone());
         validateConfiguredCaps(properties.getMaxProductsByZone());
     }
@@ -26,7 +33,8 @@ public class LayoutRules {
     public String zone(RecType type) { return zones.get(type); }
 
     public boolean isEditableZone(String zone) {
-        return java.util.Arrays.stream(RecType.values()).anyMatch(type -> type.name().equals(zone));
+        return PROMOTION.equals(zone)
+                || java.util.Arrays.stream(RecType.values()).anyMatch(type -> type.name().equals(zone));
     }
 
     public List<String> capacityErrorsForPlacements(List<PlacementRequest> placements) {
@@ -44,8 +52,8 @@ public class LayoutRules {
 
     /** F09 renders an active layout only when every zone has a configured cap (DEC-20261119-03). */
     public void requireConfiguredPublicCapacities() {
-        for (RecType type : RecType.values()) {
-            String zone = zone(type);
+        for (String zone : allZones) {
+            if (BASELINE.equals(zone)) continue;
             if (properties.getMaxBlocksByZone().get(zone) == null
                     || properties.getMaxProductsByZone().get(zone) == null) {
                 throw new ApiException(503, "Storefront layout capacities are not configured");
@@ -89,6 +97,8 @@ public class LayoutRules {
             result.add(new ZonePolicy(zone, type, properties.getMaxBlocksByZone().get(zone),
                     properties.getMaxProductsByZone().get(zone)));
         }
+        result.add(new ZonePolicy(PROMOTION, null, properties.getMaxBlocksByZone().get(PROMOTION),
+                properties.getMaxProductsByZone().get(PROMOTION)));
         return new LayoutPolicyView("Weighted utility (snapshot)",
                 "Sum of distinct products' utility_matrix_item.weighted_utility in the shared snapshot",
                 "UNCONFIGURED_LIMITS_ARE_UNBOUNDED", List.copyOf(result));
@@ -122,7 +132,7 @@ public class LayoutRules {
 
     private static void validateConfiguredCaps(Map<String, Integer> caps) {
         caps.forEach((zone, cap) -> {
-            if (!(BASELINE.equals(zone) || java.util.Arrays.stream(RecType.values())
+            if (!(BASELINE.equals(zone) || PROMOTION.equals(zone) || java.util.Arrays.stream(RecType.values())
                     .anyMatch(type -> type.name().equals(zone)))) {
                 throw new IllegalStateException("Unsupported layout zone in paspm.layout capacity settings: " + zone);
             }

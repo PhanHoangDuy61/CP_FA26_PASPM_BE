@@ -51,13 +51,14 @@ public class LayoutCampaignService {
     private final ProductEligibilityService productEligibility;
     private final LayoutCampaignRepository repository;
     private final LayoutRules rules;
+    private final CampaignPromotionService promotions;
     private final OfflineLayoutSimulation simulation;
     private final ObjectMapper json;
     private final ZoneId storeZone;
 
     public LayoutCampaignService(CatalogAccess access, UtilitySnapshotService snapshots,
             RecommendationService recommendations, ProductEligibilityService productEligibility,
-            LayoutCampaignRepository repository,
+            LayoutCampaignRepository repository, CampaignPromotionService promotions,
             LayoutRules rules, OfflineLayoutSimulation simulation, ObjectMapper json,
             @Value("${paspm.store-time-zone:Asia/Ho_Chi_Minh}") String storeTimeZone) {
         this.access = access;
@@ -65,6 +66,7 @@ public class LayoutCampaignService {
         this.recommendations = recommendations;
         this.productEligibility = productEligibility;
         this.repository = repository;
+        this.promotions = promotions;
         this.rules = rules;
         this.simulation = simulation;
         this.json = json;
@@ -346,6 +348,7 @@ public class LayoutCampaignService {
     @Transactional
     public CampaignView publish(Jwt jwt, long campaignId, TransitionRequest request) {
         int store = access.currentStoreId(jwt);
+        repository.lockStore(store);
         CampaignRow campaign = repository.campaign(store, campaignId, true);
         requireVersion(campaign.version(), request.expectedVersion(), "Campaign version is stale");
         if (campaign.status() != CampaignStatus.DRAFT || campaign.decision() == null
@@ -355,6 +358,7 @@ public class LayoutCampaignService {
         LayoutRow selected = repository.layout(store, campaign.selectedLayoutId(), true);
         requireSelectedLayout(jwt, selected);
         if (campaign.decisionReportId() != null) requireCurrentReport(store, campaign, campaign.decisionReportId());
+        promotions.requirePublishable(store, campaignId, selected.id());
         repository.transitionCampaign(store, campaignId, campaign.version(), CampaignStatus.DRAFT,
                 CampaignStatus.PUBLISHED, actorId(jwt));
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.PUBLISHED,
@@ -387,6 +391,8 @@ public class LayoutCampaignService {
         LayoutRow selected = repository.layout(store, campaign.selectedLayoutId(), true);
         requireSelectedLayout(jwt, selected);
         if (campaign.decisionReportId() != null) requireCurrentReport(store, campaign, campaign.decisionReportId());
+        promotions.activate(store, campaignId, selected.id(), actor,
+                Boolean.TRUE.equals(request.confirmBelowCost()));
         CampaignRow previous = repository.activeCampaign(store, true);
         Long previousId = previous == null ? null : previous.id();
         if (previous != null && previous.id() != campaignId) {
@@ -576,6 +582,9 @@ public class LayoutCampaignService {
         for (PlacementRequest placement : placements) {
             if (!rules.isEditableZone(placement.zone())) {
                 throw new ApiException(400, "Unsupported Layout B zone: " + placement.zone());
+            }
+            if ("PROMOTION".equals(placement.zone()) && placement.sourceRecommendationId() != null) {
+                throw new ApiException(400, "PROMOTION placements cannot have a source recommendation");
             }
             if (!positions.add(placement.zone() + ":" + placement.position())) {
                 throw new ApiException(400, "A position may contain only one product in each zone");

@@ -27,6 +27,10 @@
     {
       "name": "F07 Layouts and F08 Campaigns",
       "description": "Store-scoped layout editing, offline simulated reports, and campaign lifecycle"
+    },
+    {
+      "name": "F07/F08 Campaign Promotions",
+      "description": "Store-scoped product and bundle promotion management"
     }
   ],
   "paths": {
@@ -9044,6 +9048,370 @@
         },
         "security" : [ ]
       }
+    },
+    "/api/campaigns/{campaignId}/promotions/{promotionId}": {
+      "get": {
+        "tags": [
+          "F07/F08 Campaign Promotions"
+        ],
+        "summary": "Read a campaign promotion",
+        "operationId": "getCampaignPromotion",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "promotionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "F07/F08 Campaign Promotions"
+        ],
+        "summary": "Update an unfrozen promotion using expectedVersion",
+        "operationId": "updateCampaignPromotion",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "promotionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePromotionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "F07/F08 Campaign Promotions"
+        ],
+        "summary": "Remove an unfrozen promotion from a DRAFT campaign",
+        "operationId": "deleteCampaignPromotion",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "promotionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaignId}/promotions": {
+      "get": {
+        "tags": [
+          "F07/F08 Campaign Promotions"
+        ],
+        "summary": "List promotions configured for a campaign",
+        "operationId": "listCampaignPromotions",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PromotionView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "F07/F08 Campaign Promotions"
+        ],
+        "summary": "Create a product or bundle promotion on a DRAFT campaign",
+        "operationId": "createCampaignPromotion",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePromotionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaignId}/promotions/validation": {
+      "post": {
+        "tags": [
+          "F07/F08 Campaign Promotions"
+        ],
+        "summary": "Check promotion targets, prices and time conflicts before publish or activation",
+        "operationId": "checkCampaignPromotions",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionCheck"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9343,6 +9711,9 @@
           },
           "addedFromBundle": {
             "type": "boolean"
+          },
+          "discountAmount": {
+            "type": "number"
           }
         }
       },
@@ -9387,6 +9758,9 @@
               "number",
               "null"
             ]
+          },
+          "savings": {
+            "type": "number"
           }
         }
       },
@@ -10080,7 +10454,7 @@
         "additionalProperties": false,
         "properties": {
           "productId": {"type": "integer", "format": "int32"},
-          "zone": {"type": "string", "minLength": 1, "enum": ["BANNER", "BUNDLE", "CROSS_SELL", "FBT"]},
+          "zone": {"type": "string", "minLength": 1, "enum": ["BANNER","BUNDLE","CROSS_SELL","FBT","PROMOTION"]},
           "blockNo": {"type": "integer", "format": "int32", "minimum": 1},
           "position": {"type": "integer", "format": "int32", "minimum": 1},
           "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"}
@@ -11767,6 +12141,10 @@
           "expectedVersion": {
             "type": "integer",
             "format": "int64"
+          },
+          "confirmBelowCost": {
+            "type": "boolean",
+            "description": "Required as true by a Store Admin when activation would set a promotion below cost"
           }
         },
         "required": [
@@ -14120,6 +14498,9 @@
           "availability" : {
             "type" : "string",
             "enum" : [ "AVAILABLE", "OUT_OF_STOCK" ]
+          },
+          "promotion": {
+            "$ref": "#/components/schemas/PromotionOffer"
           }
         }
       },
@@ -14199,6 +14580,9 @@
           "bundleKey" : {
             "type" : "string",
             "description" : "Opaque F10 key, present only for a BUNDLE block on the active selected Layout B"
+          },
+          "promotion": {
+            "$ref": "#/components/schemas/PromotionOffer"
           }
         }
       },
@@ -14286,6 +14670,247 @@
           "bannerUrl" : {
             "type" : [ "string", "null" ],
             "description" : "Public URL of the current Store banner, null without one"
+          }
+        }
+      },
+      "UpdatePromotionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT",
+              "BUNDLE"
+            ]
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "layoutId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blockNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED_AMOUNT",
+              "FIXED_PRICE"
+            ]
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allowBelowCost": {
+            "type": "boolean"
+          },
+          "belowCostReason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "blockNo",
+          "discountType",
+          "discountValue",
+          "endsAt",
+          "expectedVersion",
+          "layoutId",
+          "startsAt",
+          "type"
+        ]
+      },
+      "PromotionView": {
+        "type": "object",
+        "properties": {
+          "promotionId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT",
+              "BUNDLE"
+            ]
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "layoutId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blockNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED_AMOUNT",
+              "FIXED_PRICE"
+            ]
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "referencePrice": {
+            "type": "number"
+          },
+          "referenceCost": {
+            "type": "number"
+          },
+          "finalPrice": {
+            "type": "number"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allowBelowCost": {
+            "type": "boolean"
+          },
+          "belowCostReason": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CreatePromotionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT",
+              "BUNDLE"
+            ]
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "layoutId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blockNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED_AMOUNT",
+              "FIXED_PRICE"
+            ]
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allowBelowCost": {
+            "type": "boolean"
+          },
+          "belowCostReason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "blockNo",
+          "discountType",
+          "discountValue",
+          "endsAt",
+          "layoutId",
+          "startsAt",
+          "type"
+        ]
+      },
+      "PromotionCheck": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PromotionOffer": {
+        "type": "object",
+        "properties": {
+          "referencePrice": {
+            "type": "number"
+          },
+          "discountAmount": {
+            "type": "number"
+          },
+          "promotionalPrice": {
+            "type": "number"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

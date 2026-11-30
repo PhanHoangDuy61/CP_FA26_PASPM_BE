@@ -74,9 +74,21 @@ public class ProductService {
     @Transactional
     public ProductView update(Jwt jwt, int id, ProductRequest request) {
         int storeId = access.currentStoreId(jwt);
+        ProductView current = requireProduct(storeId, id);
+        boolean priceChangedAtRead = current.sellingPrice().compareTo(request.sellingPrice()) != 0;
+        if (priceChangedAtRead) {
+            products.lockStoreAndProductForPriceUpdate(storeId, id);
+        }
         var previous = products.lockImage(storeId, id).orElseThrow(ProductService::missing);
+        current = requireProduct(storeId, id);
         validateRequest(storeId, id, request, previous.url());
         requireNameConfirmation(storeId, id, request.name(), request.confirmSimilarName());
+        if (current.sellingPrice().compareTo(request.sellingPrice()) != 0
+                && products.hasEffectivePromotion(storeId, id, java.time.Instant.now())) {
+            throw new ApiException(409,
+                    "End or revise the active promotion before changing the standard selling price",
+                    "ACTIVE_PROMOTION_PRICE_LOCKED");
+        }
         if (request.requiresExpiry() && products.hasExpirylessBatches(id)) {
             throw new ApiException(400, "Cannot require expiry while a batch has no expiry date");
         }
