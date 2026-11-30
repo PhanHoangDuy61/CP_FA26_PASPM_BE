@@ -1,4 +1,4 @@
-# ROC-20261130 — F02 product image upload and F09 cold-start highlights
+# ROC-20261130 — F02 product image upload, F09 cold-start highlights and diagram update
 
 2026-11-30 / Asia/Ho_Chi_Minh.
 
@@ -6,4 +6,4 @@
 
 [Record 002](02-f09-cold-start-highlights.md) covers rule-based fallback highlights.
 
-[Record 003](03-diagrams-update-20261130.md) brings the UML and ERD diagrams in line with V31, product images and the cold-start highlights (Screen Flow pending the FE merges).
+[Record 003](03-diagrams-update-20261130.md) brings the UML and ERD diagrams in line with V31, product images and the cold-start highlights (including the Screen Flow and the import-guidance use case).
