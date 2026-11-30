@@ -126,7 +126,8 @@
 | **Layout B (proposed)** | Editable layout the Merchandiser builds per product. Each placement carries `zone`, `blockNo`, `position` and optional F06 `sourceRecommendationId`; manual source is `null`. A product may appear only once. Editing B never changes F06 evidence or Layout A. B must be `READY` before it can be selected. |
 | **Layout revision** | Every edit creates a new revision. Reports pin exact revisions. |
 | **Layout utility score** | "Weighted utility (snapshot)": the sum of `weighted_utility` of the distinct displayed products in the same snapshot. It is not revenue. |
-| **Campaign** | A pairing of A and B for one snapshot, with lifecycle `DRAFT → PUBLISHED → ACTIVE → ENDED`. *Withdraw* moves PUBLISHED back to DRAFT. **Only an activated campaign changes the storefront.** A Store has at most one ACTIVE campaign. |
+| **Analysis (campaign source)** | A COMPLETED mining run (`miningRunId`). A new campaign is created from exactly one Analysis (DEC-20261130-04); its Snapshot is the run's Snapshot, and Layout B accepts only recommendations sourced from that run. Legacy campaigns have no source (`miningRunId: null`). |
+| **Campaign** | A pairing of A and B for one snapshot (and, since 2026-11-30, for one source Analysis), with lifecycle `DRAFT → PUBLISHED → ACTIVE → ENDED`. *Withdraw* moves PUBLISHED back to DRAFT. **Only an activated campaign changes the storefront.** A Store has at most one ACTIVE campaign. |
 | **Decision** | The Merchandiser's choice of A or B, optionally backed by a report that matches the current revisions. |
 | **Simulation report (offline replay)** | Immutable, `simulated:true`, `OFFLINE_REPLAY_V1`. It replays eligible transactions dated after the snapshot range and outside the snapshot. It is not a real-user A/B test and not a forecast. |
 | **hitRate** | Evaluation transactions with ≥ 1 displayed product ÷ evaluation transactions. |

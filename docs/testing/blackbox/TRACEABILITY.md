@@ -2,7 +2,7 @@
 
 Maps every SRS v0.4 functional requirement, use case and business rule to the black-box cases in [TEST_CASES.md](TEST_CASES.md) / [TEST_CASES.csv](TEST_CASES.csv). Requirement IDs, names and statuses come from [SRS.md](../../product/SRS.md) §2–§4; newer DEC files win where they differ ([DEC-20261125-02](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/blob/Khoi/docs/source-of-truth-rule/docs/decisions/2026-11-25/DEC-20261125-02-source-of-truth-latest-po-decision.md), branch `Khoi/docs/source-of-truth-rule`, not yet on `dev`). All cases are **NOT RUN**.
 
-Coverage: 59/59 FR, 33/33 UC, 33/33 BR have at least one case.
+Coverage: 60/60 FR, 33/33 UC, 33/33 BR have at least one case.
 
 ## 1. Functional requirements → test cases
 
@@ -49,13 +49,14 @@ Coverage: 59/59 FR, 33/33 UC, 33/33 BR have at least one case.
 | FR-06.5 | Expiry alerts; seasonEnded warning | DONE | TC-F03-027, TC-F06-013, TC-F06-016 |
 | FR-06.6 | Ranked list order | DONE | TC-F06-014 |
 | FR-07.1 | Deterministic read-only Baseline A, top-35 | DONE | TC-F07-001, TC-F07-002 |
-| FR-07.2 | Per-product Layout B, provenance, once per layout, zone caps | DONE | TC-F07-003, TC-F07-004, TC-F07-005, TC-F07-006, TC-F07-007, TC-F07-008 |
-| FR-07.3 | Revisions; invalid blocks block READY/publish/activate | DONE | TC-F07-009, TC-F07-010, TC-F07-011 |
+| FR-07.2 | Per-product Layout B, provenance, once per layout, zone caps | DONE | TC-F07-003, TC-F07-004, TC-F07-005, TC-F07-006, TC-F07-007, TC-F07-008, TC-F07-020, TC-F07-021, TC-F07-023, TC-F07-024 |
+| FR-07.3 | Revisions; invalid blocks block READY/publish/activate | DONE | TC-F07-009, TC-F07-010, TC-F07-011, TC-F07-022 |
 | FR-07.4 | Utility score = sum of snapshot weighted utility | DONE | TC-F07-003, TC-F07-013 |
 | FR-07.5 | Priority coverage | DONE | TC-F07-014, TC-F08-001 |
-| FR-08.1 | Campaign lifecycle and role split | DONE | TC-F08-006, TC-F08-007, TC-F08-008, TC-F08-009, TC-F08-012, TC-F08-013, TC-F08-014, TC-F08-015 |
+| FR-08.0 | A new campaign is created from one COMPLETED Analysis; Layout B sources are limited to that run (DEC-20261130-04) | DONE | TC-F07-001, TC-F07-016, TC-F07-017, TC-F07-018, TC-F07-019, TC-F07-020, TC-F07-021, TC-F07-022, TC-F07-023, TC-F07-024, TC-F08-020, TC-F08-021 |
+| FR-08.1 | Campaign lifecycle and role split | DONE | TC-F08-006, TC-F08-007, TC-F08-008, TC-F08-009, TC-F08-012, TC-F08-013, TC-F08-014, TC-F08-015, TC-F08-020 |
 | FR-08.2 | At most one ACTIVE campaign; activation rechecks | DONE | TC-F08-010, TC-F08-011, TC-F08-019 |
-| FR-08.3 | Offline replay simulation V2+ (equal size), simulated:true | DONE | TC-F07-013, TC-F08-001, TC-F08-002, TC-F08-003, TC-F08-004, TC-F08-005 |
+| FR-08.3 | Offline replay simulation V2+ (equal size), simulated:true | DONE | TC-F07-013, TC-F08-001, TC-F08-002, TC-F08-003, TC-F08-004, TC-F08-005, TC-F08-020, TC-F08-021 |
 | FR-08.4 | All F07/F08 operations synchronous | DONE | TC-F08-001, TC-F08-003 |
 | FR-09.1 | Public API by storeSlug; ACTIVE Stores only | DONE | TC-F09-001, TC-F09-004, TC-F09-011, TC-F09-014, TC-F09-015 |
 | FR-09.2 | Home renders the ACTIVE campaign layout or the default catalogue | DONE | TC-F09-002, TC-F09-003, TC-F09-012, TC-F09-015 |
@@ -85,7 +86,7 @@ UC03 and UC22 were removed before Report 3 and are not reused.
 | UC10 | Generate Bundle / Cross-sell / FBT / Banner | DONE | TC-F06-001, TC-F06-003, TC-F06-015, TC-F06-017 |
 | UC11 | Review / Approve / Reject | DONE | TC-F06-008, TC-F06-009, TC-F06-014, TC-F06-017 |
 | UC12 | Arrange Layout | DONE (API) | TC-F07-003, TC-F07-015 |
-| UC13 | Create A/B Layout Variants | DONE (API) | TC-F07-001, TC-F07-002 |
+| UC13 | Create A/B Layout Variants | DONE (API) | TC-F07-001, TC-F07-002, TC-F07-016 |
 | UC14 | Prepare / Publish Campaign | DONE (API) | TC-F08-006, TC-F08-007, TC-F08-008, TC-F08-016, TC-F08-018 |
 | UC15 | Run A/B Simulation | DONE (API) | TC-F08-001, TC-F08-002, TC-F08-003 |
 | UC16 | Compare Simulated Results | PARTIAL | TC-F08-001, TC-F08-004, TC-F08-017 |
@@ -222,6 +223,7 @@ Decisions cited directly in a case's trace. Decisions not listed here are covere
 | DEC-20261124-01 | TC-F02-022 |
 | DEC-20261124-02 | TC-F02-021 |
 | DEC-20261124-03 | TC-F02-031 |
+| DEC-20261125-01 | TC-F07-023 |
 | DEC-20261125-04 | TC-F09-004, TC-F09-011 |
 | DEC-20261125-06 | TC-F10-004, TC-F10-011 |
 | DEC-20261126-02 | TC-F02-009, TC-F09-013, TC-F10-004, TC-F10-016, TC-F11-006 |
@@ -229,6 +231,7 @@ Decisions cited directly in a case's trace. Decisions not listed here are covere
 | DEC-20261127-01 | TC-F01-001, TC-F09-015 |
 | DEC-20261130-01 | TC-F02-038, TC-F02-039, TC-F02-040, TC-F02-041, TC-F02-042, TC-F02-043 |
 | DEC-20261130-02 | TC-F09-017, TC-F09-018 |
+| DEC-20261130-04 | TC-F07-001, TC-F07-016, TC-F07-017, TC-F07-018, TC-F07-019, TC-F07-020, TC-F07-021, TC-F07-022, TC-F07-023, TC-F07-024, TC-F08-020, TC-F08-021 |
 
 [DEC-20261126-02](../../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md) (PO answers of 2026-11-26) sets: VND displayed as whole đồng HALF_UP; F10 single-item writes above 99 refused whole with 409 `CART_QUANTITY_LIMIT`; F11 window of 90 days inclusive accepted, 91 refused; the Merchandiser screen gap on FE `dev` is a defect to fix before the run (TEST_PLAN.md §7 and §9).
 

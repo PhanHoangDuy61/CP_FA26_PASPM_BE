@@ -26,3 +26,4 @@ Flyway **V35** adds the nullable column, the Store-safe composite foreign key `(
 ## Compatibility
 - `POST /api/campaigns` now requires `miningRunId`; `snapshotId` becomes optional (it must match when sent). Existing clients that send only `snapshotId` get **400 `MINING_RUN_REQUIRED`**: this is a **breaking change for campaign creation** and the frontend must add the Analysis picker.
 - Responses add `miningRunId` and `analysis` (additive). New helper `GET /api/layouts/analyses` lists the Store's COMPLETED Analyses with a READY Snapshot and their APPROVED-recommendation counts.
+- `GET /api/layouts/recommendations` accepts `miningRunId` (and optionally a matching `snapshotId`); `snapshotId` alone is the legacy listing; neither is `400 ANALYSIS_OR_SNAPSHOT_REQUIRED`. The run goes through the same checks as creation.
