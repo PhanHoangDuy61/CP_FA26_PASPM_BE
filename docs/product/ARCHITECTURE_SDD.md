@@ -63,6 +63,7 @@ PASPM is **one web application**: a React single-page app and a single Spring Bo
 | 17 | Storefront public API | Anonymous read by `storeSlug` (= `store.slug`), ACTIVE Stores only, non-deleted ACTIVE products, effective promotion display | Existing API plus additive offer fields on current branch |
 | 18 | Cart service plus `storefront_event` | Customer cart, item/bundle events, per-add bundle groups and temporary promotion pricing | Part 1/2 plus promotion changes on current branch; no reservation or checkout |
 | 19 | Dashboard | Aggregates for F11: snapshot weighted utility, `comparison_report` results, `storefront_event` bundle counts | Backend implemented on the stacked F11 branch |
+| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FEFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Implementation on `Duy/feat/f12-sepay-checkout`; live provider adapter NOT_READY |
 
 ## 3. Module (package) map
 
@@ -84,6 +85,7 @@ Root package: `vn.edu.fpt.paspm`. Java migrations live in `db.migration`.
 | `storefront` | F09 | `StorefrontController`, `StorefrontService`, `StorefrontRepository` | DONE (MVP). Separate public controller; reads the active selected layout and rechecks recommendation blocks |
 | `storefront.cart` | F10 | Five ordinary cart operations, whole-bundle add and storefront events | Parts 1 and 2 implemented on `Khoi/feat/f10-bundle-add` |
 | `dashboard` | F11 | Frozen READY snapshot headers and Store-local bundle activity; F08 report reads stay in `layout` | Backend implemented on `Khoi/feat/f11-dashboard-api` |
+| `storefront.checkout` | F12 | Checkout quotes, customer orders, FEFO reservations, SePay normalization/settlement boundary, reconciliation and manual refunds | Implementation and H2 tests on the feature branch; live provider contract NOT_READY |
 
 Dependency rules:
 - Downstream modules read upstream data through **frozen artifacts**: F05 reads the snapshot, F06 reads the run and its patterns, F07/F08 read the recommendations and snapshot. They never read live mutable data for historical results.
@@ -150,6 +152,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V31 | F10 `shopping_cart`, `shopping_cart_item`, `storefront_event` |
 | V32 | Adds `PROMOTION` to the placement zone constraint and creates Store/campaign/layout-scoped `campaign_promotion`, including frozen reference price/cost/final price, effective period, version and below-cost audit |
 | V33 | Adds `shopping_cart_bundle_group` and `shopping_cart_bundle_component` to persist each bundle-add attempt, per-component contribution, exact layout revision and optional promotion |
+| V34 | F12 checkout quotes, order snapshots/items/status history, FEFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
 
 ### 5.2 Tables
 
@@ -167,6 +170,7 @@ There are **51 tables** on this branch: the 45-table documented V1–V30 baselin
 | V31 (F10 Part 1 branch) | `shopping_cart`, `shopping_cart_item`, `storefront_event` |
 | Campaign offers (V32) | `campaign_promotion` |
 | Cart bundle groups (V33) | `shopping_cart_bundle_group`, `shopping_cart_bundle_component` |
+| F12 checkout/payment (V34) | `store_payment_account`, `checkout_quote`, `checkout_quote_item`, `customer_order`, `customer_order_item`, `customer_order_status_history`, `inventory_reservation`, `inventory_reservation_batch`, `payment_attempt`, `sepay_webhook_event`, `payment_reconciliation`, `manual_refund` |
 
 ### 5.3 Data invariants
 

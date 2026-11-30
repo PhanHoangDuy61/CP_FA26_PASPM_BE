@@ -37,7 +37,7 @@ This file is the map. When it disagrees with those files, they win. Fix this fil
 | System Administrator (`SYSTEM_ADMIN`) | No | Accounts and roles, λmax policy, mining configuration (minUtil), mining for a selected Store, schedules, Store management (create, edit including slug, deactivate/reactivate, images; no delete) |
 | Store Admin (`STORE_ADMIN`) | Yes | Catalogue, prices and costs, batches and push days, imports, activate / end / rollback campaigns, own Store profile (address, phone, icon, banner) |
 | Merchandiser (`MERCHANDISER`) | Yes | λ / α / β / N, seasons, snapshots, mining for its own Store, recommendations, layouts, campaigns, simulation, view own Store |
-| End Customer (`END_CUSTOMER`) | No | Self-registers. F10 cart on the Part 2 branch; anonymous F09 browsing |
+| End Customer (`END_CUSTOMER`) | No | Self-registers. Authenticated F10 cart and F12 checkout; anonymous F09 browsing |
 | System Scheduler (`SYSTEM_SCHEDULER`) | — | Internal principal that creates scheduled snapshots and requests. It cannot log in |
 
 ## 2. Use cases (Report 3 numbering kept)
@@ -79,6 +79,7 @@ UC03 and UC22 were removed earlier, and their numbers are not reused.
 | 33 | Select Store | SA | F05 | DONE | The picker lists ACTIVE Stores by default (DEC-20261123-01) |
 | 34 | Manage Stores | SA | F01 | DONE (branch) | Create, edit (slug included), deactivate/reactivate, icon/banner; no delete (DEC-20261123-01) |
 | 35 | Manage own Store profile | Store Admin; Merch (view) | F01 | DONE (branch) | Store Admin edits address, phone, icon, banner |
+| 36 | Checkout, orders & bank transfer | End Customer; Store Admin; Merchandiser; System Admin | F12 | IMPLEMENTED (provider adapter NOT_READY) | Server quote/order/reservation and staff operations; SePay HTTP adapter remains fail-closed pending verified account contract |
 
 Missing UC numbers:
 - **Manage Seasons** is covered inside UC09.
@@ -241,19 +242,33 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 - FR-09.4: No admin fields (cost, batches) in public DTOs. The product gets `image_url` and `description` columns in **V29** (V30 drops the Store columns V29 also added); F02 `ProductRequest`/`ProductView` accept and return them (`imageUrl` is nullable, external HTTP(S) or the current managed public relative URL from FR-02.6).
 - FR-09.5 (2026-11-29): When effective, public Product and bundle responses add the standard reference price, discount amount, promotional price and effective period. Expired offers and non-ACTIVE campaigns are omitted; no cost, batch or internal fields are returned.
 
-### F10 — Bundle cart (implemented on `Khoi/feat/f10-bundle-add`, stacked on Part 1)
+### F10 — Bundle cart (DONE on dev)
 
 - FR-10.1: END_CUSTOMER login, one persistent cart per customer/Store, a 99-unit cap per Product, current price and stock checked on adds/increases. A single-item mutation exceeding 99 or available stock is rejected in full. All mutations require `If-Match`. Stale version returns `409 CART_VERSION_CONFLICT`.
 - FR-10.2: Each BUNDLE block on the active selected Layout B supports a whole-bundle action by opaque `bundleKey`. One click requests one bundle. Add up to the requested quantity, sellable stock available for the increment and remaining capacity under 99 per Product. Report requested and added quantities for every component. If no component can be added, return 409 and record rejection.
 - FR-10.3: Each line is independently editable and removable. No reservation, checkout, order or payment. A cart price is a temporary estimate.
 - FR-10.4: Record one event per successful mutation that changes the cart. Record unsuccessful adds when a resolved bundle has no eligible component. Bundle events classify the full block as MINED or MANUAL and store actual units added.
 - FR-10.5 (2026-11-29): Each bundle add creates an independent group with requested/added component quantities and the applicable promotion link. Only complete groups receive bundle discounts; adding a missing Product separately does not complete an earlier group. Reducing/removing a line revokes affected group contributions and recalculates the cart. Bundle discount allocation is deterministic and sums exactly to the rounded bundle discount. Product offers may discount only independent units. F10 retains cap 99, stock, If-Match, Store isolation and event semantics.
+- F10 cart remains a temporary estimate. F12 creates the separately versioned checkout quote and order; it does not change F10 cart endpoints or make a cart price/stock claim authoritative.
 
 ### F11 — Dashboard (Backend implemented on `Khoi/feat/f11-dashboard-api`)
 
 - FR-11.1: `/store/dashboard` is shared by `STORE_ADMIN` and `MERCHANDISER` in their own Store. Three independent panels show frozen snapshot utility, stored simulated F08 reports (including priorityCoverage), and successful bundle additions by origin plus total Product units added. Date range defaults to 30 Store-local days, maximum 90, with optional campaign filter. Benchmark charts are out of scope.
 
 See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md), [F10 API](../api/F10_BUNDLE_CART_API.md) and [F11 API](../api/F11_DASHBOARD_API.md).
+
+### F12 — Checkout, orders and SePay transfer
+
+- FR-12.1: Checkout requires an authenticated `END_CUSTOMER`. A quote is computed from the current F10 cart by reusing the F10 price, product offer and complete-bundle discount calculations. It expires after five minutes and does not reserve inventory. Quote totals, discounts, Store and customer identity are server-owned.
+- FR-12.2: Order creation requires `Idempotency-Key` and a quote owned by the current customer and Store. Under customer/cart/product/promotion locks, backend rechecks cart version, price, discounts and stock. Any changed cart version or amount returns 409 and creates no order. A zero-total quote returns `409 ZERO_TOTAL_NOT_PAYABLE`.
+- FR-12.3: Successful order creation stores the price, discounts, cost, item labels and allocation facts, and holds sellable batches FEFO for 15 minutes, capped at the end of the Store-local expiry date. Inventory `remaining_quantity` is not decremented until exact payment confirmation. F02 cannot reduce, block or expire held stock so that its reservation becomes invalid.
+- FR-12.4: Fulfillment is `PENDING_PAYMENT → CONFIRMED → PREPARING → READY → COMPLETED`, with `CANCELLED` or `EXPIRED` terminal while unpaid. Payment is separate (`UNPAID`, `PAID`, `REVIEW_REQUIRED`, `PARTIALLY_REFUNDED`, `REFUNDED`). Store Admin and Merchandiser advance progress; only Store Admin confirms `COMPLETED`. MVP completion means Store-confirmed pickup/receipt; there is no delivery-address or shipping flow.
+- FR-12.5: Only a unique, verified incoming transfer matching the Store receiving account, order attempt reference and exact amount while the hold is active can confirm payment and consume reservation allocations once. Under/over/multiple/outgoing/wrong-account/wrong-reference/late transfers require manual review; they never automatically mark PAID or refund.
+- FR-12.6: A single F04 `COMPLETED` sale is created in the same transaction when Store Admin confirms order `COMPLETED`, using actual discounted unit-price tiers. No historical F04/F03/F05/report data is rewritten. F03 consolidates same-Product F12 rows with exact summed margin; eligibility remains limited to COMPLETED rows with unit price at least unit cost.
+- FR-12.7: Store Admin configures one receiving account per Store. Store Admin records manual refund audit rows; automated refunds are outside MVP. Store Admin reconciles Store-attributed webhook exceptions; System Admin reconciles events that cannot be mapped to a Store. Reconciliation is audit-only and cannot set PAID.
+- FR-12.8: The SePay public adapter is fail-closed until actual account type, payload, authentication and response contract are verified. HMAC-SHA256 is preferred when the supplied account supports it; otherwise use its strongest configured authentication. Use test webhook before live transfer when no sandbox exists. No live transaction is authorized by this SRS.
+
+See [F12 API](../api/F12_CHECKOUT_PAYMENT_API.md), [F12 handoff](../frontend_handoff/F12_HANDOFF.md), [F12 feature](../features/F12/README.md) and [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
 
 ## 4. Business rules
 
@@ -286,7 +301,7 @@ BR-01 to BR-13 keep Report 3 numbering. BR-14 onward are new proposals in this d
 | BR-23 | A priority product is one with W > 1 in the layout's snapshot | Merged in PR #32 (`516183d`) |
 | BR-24 | Scheduled-mining enable returns 503 until release sign-off | New |
 | BR-25 | (F09) Only the active campaign layout of an ACTIVE Store is public. Public DTOs never expose cost or batch data | Valid (DEC-20261125-04) |
-| BR-26 | (F10) Bundle add merges currently eligible Product lines. Each line is independently editable and removable. No reservation or discount | DEC-20261125-06, implemented on Part 2 branch |
+| BR-26 | (F10) Bundle add merges currently eligible Product lines. Each line is independently editable and removable. Cart totals remain estimates; no reservation or checkout occurs in F10 | DEC-20261125-06 |
 | BR-27 | A Store name is unique after trimming, ignoring case (service rule; no database UNIQUE yet) | New (DEC-20261123-01) |
 | BR-28 | A Store slug is unique and only a System Admin sets or changes it | New (DEC-20261123-01) |
 | BR-29 | A Store is never hard-deleted | New (DEC-20261123-01) |
@@ -298,13 +313,17 @@ BR-01 to BR-13 keep Report 3 numbering. BR-14 onward are new proposals in this d
 | BR-35 | Product offers use percent/fixed amount and the dedicated PROMOTION zone; bundle offers use percent/fixed bundle price on a specific BUNDLE block. Reference prices are frozen at activation. | PO-approved 2026-11-29 |
 | BR-36 | Promotions do not stack. Overlapping effective offers on a shared Product block publish/activation with an actionable conflict. An offer is effective only for an ACTIVE campaign and `startsAt <= now < endsAt`. | PO-approved 2026-11-29 |
 | BR-37 | Below-cost price requires Store Admin explicit confirmation and a persisted reason. Cart discounts apply only to complete per-add bundle groups; partial groups cannot become eligible retroactively. | PO-approved 2026-11-29 |
+| BR-38 | F12 quotes expire in five minutes; order creation revalidates cart version, price, promotion and stock. A changed total requires customer reconfirmation; zero-total checkout is rejected. | DEC-20261130-03 and PO answer |
+| BR-39 | F12 reserves FEFO batches for at most 15 minutes and no later than the batch expiry-day boundary. Official stock deduction is only after exact verified payment. | DEC-20261130-03 |
+| BR-40 | Only an exact incoming transfer for the configured Store account, attempt reference and amount can auto-confirm. Exceptions/late transfers go to manual review; no auto-refund or client redirect proof. | DEC-20261130-03 |
+| BR-41 | One F04 sale is created at order completion using actual paid unit-price tiers. Existing history is immutable; F03 consolidates same-Product F12 rows by exact total margin and keeps current cost eligibility. | DEC-20261130-03 |
 
 ## 5. Non-functional requirements
 
 ### 5.1 External interfaces
 
 - **Web SPA:** React and TypeScript, desktop and mobile widths from 320 to 1440 px.
-- **REST/JSON API:** Bearer JWT plus refresh cookie and CSRF. Errors are returned as `{"error":"…"}`. **150 operations / 120 paths** with F02 product image upload (previous export: 147 operations / 118 paths). Swagger is at `/swagger`.
+- **REST/JSON API:** Bearer JWT plus refresh cookie and CSRF. Errors are returned as `{"error":"…"}`. Runtime OpenAPI export on the F12 branch: **174 operations / 141 paths**. Swagger is at `/swagger`.
 - **Identity and email:** Google Identity for sign-in, SMTP for OTP (Mailpit in development).
 - **Mining runtime:** SPMF 2.67a on Java 25, pinned by SHA-256.
 - **Database:** MySQL 8.4 with Flyway V1–V33 on this unreleased branch (V31 cart/events, V32 campaign promotions, V33 bundle-add groups). H2 is used for some automated tests; MySQL 8.4 validation is NOT RUN here.
@@ -412,6 +431,7 @@ Changes against Report 3 §3.1.2:
 | F09 | 26–28 | `F09_STOREFRONT_API.md` | `F09_HANDOFF.md` |
 | F10 | 29 | [Bundle Cart API (Part 2 branch)](../api/F10_BUNDLE_CART_API.md) | [F10 handoff](../frontend_handoff/F10_HANDOFF.md) |
 | F11 | 24 | [Dashboard API (F11 branch)](../api/F11_DASHBOARD_API.md) | [F11 handoff](../frontend_handoff/F11_HANDOFF.md) |
+| F12 | 36 | [Checkout and SePay API](../api/F12_CHECKOUT_PAYMENT_API.md) | [F12 handoff](../frontend_handoff/F12_HANDOFF.md) |
 
 ## 10. Report 3 items superseded
 

@@ -140,7 +140,7 @@
 | **Promotion period** | Storefront eligibility interval `startsAt <= now < endsAt`, and only while the owning campaign is ACTIVE. Instants are compared in UTC; Store-local calendar dates use `Asia/Ho_Chi_Minh`. |
 | **Below-cost promotion** | An activated offer whose final price is less than cost. It requires Store Admin explicit activation confirmation, an offer reason and persisted approver identity. |
 
-## 7. Storefront, cart and analytics (F09–F11)
+## 7. Storefront, cart, checkout and analytics (F09–F12)
 
 | Term | Definition |
 |---|---|
@@ -148,6 +148,11 @@
 | **storeSlug** | The Store `slug` (V27): unique, lowercase letters, digits and hyphens, set and changed only by a System Admin. The F09 public key of a Store. |
 | **availability** | Planned per-product state such as `OUT_OF_STOCK`, recomputed when the response is built. |
 | **Bundle cart (F10)** | Per-customer, per-Store cart. A whole-bundle action adds eligible components as regular Product lines and reports skipped items. Each add is persisted as a separate group; only complete groups get a bundle discount, and ordinary additions never repair an earlier incomplete group. No stock reservation, checkout or payment. Cart totals are temporary estimates. |
+| **Checkout quote (F12)** | A five-minute server-priced snapshot made from the current F10 cart. It does not reserve stock. Before an order is created, the backend revalidates cart version, price, discounts and sellable stock; a changed amount requires customer reconfirmation. |
+| **Customer order (F12)** | Store-scoped immutable purchase-price snapshot created from an accepted quote. The order separately tracks fulfillment status and payment status; its FEFO inventory reservation lasts at most 15 minutes. |
+| **Inventory reservation (F12)** | A temporary allocation against sellable inventory batches. It is not a stock deduction; the held quantity is consumed only after an exact verified incoming transfer. It releases on cancellation or expiry. |
+| **Payment attempt (F12)** | A Store-account-specific bank-transfer instruction with a unique reference and amount. A client redirect or screenshot does not establish payment. Provider callback processing remains disabled until its account contract is verified. |
+| **F12 completed sale** | A single F04 `COMPLETED` transaction created when Store Admin confirms pickup/receipt. It records actual discounted unit prices; F03 consolidates same-Product price tiers by exact total margin. |
 | **Discount allocation** | Bundle discount is allocated across component lines in proportion to standard price. Cents are rounded down, then residual cents assigned by descending fractional remainder and Product ID, preserving the exact bundle discount total. |
 | **storefront_event** | Append-only F10 event table. F11 reads successful bundle-add actions from it. |
 | **Retail Performance Dashboard (F11)** | Backend implemented on the stacked F11 branch, for Store Admin and Merchandiser: total weighted utility per snapshot, A/B simulation results (labelled simulated), successful bundle actions by MINED/MANUAL origin and actual Product units from `storefront_event`. No benchmark charts. |

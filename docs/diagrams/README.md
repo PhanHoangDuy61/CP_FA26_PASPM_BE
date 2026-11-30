@@ -17,7 +17,7 @@ The files in [`mermaid/`](mermaid/) were transcribed on 2026-11-04 from the **fi
 | `state-mining-run.mmd` | R2-06.04 — Mining Run State | SDD Figure 15 |
 | `state-recommendation-review.mmd` | R2-06.05 — Recommendation Review State | SDD Figure 16 |
 | `state-campaign.mmd` | F08 campaign lifecycle implemented in V23 |
-| `layout-campaign-erd.mmd` | Focused F07/F08/F10 schema slice; V23 base plus V31–V33 cart, promotion, and bundle-group tables |
+| `layout-campaign-erd.mmd` | Focused F07/F08/F10/F12 schema slice; V23 base plus V31–V34 cart, promotion, bundle-group and checkout tables |
 | `layout-campaign-sequence.mmd` | F07/F08 campaign, layout edit, optional simulation, and activation interactions |
 | `state-staging-row.mmd` | R2-06.06 — Staging Row State | SDD Figure 12 |
 | `activity-ad01-overall-system-workflow.mmd` | AD01 - Overall System Workflow | SDD Figure 19 |

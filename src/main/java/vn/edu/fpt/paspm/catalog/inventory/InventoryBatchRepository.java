@@ -52,6 +52,26 @@ public class InventoryBatchRepository {
                 """, mapper, storeId, batchId).stream().findFirst().orElse(null);
     }
 
+    public int activeReservedQuantity(int storeId, int batchId) {
+        Integer quantity = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(rb.quantity),0)
+                FROM inventory_reservation_batch rb
+                JOIN inventory_reservation r ON r.store_id=rb.store_id AND r.reservation_id=rb.reservation_id
+                WHERE rb.store_id=? AND rb.batch_id=? AND r.status='HELD' AND r.expires_at>CURRENT_TIMESTAMP(6)
+                """, Integer.class, storeId, batchId);
+        return quantity == null ? 0 : quantity;
+    }
+
+    public Instant latestActiveReservationExpiry(int storeId, int batchId) {
+        return jdbc.queryForObject("""
+                SELECT MAX(r.expires_at)
+                FROM inventory_reservation_batch rb
+                JOIN inventory_reservation r ON r.store_id=rb.store_id AND r.reservation_id=rb.reservation_id
+                WHERE rb.store_id=? AND rb.batch_id=? AND r.status='HELD' AND r.expires_at>CURRENT_TIMESTAMP(6)
+                """, (rs, row) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(),
+                storeId, batchId);
+    }
+
     public String generateBatchCode(int storeId, int productId, LocalDate receivedDate) {
         List<Integer> owned = jdbc.query("""
                 SELECT product_id FROM product WHERE store_id=? AND product_id=? FOR UPDATE

@@ -7,3 +7,5 @@
 [Record 002](02-f09-cold-start-highlights.md) covers rule-based fallback highlights.
 
 [Record 003](03-diagrams-update-20261130.md) brings the UML and ERD diagrams in line with V31, product images and the cold-start highlights (including the Screen Flow and the import-guidance use case).
+
+[Record 004](04-f12-checkout-sepay.md) covers the F12 quote/order/reservation/payment/reconciliation implementation, V34 and SePay fail-closed readiness limitations.

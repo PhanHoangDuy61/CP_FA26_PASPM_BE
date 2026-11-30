@@ -134,6 +134,56 @@ erDiagram
     VARCHAR bundle_origin
     INT added_product_units
   }
+  store_payment_account {
+    INT store_id PK, FK
+    VARCHAR bank_code
+    VARCHAR account_number
+    VARCHAR account_name
+  }
+  checkout_quote {
+    BIGINT quote_id PK
+    INT store_id FK
+    INT customer_user_id FK
+    BIGINT cart_id FK
+    VARCHAR status
+    BIGINT cart_version
+  }
+  customer_order {
+    BIGINT order_id PK
+    INT store_id FK
+    INT customer_user_id FK
+    BIGINT quote_id FK
+    VARCHAR fulfillment_status
+    VARCHAR payment_status
+    DECIMAL total_amount
+  }
+  inventory_reservation {
+    BIGINT reservation_id PK
+    INT store_id FK
+    BIGINT order_id FK
+    VARCHAR status
+  }
+  inventory_reservation_batch {
+    BIGINT allocation_id PK
+    INT store_id FK
+    BIGINT reservation_id FK
+    INT product_id FK
+    INT batch_id FK
+    INT quantity
+  }
+  payment_attempt {
+    BIGINT payment_attempt_id PK
+    INT store_id FK
+    BIGINT order_id FK
+    VARCHAR transfer_reference
+    VARCHAR status
+  }
+  sepay_webhook_event {
+    BIGINT webhook_event_id PK
+    INT store_id FK
+    VARCHAR provider_transaction_id
+    VARCHAR status
+  }
 
   campaign ||--|{ storefront_layout : owns_A_and_B
   storefront_layout ||--|{ storefront_layout_revision : versions
@@ -155,3 +205,12 @@ erDiagram
   shopping_cart_bundle_group ||--|{ shopping_cart_bundle_component : tracks_components
   product ||--o{ shopping_cart_bundle_component : component
   shopping_cart ||--o{ storefront_event : emits
+  store ||--o| store_payment_account : configures
+  shopping_cart ||--o{ checkout_quote : snapshots
+  app_user ||--o{ checkout_quote : owns
+  checkout_quote ||--o| customer_order : creates
+  customer_order ||--o| inventory_reservation : holds
+  inventory_reservation ||--|{ inventory_reservation_batch : allocates
+  inventory_batch ||--o{ inventory_reservation_batch : FEFO
+  customer_order ||--o{ payment_attempt : has
+  sepay_webhook_event o|--o| customer_order : may_map
