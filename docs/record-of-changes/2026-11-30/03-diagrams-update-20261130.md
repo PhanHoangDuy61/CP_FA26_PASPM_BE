@@ -5,21 +5,24 @@
 | Date / timezone | 2026-11-30 / Asia/Ho_Chi_Minh |
 | Agent | Claude Code (Claude Sonnet 5.5), requested by Nguyễn Minh Khôi |
 | Type | Documentation (diagrams) |
-| Branch / base | `Khoi/docs/diagrams-update-20261130` / `origin/dev` @ `441ee11`, merged with `origin/dev` @ `801f86c` (promotions, V32/V33) |
+| Branch / base | `Khoi/docs/diagrams-update-20261130` / `origin/dev` @ `441ee11`, merged with `origin/dev` @ `6c21641` (promotions V32/V33, F12 checkout V34) |
 | Execution status | COMPLETED (Screen Flow and the import-guidance use case were drawn after FE PR #27 and #28 were merged; FE `dev` @ `b58ce99`) |
 | Release | UNRELEASED |
 | Daily index | [2026-11-30](README.md) |
 
 ## Scope
-Only the `.drawio` files were edited (XML), with the page names, numbering, styles and layout kept; nothing else of the archived Mermaid pack changed. ERD file renamed `PASPM_ERD_V1_V30.drawio` → `PASPM_ERD_V1_V33.drawio` (every link updated). Code evidence per change is in the table.
+Only the `.drawio` files were edited (XML), with the page names, numbering, styles and layout kept; nothing else of the archived Mermaid pack changed. ERD file renamed `PASPM_ERD_V1_V30.drawio` → `PASPM_ERD_V1_V34.drawio` (every link updated). Code evidence per change is in the table.
 
-## ERD (11 pages, was 9)
+## ERD (12 pages, was 9)
 | Page | Change | Evidence |
 |---|---|---|
 | Logical ERD | Title V1–V31; new zone **Storefront Cart & Events (F10, V31)** with `shopping_cart`, `shopping_cart_item`, `storefront_event` and their 9 foreign-key relationships; note on product image upload; the last leg of `utility_snapshot → store` moved so it does not cross the new zone | `V31__f10_bundle_cart_and_events.sql`; schema compared with a fresh Flyway V1–V31 migration on MySQL 8.4 (all 45 existing tables and their columns matched; only the 3 V31 tables were missing) |
 | Conceptual ERD | Title V1–V31; Cart/CartItem no longer "planned"; new `StorefrontEvent` and relationships Cart→User, Event→Cart, Store, Campaign, Layout, LayoutRevision | V31 foreign keys |
 | Catalog & Inventory | Note: an upload reuses `image_url` (relative URL), bytes in MediaStorage, no new column | `ProductImageService.replace`, `ProductRepository.updateImage`, DEC-20261130-01 |
 | Logical ERD (V32–V33) | New zone **Promotions & Bundle Groups** with `campaign_promotion`, `shopping_cart_bundle_group`, `shopping_cart_bundle_component` and 13 relationships; title V1–V33; note that `layout_placement.zone` also allows PROMOTION | `V32__f07_f08_campaign_promotions.sql`, `V33__f10_bundle_cart_promotion_groups.sql` |
+| Logical ERD (V34) | New zone **Checkout & Payments** with the 12 tables of V34 (`store_payment_account`, `checkout_quote`, `checkout_quote_item`, `customer_order`, `customer_order_item`, `customer_order_status_history`, `inventory_reservation`, `inventory_reservation_batch`, `payment_attempt`, `sepay_webhook_event`, `payment_reconciliation`, `manual_refund`) and the relationships between them; foreign keys to other domains are marked with an arrow after the column; title V1–V34 | `V34__f12_checkout_orders_sepay.sql` (tables, keys, UNIQUE (batch_id, product_id) on `inventory_batch`, dropped unique index on `transaction_item`) |
+| Conceptual ERD (V34) | New entities CheckoutQuote, CustomerOrder, InventoryReservation, PaymentAttempt, SepayWebhookEvent, ManualRefund | same migration |
+| **Checkout & Payments** (new) | The 12 V34 tables, relationships, note on the F12 flow | same migration; ROC-20261130-004 |
 | Conceptual ERD (V32–V33) | New entities CampaignPromotion, CartBundleGroup, CartBundleComponent with their relationships | same migrations |
 | Layout & Campaign | Note on the PROMOTION zone | `V32__…sql` (`ck_placement_zone`) |
 | **Promotions & Bundle Groups** (new) | The three V32/V33 tables with the referenced tables as PK stubs, notes on the frozen price columns and bundle groups | same migrations |
@@ -39,14 +42,14 @@ Only the `.drawio` files were edited (XML), with the page names, numbering, styl
 | **R2-07.10 Class Product Image** (new) | Product (table and view), ProductImageController/Service, MediaStorage ← LocalMediaStorage, ImageUploadSupport, ProductImageUploadLimit, ProductRepository, StoredMedia | same sources |
 
 ## Notes
-- The promotions of PR #57 (UML: use cases, AD06/AD08 offers and discounts, sequences) are **not** drawn in the UML pack: only their schema (V32/V33) is in the ERD. The UML pages need a separate update with the F07/F08 and F10 owners.
+- The promotions of PR #57 (UML: use cases, AD06/AD08 offers and discounts, sequences) are **not** drawn in the UML pack: only their schema is in the ERD. The UML pages need a separate update with the F07/F08 and F10 owners.
 - The Merchandising workspaces node is joined to the Store Admin node only; the Merchandiser has the same screens (`authService.ts` `allowedScreens`), which the node label states. A second edge was left out because every route crossed other nodes.
 - The Merchandiser branch of the Screen Flow still shows the older mock routes (`/merchandiser/...`) that this change did not touch; `ROLE_PERMISSIONS` gives the Merchandiser `defaultScreen: 'merchandiser-recommendations'` (`authService.ts`), which differs from DEC-20261126-03 (`/f03/configuration`). Reported, not changed.
 
 ## Verification
-- Both `.drawio` files parse as XML; page counts equal the README (UML 44, ERD 11); no duplicate ids or dangling edge ends; the other pages are byte-identical to `origin/dev` (checked by comparing every page).
+- Both `.drawio` files parse as XML; page counts equal the README (UML 44, ERD 12); no duplicate ids or dangling edge ends; the other pages are byte-identical to `origin/dev` (checked by comparing every page).
 - Each changed or new page was exported to PNG with the draw.io CLI 29.6.1 (`docs/diagrams/rendered-20261130/`); before/after images are kept outside the repository.
 - NOT RUN: opening in the draw.io GUI by hand; CI beyond the PR checks.
 
 ## Files
-`docs/diagrams/PASPM_Unified_UML2_Editable.drawio`, `docs/diagrams/PASPM_ERD_V1_V33.drawio` (renamed), `docs/diagrams/rendered-20261130/*.png`, `docs/diagrams/README.md`, `docs/diagrams/mermaid/README.md`, `docs/product/ARCHITECTURE_SDD.md`, this record, the day README and the index.
+`docs/diagrams/PASPM_Unified_UML2_Editable.drawio`, `docs/diagrams/PASPM_ERD_V1_V34.drawio` (renamed), `docs/diagrams/rendered-20261130/*.png`, `docs/diagrams/README.md`, `docs/diagrams/mermaid/README.md`, `docs/product/ARCHITECTURE_SDD.md`, this record, the day README and the index.
