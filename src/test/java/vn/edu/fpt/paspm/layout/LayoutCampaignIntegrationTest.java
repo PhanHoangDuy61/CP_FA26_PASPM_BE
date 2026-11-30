@@ -344,7 +344,7 @@ class LayoutCampaignIntegrationTest {
         JsonNode paths = openApi.path("paths");
         for (String path : List.of("/api/layouts", "/api/layouts/products", "/api/layouts/{id}/placements", "/api/campaigns",
                 "/api/campaigns/{id}/simulations", "/api/campaigns/{id}/activate",
-                "/api/campaigns/{id}/rollback", "/api/storefront/active-layout")) {
+                "/api/campaigns/{id}/rollback", "/api/storefront/active-layout", "/api/layouts/analyses", "/api/layouts/recommendations")) {
             assertTrue(paths.has(path), "Missing OpenAPI path " + path);
         }
         assertTrue(paths.path("/api/campaigns").path("post").path("responses").has("201"));
@@ -360,6 +360,12 @@ class LayoutCampaignIntegrationTest {
         assertFalse(saveRequest.path("properties").has("recommendationIds"));
         assertTrue(openApi.path("components").path("schemas").has("PlacementRequest"));
         assertTrue(openApi.path("tags").toString().contains("F07 Layouts and F08 Campaigns"));
+        JsonNode create = schemas.path("CreateCampaignRequest").path("properties");
+        assertTrue(create.has("miningRunId") && create.has("snapshotId") && create.has("recommendationIds"));
+        assertTrue(schemas.path("CampaignView").path("properties").has("analysis"));
+        assertTrue(schemas.path("CampaignView").path("properties").path("miningRunId").path("type").toString().contains("null"));
+        assertTrue(schemas.path("CampaignReportView").path("properties").has("miningRunId"));
+        assertTrue(schemas.has("AnalysisOption") && schemas.has("AnalysisSummary"));
     }
 
     @Test
@@ -965,10 +971,10 @@ class LayoutCampaignIntegrationTest {
         }
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM campaign WHERE store_id=?", Integer.class, storeId));
         post("/api/campaigns", merchantToken, "{\"name\":\"shared\",\"miningRunId\":" + otherRun
-                + ",\"recommendationIds\":[" + shared + "," + other + "]}").andExpect(status().isCreated());
+                + ",\"recommendationIds\":[" + shared + "]}").andExpect(status().isCreated());
 
         // saving placements: same rule on every later save
-        JsonNode created = createCampaign(List.of(own, shared));
+        JsonNode created = createCampaign(List.of(own));
         long layoutB = created.path("layoutBId").asLong();
         put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(1, other))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOMMENDATION_NOT_FROM_ANALYSIS"));
@@ -1038,7 +1044,7 @@ class LayoutCampaignIntegrationTest {
         miningRun(snapshotId, "RUNNING");
         recommendation(RecType.BUNDLE, List.of(products.get(0), products.get(1)), ReviewStatus.APPROVED, true);
         recommendation(RecType.BANNER, List.of(products.get(2)), ReviewStatus.APPROVED, true);
-        recommendation(RecType.FBT, List.of(products.get(0), products.get(2)), ReviewStatus.REJECTED, false);
+        recommendation(RecType.FBT, List.of(products.get(0), products.get(2)), ReviewStatus.PENDING_REVIEW, false);
         miningRun(foreignStoreId, foreignSnapshot(), "COMPLETED");
 
         JsonNode page = read(get("/api/layouts/analyses", merchantToken).andExpect(status().isOk()));
