@@ -83,7 +83,7 @@ None is claimed as executed here. Baseline counts (139 / 174) come from the comm
 ## 7. Limitations and next actions
 
 - Frontend work (Analysis picker, legacy label, error handling) is not part of this change.
-- Diagram pages to update (`.drawio` files not edited): ERD (`campaign` gets `source_mining_run_id` with the FK to `mining_run`, now V1–V35), F07/F08 sequence diagrams (create campaign: resolve Analysis, validate, sourced recommendations), F07/F08 class diagram (`Campaign.miningRunId`, `AnalysisSummary`, `AnalysisOption`), and the use-case/screen-flow page for "Create campaign" (Analysis picker step).
+- Diagram pages to update (`.drawio` files not edited): `PASPM_ERD_V1_V34.drawio` pages **Logical ERD** and **Layout & Campaign** (add `campaign.source_mining_run_id`, FK to `mining_run`; the file name should become V1_V35), page **Conceptual ERD** (Campaign — Analysis relationship); `PASPM_Unified_UML2_Editable.drawio` pages **AD06 - Layout & Campaign Management** (create-campaign activity: choose Analysis), **R2-08.06 — Sequence AD06** and **R2-07.06 — Class Diagram Sequence AD06** (resolve Analysis, validate, sourced recommendations; `Campaign.miningRunId`, `AnalysisSummary`, `AnalysisOption`), and **Use Case** / the screen flow `docs/diagrams/08-screen-flow.mmd` (Analysis picker step).
 - `TC-F07-024` and `TC-F08-021` need a database upgraded from before V35 (no UI creates a legacy campaign); otherwise record them NOT RUN.
 
 ## 8. Delivery
