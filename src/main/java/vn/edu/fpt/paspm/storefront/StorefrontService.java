@@ -177,7 +177,8 @@ public class StorefrontService {
                 zones.computeIfAbsent(first.zone(), ignored -> new ArrayList<>()).add(new HomePlacement(
                         first.zone(), first.blockNo(), first.position(), List.copyOf(products), key,
                         purchasable ? repository.activeBundlePromotion(store.id(), active.campaignId(),
-                                active.layoutId(), first.blockNo(), now) : null));
+                                active.layoutId(), first.blockNo(), now) : null,
+                        crossSellAnchor(first.zone(), block, recommendations)));
             }
         }
         List<HomeZone> result = zones.entrySet().stream()
@@ -185,6 +186,22 @@ public class StorefrontService {
                 .toList();
         return new HomeView(store.toSummary(), active.campaignName(),
                 null, result, List.of(), List.of());
+    }
+
+    /**
+     * The anchor product of a CROSS_SELL block: the anchor every stored placement's source recommendation shares.
+     * A manual placement, a missing source or two different anchors give null, and so does every other type.
+     */
+    static Integer crossSellAnchor(String zone, List<PlacementRow> block, Map<Long, RecommendationRow> recommendations) {
+        if (!"CROSS_SELL".equals(zone)) return null;
+        Integer anchor = null;
+        for (PlacementRow row : block) {
+            RecommendationRow source = row.recommendationId() == null ? null : recommendations.get(row.recommendationId());
+            if (source == null || !"CROSS_SELL".equals(source.type()) || source.anchorProductId() == null) return null;
+            if (anchor != null && !anchor.equals(source.anchorProductId())) return null;
+            anchor = source.anchorProductId();
+        }
+        return anchor;
     }
 
     private boolean validPlacement(ActiveLayout active, PlacementRow row, RecommendationRow recommendation,
