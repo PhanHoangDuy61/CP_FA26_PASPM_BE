@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-11-30 — F09 cross-sell anchor product (additive, unreleased branch)
+
+- `GET /api/storefront/{storeSlug}/home`: every `HomePlacement` adds nullable `anchorProductId`. For a `CROSS_SELL` block it is the anchor product shared by all the block's source recommendations; manual, mixed-anchor and all other block types return `null`. See [F09 API](F09_STOREFRONT_API.md#cross-sell-anchor-product) and [DEC-20261130-05](../decisions/2026-11-30/DEC-20261130-05-f09-cross-sell-anchor-product.md).
+- Additive only: no route, request, status code, block, product, order, promotion or highlight changed; no migration. OpenAPI: schema `HomePlacement` only; still **139 paths / 174 operations**.
+
 ## 2026-11-30 — F12 checkout, orders and SePay (unreleased branch)
 
 - Added quote, customer order/payment, Store order progress, payment-account, manual refund and reconciliation operations. New paths are documented in [F12 API](F12_CHECKOUT_PAYMENT_API.md) and [F12 handoff](../frontend_handoff/F12_HANDOFF.md).

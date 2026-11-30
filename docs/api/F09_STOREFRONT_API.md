@@ -60,10 +60,24 @@ Product list query parameters follow F02 naming: `search` (name/description), `c
 
 - If an ACTIVE campaign exists, only `selected_layout_id` is read. The selected layout must be READY. Layout contents are emitted in stored zone/block/position order, one `HomePlacement` per zone and block. Since F07 product-level Layout B (DEC-20261125-01, `dev` `5436bf7`), `HomePlacement.type` is the zone name (`BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` or `PROMOTION`); `BASELINE` is no longer emitted.
 - On the F10 Part 2 branch, every `BUNDLE` block on the selected READY Layout B has an optional-in-schema opaque `HomePlacement.bundleKey`. The block remains visible even when all components are out of stock. Its public Product cards include ACTIVE, non-deleted components and their current availability. If all components are hidden, `products` is empty. Other placements omit `bundleKey`. The key is valid only for its Store, campaign, layout revision and block. Pass it to the [F10 add-bundle API](F10_BUNDLE_CART_API.md). Reload the homepage on `BUNDLE_UNAVAILABLE`.
+- Every `HomePlacement` has a nullable `anchorProductId` (2026-11-30, additive, [DEC-20261130-05](../decisions/2026-11-30/DEC-20261130-05-f09-cross-sell-anchor-product.md)); see [Cross-sell anchor product](#cross-sell-anchor-product).
 - In other zones and on Layout A, each placed product is checked on its own. A block is omitted only when none of its products pass. A product passes when it is ACTIVE, not soft-deleted, has no missing required-expiry metadata and has at least 1 sellable unit. A product placed from a recommendation also needs that recommendation APPROVED, from the selected snapshot, still containing the product, and stock at or above its captured F06 `minimumSellableQuantity`. The response does not expose recommendation ids, policy/evidence, review status/history, or utility.
 - When there is no ACTIVE campaign, the response has `fallbackType=DEFAULT_CATALOG`, no zones, and ACTIVE, non-deleted Products grouped by category; within each category products sort by name and then `productId`. This is not baseline A.
 - A DRAFT, PUBLISHED-but-not-active, or ENDED campaign is never projected.
 - `priorityCoverage` is not part of F09; its F07/F08 definition/use remains a separate follow-up.
+
+### Cross-sell anchor product
+
+`HomePlacement.anchorProductId` (integer or `null`, always present) tells the storefront which product a `CROSS_SELL` block is "for" (F06 CROSS_SELL recommendations have one anchor product; the other products are suggested with it).
+
+| Block | `anchorProductId` |
+|---|---|
+| `CROSS_SELL`, every stored placement of the block is sourced (`sourceRecommendationId`) from a CROSS_SELL recommendation, and all those recommendations have the same anchor | That anchor's `productId` |
+| `CROSS_SELL` with a manual placement (`sourceRecommendationId = null`), or with source recommendations whose anchors differ | `null` |
+| `BUNDLE`, `FBT`, `BANNER`, `PROMOTION` | `null` |
+
+- It is evaluated over the block's **stored** placements, so hiding an ineligible product does not change it; the anchor product itself may be absent from `products` (for example out of stock, or placed in another block, since a product appears once per layout).
+- It is only a Product id: no recommendation id, evidence, review data or utility is exposed. Blocks, products, order, `bundleKey`, promotions and highlights are unchanged, and no other rule (F07 Layout B, F10 cart, F12 checkout) changed. No migration: the value comes from the existing `recommendation.anchor_product_id` (V10).
 
 F06 permits BANNER recommendations to contain a singleton or larger product pattern; the current contract does not define a one-banner-per-homepage rule. F09 does not invent one. F08 layout zone capacities are configured (DEC-20261119-06). As a defence, to prevent an unbounded active layout from being rendered publicly, `/home` returns `503 {"error":"Storefront layout capacities are not configured"}` until positive block and product caps are configured for every recommendation zone. This F09 guard does not change F07/F08 authorization or stored-layout behavior.
 

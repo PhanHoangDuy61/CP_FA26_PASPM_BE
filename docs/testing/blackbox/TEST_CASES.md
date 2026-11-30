@@ -16,10 +16,10 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [F06 Recommendations](#f06) | 18 | 9 | 8 | 1 | 6 | 2 | 8 | 1 | 1 | 0 | 0 |
 | [F07 Layout simulator](#f07) | 15 | 11 | 3 | 1 | 3 | 6 | 3 | 1 | 2 | 0 | 0 |
 | [F08 Campaigns and simulated A/B](#f08) | 19 | 13 | 4 | 2 | 1 | 6 | 3 | 1 | 7 | 0 | 1 |
-| [F09 Public storefront](#f09) | 18 | 10 | 6 | 2 | 5 | 2 | 4 | 3 | 1 | 1 | 2 |
+| [F09 Public storefront](#f09) | 20 | 11 | 7 | 2 | 6 | 2 | 4 | 3 | 1 | 2 | 2 |
 | [F10 Bundle cart](#f10) | 16 | 10 | 6 | 0 | 4 | 4 | 4 | 2 | 1 | 1 | 0 |
 | [F11 Dashboard](#f11) | 9 | 4 | 4 | 1 | 4 | 0 | 2 | 1 | 0 | 0 | 2 |
-| **Total** | **260** | **150** | **87** | **23** | **72** | **57** | **69** | **32** | **18** | **6** | **6** |
+| **Total** | **262** | **151** | **88** | **23** | **73** | **57** | **69** | **32** | **18** | **7** | **6** |
 
 ## F01
 
@@ -3551,7 +3551,7 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 
 ## F09
 
-**Public storefront** — 18 cases.
+**Public storefront** — 20 cases.
 
 | ID | Title | Priority | Type |
 |---|---|---|---|
@@ -3573,6 +3573,8 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [TC-F09-016](#tc-f09-016) | Product page: Thường được mua cùng (FBT) and Có thể bạn cũng thích (CROSS_SELL) | Medium | UI |
 | [TC-F09-017](#tc-f09-017) | Cold-start push-day boundaries | High | boundary |
 | [TC-F09-018](#tc-f09-018) | Cold-start season and new arrivals | High | functional |
+| [TC-F09-019](#tc-f09-019) | CROSS_SELL block exposes the anchor product of its source recommendation | High | functional |
+| [TC-F09-020](#tc-f09-020) | anchorProductId is null for manual or mixed-anchor CROSS_SELL blocks | Medium | decision table |
 
 ### TC-F09-001
 
@@ -3842,6 +3844,36 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Steps | 1. [API] GET storefront home<br>2. Activate a campaign and GET home again |
 | Expected result | SEASONAL contains sellable assigned products ordered by productId; NEW_ARRIVALS orders productId descending; each section has at most eight. Active campaign highlights is empty. |
 | Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F09-019
+
+**CROSS_SELL block exposes the anchor product of its source recommendation**
+
+| Field | Value |
+|---|---|
+| Trace | FR-09.2; FR-09.4; DEC-20261130-05 |
+| Role | Guest (anonymous) |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); ACTIVE campaign whose selected Layout B has a CROSS_SELL block sourced only from recommendation R (anchor P1; products P1, P4), plus BUNDLE, FBT and BANNER blocks |
+| Test data | slug foodmart-benchmark; R, P1, P4 |
+| Steps | 1. [API] GET /api/storefront/foodmart-benchmark/home<br>2. Read anchorProductId on every HomePlacement |
+| Expected result | The CROSS_SELL block has anchorProductId = P1 (a Product id, present even when the block shows only some of its products). Every BUNDLE, FBT, BANNER (and PROMOTION) placement has anchorProductId: null. The response still has no recommendationId, sourceRecommendationId, review data or utility; no other field or block changed. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F09-020
+
+**anchorProductId is null for manual or mixed-anchor CROSS_SELL blocks**
+
+| Field | Value |
+|---|---|
+| Trace | FR-09.2; DEC-20261130-05 |
+| Role | Guest (anonymous) |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); ACTIVE Layout B with CROSS_SELL blocks: K1 manual products only; K2 sourced from R1 (anchor P1) and R2 (anchor P6); K3 one product from R1 plus one manual product; K4 sourced from R1 and R3 (both anchor P1) |
+| Test data | slug foodmart-benchmark; R1, R2, R3 |
+| Steps | 1. [API] GET /api/storefront/foodmart-benchmark/home<br>2. Read anchorProductId of K1..K4 |
+| Expected result | K1, K2 and K3: anchorProductId is null. K4: anchorProductId = P1. The placements, products, order and promotions of every block are the same as before the change. |
+| Priority / type | Medium / decision table |
 | Status | NOT RUN |
 
 ## F10
