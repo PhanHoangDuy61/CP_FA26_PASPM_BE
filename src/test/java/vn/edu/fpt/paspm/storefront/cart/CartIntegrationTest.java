@@ -108,6 +108,7 @@ class CartIntegrationTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
     void systemReconciliationReturnsOnlyUnassignedEventsNewestFirst() throws Exception {
         String hash = "1".repeat(64);
         jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (NULL, 'INCOMING', 10, ?, ?)", hash, java.sql.Timestamp.valueOf("2037-01-01 00:00:00"));
