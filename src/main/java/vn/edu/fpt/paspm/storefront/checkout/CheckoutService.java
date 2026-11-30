@@ -354,7 +354,7 @@ public class CheckoutService {
         Object[] args = unassigned ? new Object[] {pageSize, offset} : new Object[] {storeId, pageSize, offset};
         return jdbc.query("""
                 SELECT webhook_event_id,status,direction,amount,received_at,transfer_reference
-                FROM sepay_webhook_event WHERE """ + storeFilter + """
+                FROM sepay_webhook_event WHERE""" + " " + storeFilter + " " + """
                 ORDER BY received_at DESC,webhook_event_id DESC LIMIT ? OFFSET ?
                 """, (rs, row) -> new ReconciliationView(rs.getLong(1), rs.getString(2), rs.getString(3),
                 rs.getBigDecimal(4), rs.getTimestamp(5).toInstant(), rs.getString(6)), args);
@@ -711,7 +711,7 @@ public class CheckoutService {
         all[queryArgs.length + 1] = Math.multiplyExact(page, size);
         return jdbc.query("""
                 SELECT order_id,fulfillment_status,payment_status,total_amount,created_at,expires_at,version
-                FROM customer_order WHERE """ + filter
+                FROM customer_order WHERE""" + " " + filter
                 + " ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new OrderSummary(rs.getLong(1), rs.getString(2), rs.getString(3),
                         rs.getBigDecimal(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6).toInstant(),
