@@ -5,3 +5,5 @@
 [Record 001 — F02 product image upload](01-f02-product-image-upload.md) covers Store Admin upload, replacement and removal, the public image route, and the F02/F09 contract changes.
 
 [Record 002](02-f09-cold-start-highlights.md) covers rule-based fallback highlights.
+
+[Record 003](03-diagrams-update-20261130.md) brings the UML and ERD diagrams in line with V31, product images and the cold-start highlights (Screen Flow pending the FE merges).

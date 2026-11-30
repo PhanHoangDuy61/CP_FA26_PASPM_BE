@@ -1,6 +1,6 @@
 # Diagrams and Database Models
 
-> **Source of truth: the `.drawio` files and their exported images.** [`PASPM_Unified_UML2_Editable.drawio`](PASPM_Unified_UML2_Editable.drawio) (UML, 42 pages) and [`PASPM_ERD_V1_V31.drawio`](PASPM_ERD_V1_V31.drawio) (ERD, 10 pages) follow `dev`. Every Mermaid file in this folder (`mermaid/`, the top-level `*.mmd` and `rendered/`) is an **ARCHIVED**, outdated mirror (mostly Flyway V1–V19) and is no longer maintained or regenerated (PO decision of 2026-11-26).
+> **Source of truth: the `.drawio` files and their exported images.** [`PASPM_Unified_UML2_Editable.drawio`](PASPM_Unified_UML2_Editable.drawio) (UML, 44 pages) and [`PASPM_ERD_V1_V31.drawio`](PASPM_ERD_V1_V31.drawio) (ERD, 10 pages) follow `dev`. Every Mermaid file in this folder (`mermaid/`, the top-level `*.mmd` and `rendered/`) is an **ARCHIVED**, outdated mirror (mostly Flyway V1–V19) and is no longer maintained or regenerated (PO decision of 2026-11-26).
 
 ## Review 2 Mermaid pack (`mermaid/`) — ARCHIVED
 
@@ -58,9 +58,11 @@ Kept unchanged as history; **do not use them for Review 2**. Comparison with the
 
 ## Editable UML 2.0 pack (42 pages) — current
 
-[`PASPM_Unified_UML2_Editable.drawio`](PASPM_Unified_UML2_Editable.drawio) is the maintained, editable source (open with diagrams.net). It has **42 pages** (DEC-20261126-01): the 27 core diagrams, the R2-05 Package Diagram, eight class diagrams R2-07.01–08, the Store management pages (AD09, R2-06.07, R2-08.09, R2-07.09) and the pages AD10 and AD11. The file was renamed from `PASPM_Unified_27_Diagrams_UML2_Editable.drawio` on 2026-11-26 because the old name no longer matched the page count; every link was updated.
+[`PASPM_Unified_UML2_Editable.drawio`](PASPM_Unified_UML2_Editable.drawio) is the maintained, editable source (open with diagrams.net). It has **44 pages**: the 42 pages of DEC-20261126-01 (27 core diagrams, the R2-05 Package Diagram, eight class diagrams R2-07.01–08, the Store management pages AD09, R2-06.07, R2-08.09, R2-07.09, and AD10 and AD11) plus two pages added on 2026-11-30, **R2-08.10 — Sequence Product Image** and **R2-07.10 — Class Diagram Product Image** (ROC-20261130-003). The file was renamed from `PASPM_Unified_27_Diagrams_UML2_Editable.drawio` on 2026-11-26 because the old name no longer matched the page count; every link was updated.
 
 [`PASPM_ERD_V1_V31.drawio`](PASPM_ERD_V1_V31.drawio) is the editable ERD (10 pages), Flyway V1–V31 (named after its last Flyway version). The records of 2026-11-26 in [`docs/record-of-changes/`](../record-of-changes/2026-11-26/README.md) list, per phase, the pages changed to follow `dev`.
+
+**2026-11-30 update (ROC-20261130-003).** ERD: Flyway V31 (F10 cart) added to the Logical ERD (zone "Storefront Cart & Events"), the Conceptual ERD and a new page **Storefront Cart & Events**; the Catalog & Inventory notes explain that a product image upload reuses `product.image_url` (no migration). UML: Use Case (UC36 upload/remove product image, UC37 rule-based highlights; "planned" removed from UC24 and UC29), AD01 (cold-start branch), AD08 (campaign layout vs highlights, full cart), R2-08.08 and R2-07.08 rebuilt on the real classes, and the two new pages above. PNG exports of every changed or new page are in [`rendered-20261130/`](rendered-20261130/).
 
 Edit the `.drawio` files; never replace them with exported images. The earlier [27-page audit](../reports/UML27_DIAGRAM_QA_2026-11-02.md) describes the 27-page state and is kept as history.
 
