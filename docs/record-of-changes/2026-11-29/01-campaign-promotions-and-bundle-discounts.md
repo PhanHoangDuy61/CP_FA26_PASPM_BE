@@ -78,7 +78,7 @@ No prior test totals are used in the verification results above. The user-provid
 
 - Validate V32/V33 against a disposable MySQL 8.4 database, including fresh install and upgrade from V31; H2 passing does not prove MySQL DDL compatibility.
 - Run hosted CI before any PR merge. No push or PR was requested or performed.
-- Current backend group includes 514 H2 tests; test coverage does not replace manual frontend acceptance of the updated handoffs.
+- At the original feature-branch checkpoint, the backend group included 514 H2 tests. After merging Dev on 2026-11-30, `clean verify` passes with 522 tests, 0 failures, 0 errors and 0 skipped; this also covers the F02 Product Image tests introduced on Dev. MySQL 8.4 was not run locally; hosted CI for the synchronized branch is pending.
 
 ## 8. Delivery
 

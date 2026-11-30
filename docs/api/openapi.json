@@ -9055,7 +9055,7 @@
           "F07/F08 Campaign Promotions"
         ],
         "summary": "Read a campaign promotion",
-        "operationId": "get_1",
+        "operationId": "getCampaignPromotion",
         "parameters": [
           {
             "name": "campaignId",
@@ -9117,7 +9117,7 @@
           "F07/F08 Campaign Promotions"
         ],
         "summary": "Update an unfrozen promotion using expectedVersion",
-        "operationId": "update_1",
+        "operationId": "updateCampaignPromotion",
         "parameters": [
           {
             "name": "campaignId",
@@ -9189,7 +9189,7 @@
           "F07/F08 Campaign Promotions"
         ],
         "summary": "Remove an unfrozen promotion from a DRAFT campaign",
-        "operationId": "delete_1",
+        "operationId": "deleteCampaignPromotion",
         "parameters": [
           {
             "name": "campaignId",
@@ -9246,7 +9246,7 @@
           "F07/F08 Campaign Promotions"
         ],
         "summary": "List promotions configured for a campaign",
-        "operationId": "list_1",
+        "operationId": "listCampaignPromotions",
         "parameters": [
           {
             "name": "campaignId",
@@ -9301,7 +9301,7 @@
           "F07/F08 Campaign Promotions"
         ],
         "summary": "Create a product or bundle promotion on a DRAFT campaign",
-        "operationId": "create_1",
+        "operationId": "createCampaignPromotion",
         "parameters": [
           {
             "name": "campaignId",
@@ -9365,7 +9365,7 @@
           "F07/F08 Campaign Promotions"
         ],
         "summary": "Check promotion targets, prices and time conflicts before publish or activation",
-        "operationId": "check",
+        "operationId": "checkCampaignPromotions",
         "parameters": [
           {
             "name": "campaignId",

@@ -32,14 +32,14 @@ public class CampaignPromotionController {
     }
 
     @GetMapping
-    @Operation(summary = "List promotions configured for a campaign")
+    @Operation(operationId = "listCampaignPromotions", summary = "List promotions configured for a campaign")
     public List<PromotionView> list(@AuthenticationPrincipal Jwt jwt,
             @PathVariable @Positive long campaignId) {
         return service.list(jwt, campaignId);
     }
 
     @GetMapping("/{promotionId}")
-    @Operation(summary = "Read a campaign promotion")
+    @Operation(operationId = "getCampaignPromotion", summary = "Read a campaign promotion")
     public PromotionView get(@AuthenticationPrincipal Jwt jwt,
             @PathVariable @Positive long campaignId, @PathVariable @Positive long promotionId) {
         return service.get(jwt, campaignId, promotionId);
@@ -48,7 +48,7 @@ public class CampaignPromotionController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('MERCHANDISER')")
-    @Operation(summary = "Create a product or bundle promotion on a DRAFT campaign")
+    @Operation(operationId = "createCampaignPromotion", summary = "Create a product or bundle promotion on a DRAFT campaign")
     public PromotionView create(@AuthenticationPrincipal Jwt jwt,
             @PathVariable @Positive long campaignId, @Valid @RequestBody CreatePromotionRequest request) {
         return service.create(jwt, campaignId, request);
@@ -56,7 +56,7 @@ public class CampaignPromotionController {
 
     @PutMapping("/{promotionId}")
     @PreAuthorize("hasRole('MERCHANDISER')")
-    @Operation(summary = "Update an unfrozen promotion using expectedVersion")
+    @Operation(operationId = "updateCampaignPromotion", summary = "Update an unfrozen promotion using expectedVersion")
     public PromotionView update(@AuthenticationPrincipal Jwt jwt,
             @PathVariable @Positive long campaignId, @PathVariable @Positive long promotionId,
             @Valid @RequestBody UpdatePromotionRequest request) {
@@ -66,14 +66,14 @@ public class CampaignPromotionController {
     @DeleteMapping("/{promotionId}")
     @PreAuthorize("hasRole('MERCHANDISER')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Remove an unfrozen promotion from a DRAFT campaign")
+    @Operation(operationId = "deleteCampaignPromotion", summary = "Remove an unfrozen promotion from a DRAFT campaign")
     public void delete(@AuthenticationPrincipal Jwt jwt,
             @PathVariable @Positive long campaignId, @PathVariable @Positive long promotionId) {
         service.delete(jwt, campaignId, promotionId);
     }
 
     @PostMapping("/validation")
-    @Operation(summary = "Check promotion targets, prices and time conflicts before publish or activation")
+    @Operation(operationId = "checkCampaignPromotions", summary = "Check promotion targets, prices and time conflicts before publish or activation")
     public PromotionCheck check(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long campaignId) {
         return service.check(jwt, campaignId);
     }

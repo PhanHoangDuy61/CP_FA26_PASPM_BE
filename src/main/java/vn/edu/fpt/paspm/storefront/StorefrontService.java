@@ -121,7 +121,11 @@ public class StorefrontService {
         for (String key : List.of("PUSH_PRIORITY", "SEASONAL", "NEW_ARRIVALS")) {
             List<ProductRow> selected = repository.highlightProducts(store.id(), today, key);
             if (!selected.isEmpty()) {
-                highlights.add(new Highlight(key, cards(selected, repository.availability(store.id(), ids(selected), today))));
+                List<Integer> selectedIds = ids(selected);
+                Map<Integer, AvailabilityRow> selectedAvailability =
+                        repository.availability(store.id(), selectedIds, today);
+                var selectedPromotions = repository.activeProductPromotions(store.id(), selectedIds, Instant.now());
+                highlights.add(new Highlight(key, cards(selected, selectedAvailability, selectedPromotions)));
             }
         }
         return new HomeView(store.toSummary(), null, "DEFAULT_CATALOG",
