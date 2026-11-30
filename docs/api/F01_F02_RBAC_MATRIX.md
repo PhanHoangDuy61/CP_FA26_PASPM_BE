@@ -257,3 +257,19 @@ An inactive staff Store returns 403 `STORE_INACTIVE`. F11 reuses the existing ow
 | POST `/api/campaigns/{campaignId}/promotions/validation` | Validate own campaign | Validate own campaign | 403 | 401 |
 
 Campaign lifecycle roles remain unchanged: only STORE_ADMIN activates or ends; the Merchandiser edits and publishes. Public F09 promotion fields are included only in existing anonymous storefront GET responses and omit cost/private inventory. F10 continues to require END_CUSTOMER authentication for all cart routes.
+
+## 2026-11-30 — F12 checkout and SePay
+
+| Method / path | END_CUSTOMER | STORE_ADMIN | MERCHANDISER | SYSTEM_ADMIN | Anonymous |
+|---|---|---|---|---|---|
+| `POST /api/storefront/{storeSlug}/checkout/quotes` | 201 own quote; 404 Store/cart unavailable | 403 | 403 | 403 | 401 |
+| `POST /api/storefront/{storeSlug}/checkout/orders` | 201/replay own order; 409 stale/stock/idempotency conflict | 403 | 403 | 403 | 401 |
+| GET customer order/payment | 200 own order only; 404 foreign Store/order | 403 | 403 | 403 | 401 |
+| POST customer payment-attempt/cancel | 201 or 200 own valid attempt/order; 409 invalid state | 403 | 403 | 403 | 401 |
+| `GET/PATCH /api/store/orders...` | 403 | read/update own Store | read/update own Store except COMPLETED | 403 | 401 |
+| `PUT/GET /api/store/payments/sepay/account` | 403 | 200 own Store account | 403 | 403 | 401 |
+| Store refund/reconciliation routes | 403 | 200 own Store | 403 | 403 | 401 |
+| `POST /api/webhooks/sepay` | 401/anonymous allowed by route, but adapter is fail-closed 503 until verified provider config | 503 if unconfigured | 503 if unconfigured | 503 if unconfigured | 503 if unconfigured |
+| `/api/system/payments/reconciliation` | 403 | 403 | 403 | 200 unassigned events/audit decision | 401 |
+
+The Store is never taken from F12 request DTOs. Foreign customer/Store resources return 404 after the role check. The webhook never authenticates as END_CUSTOMER and must use provider authentication. Reconciliation and manual refunds are audit operations and cannot settle or refund automatically. Only Store Admin may set `COMPLETED` and create the corresponding one-time F04 sale.

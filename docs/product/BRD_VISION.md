@@ -92,7 +92,7 @@ Workflow ownership (Review 2):
 
 ## 6. Scope
 
-### 6.1 In scope: eleven feature groups (all mandatory)
+### 6.1 In scope: twelve feature groups (all mandatory)
 
 | ID | Feature | Status on `dev` @ `530651b` |
 |---|---|---|
@@ -105,19 +105,20 @@ Workflow ownership (Review 2):
 | F07 | Layout Simulator: baseline A, editable B, zones, utility score, preview | Backend API implemented. `priorityCoverage` merged in PR #32 (`516183d`). Frontend in progress (mock screens on the local branch `feature/f07-f11-mock`, not pushed) |
 | F08 | Campaign & A/B (simulated): campaign lifecycle, offline replay report | Backend API implemented. Frontend in progress |
 | F09 | Storefront: homepage, product detail, bundles | **Backend MVP** (Duy Phan, branch `Duy/Feature/F09_Storefront`, 2026-11-21) merged with `dev` through `Khoi/merge/f09-storefront-be` (V29; public = Store ACTIVE, DEC-20261125-04). Related products and the frontend storefront are still open |
-| F10 | Bundle Cart | **Implemented on the current promotion branch.** Whole-bundle action adds eligible components to ordinary Product lines, with current price, stock validation, If-Match and discounts for complete per-add groups (DEC-20261125-06, amended by DEC-20261129-01). |
+| F10 | Bundle Cart | Implemented on `dev`. Whole-bundle action adds eligible components to ordinary Product lines, with current price, stock validation, If-Match and discounts for complete per-add groups (DEC-20261125-06, amended by DEC-20261129-01). Cart remains an estimate; checkout is separate F12. |
 | F11 | Retail Performance Dashboard | **Backend implemented on the stacked F11 branch.** Same-Store dashboard for STORE_ADMIN and MERCHANDISER with frozen snapshot utility, saved simulated A/B including priority coverage, and bundle add counts by origin plus actual units added (DEC-20261125-06). |
+| F12 | Checkout, orders & SePay transfer | Backend quote/order/reservation, staff progress, refund audit and reconciliation implemented on `Duy/feat/f12-sepay-checkout`. Provider HTTP adapter remains fail-closed until SePay account/payload/auth/response details are verified. No live transfer tested. |
 
 ### 6.2 Out of scope
 
-- Checkout, payment, shipping, orders, subscription and billing.
+- Shipping/delivery address, subscription and billing. Checkout, order and payment MVP are F12.
 - Demand forecasting, physical shelf-coordinate optimisation, ML personalisation.
 - A new mining algorithm.
-- Live POS, external transaction APIs, polling and webhooks. Ingestion is by file only.
+- Live POS, external transaction ingestion APIs and polling. F04 sales ingestion remains file-based; F12 payment webhooks are separate and remain fail-closed until provider verification.
 - Production deployment to a retailer. A Linux Docker staging environment is planned, but no staging environment exists yet.
 - Native mobile apps. The web client is responsive.
 - Real-user A/B testing. All A/B results are simulated and labelled as such.
-- Guest carts, stock reservation, checkout, payment and orders.
+- Guest checkout.
 - Revenue forecasting and claims that promotions caused increased sales. F08 remains a simulated offline replay of historical transactions.
 
 ## 7. Closed-loop business workflow
@@ -130,9 +131,11 @@ flowchart LR
   D --> E[Merchandiser<br/>generate & review recommendations]
   E --> F[Merchandiser<br/>layout B vs baseline A, simulate, decide, publish]
   F --> G[Store Admin<br/>activate campaign]
-  G --> H[End Customer<br/>storefront & bundle cart — planned]
-  H --> I[Dashboard — planned]
-  I -.new sales / inventory.-> B
+  G --> H[End Customer<br/>storefront & F10 estimated cart]
+  H --> I[End Customer<br/>F12 quote, order & transfer]
+  I --> J[Store Admin / Merchandiser<br/>prepare and complete pickup]
+  J --> K[Dashboard]
+  K -.new sales / inventory.-> B
 ```
 
 ## 8. Key business decisions (summary)
@@ -161,6 +164,7 @@ flowchart LR
 | 2026-11-25 | SPMF (GPL v3) 2.67a is redistributed through the public GitHub Release `spmf-2.67a` with its license and source, the image carries them, the image builds for linux/amd64, `THIRD_PARTY_NOTICES.md` lists SPMF only, and backend code never imports SPMF classes (it runs only as a separate process) | DEC-20261125-03 |
 | 2026-11-26 | The 36-page UML pack (42 pages with the Store management, F02 and Weight v2 pages) and the ERD V1–V30 are committed to `docs/diagrams/` and follow `dev`; the removed benchmark pages are kept as marked tombstones | DEC-20261126-01 |
 | 2026-11-29 | Product/bundle campaign promotions: standard F02 price and historical F04 `unit_price` remain unchanged; dedicated PROMOTION zone; activation-time reference price freeze; no stacking; below-cost reason/Store Admin confirmation; complete bundle-group discounts only | Explicit PO approval in this session; DEC-20261129-01 (unreleased branch) |
+| 2026-11-30 | F12 is separate from F09/F10: five-minute revalidated quote, FEFO 15-minute reservation, exact-account/reference/amount settlement, separate order/payment states, manual exception/refund audit, and F04 sale at pickup/receipt completion | DEC-20261130-03 |
 | 2026-11-19 | Merging into `dev` goes **only through a PR with green CI** | DEC-20261119-01. Binding from PR #20; earlier merges (including F02 `d22f735` on 2026-11-19) were pushed directly |
 | 2026-11-19 | Layout zone capacities (`paspm.layout.*`) must be configured **before F09**: BANNER 3 blocks / 3 products, BUNDLE 4 / 16, CROSS_SELL 2 / 8, FBT 2 / 8, BASELINE 35 / 35 | Planned (prompt issued). Configurable through `application.yml` |
 | 2026-11-19 | Baseline A keeps only the **top-K** products by frequency (K = BASELINE capacity, 35; `F07_BASELINE_V2`). F08 compares B with the **top-N of A**, where N = distinct products in B | Showing every product made A's hit rate and captured utility about 100%. The layout score grows with size, so only same-size layouts are comparable. **DONE** (PR #22, DEC-20261119-06): `OFFLINE_REPLAY_V2`, additive `LayoutView.equalSizeBaselineScore` / `equalSizeProductCount` |
@@ -216,7 +220,7 @@ Quantitative targets are **TBD**: no response-time, throughput or availability t
 | Reports 1–4 and diagrams drift from code | This document set plus the record of changes; update the reports before Review 3 (**TBD**) |
 | The FoodMart dataset uses its own product codes (`FOODMART-xxxx`) while the backend generates SKUs (DEC-20261119-07) | The demo seed creates each product as `FoodMart Item NNNN`, reads back the server SKU, writes `mapping.csv` and imports CSV copies whose `sku` column holds the server SKUs; the original files are unchanged (ROC-20261125-004). Databases seeded before 2026-11-20 keep their `FOODMART-xxxx` SKUs with no migration; their products can be edited normally because updates never touch the SKU |
 | Frontend uses removed APIs or fields | Breaking-change list #15–#18 in the frontend handoff |
-| F09–F11 are not fully specified | F09/F10 MVP contracts and the 2026-11-29 promotion supplement are recorded; related products, checkout, payment and orders remain out of scope. F11 remains its MVP scope in DEC-20261125-06 |
+| F09–F12 are not fully specified | F09/F10 MVP and the 2026-11-29 promotion supplement are recorded; related products and frontend storefront remain open. F12 checkout contracts are recorded, but actual SePay account integration remains NOT_READY pending provider verification. F11 remains its MVP scope in DEC-20261125-06 |
 | CI repository variable `PASPM_CI_SPMF_ARTIFACT_URL` missing (recorded 2026-11-16; on PR #28 the `integration` job failed for this reason on 2026-11-25; current value UNVERIFIED in dev's record) | Since DEC-20261125-03 the approved URL is the Release asset `spmf-2.67a`; the owner creates the Release and sets the variable; repo admin to configure it |
 
 ## 12. Open questions (ask the owner)

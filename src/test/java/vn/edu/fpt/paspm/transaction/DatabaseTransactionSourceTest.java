@@ -53,6 +53,21 @@ class DatabaseTransactionSourceTest {
         assertEquals(0, source.load(10, LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-18")).size());
     }
 
+    @Test
+    void aggregatesF12PriceTiersForOneProductUsingExactTotalMargin() {
+        insertTransaction(1, 10, "COMPLETED", true, "2026-10-19T12:00:00Z");
+        jdbc.update("INSERT INTO transaction_item VALUES (1,10,1,31,2,9.99,7.25)");
+        jdbc.update("INSERT INTO transaction_item VALUES (2,10,1,31,1,10.00,7.25)");
+
+        var transaction = source.load(10, LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-19")).get(0);
+
+        assertEquals(1, transaction.items().size());
+        var item = transaction.items().get(0);
+        assertEquals(31, item.productId());
+        assertEquals(3, item.quantity());
+        assertEquals(0, new java.math.BigDecimal("8.23").compareTo(item.sourceUtility()));
+    }
+
     private void insertTransaction(int id, int store, String status, boolean eligible, String occurredAt) {
         jdbc.update("INSERT INTO sales_transaction VALUES (?,?,?,?,?)", id, store, status, eligible,
                 Timestamp.from(Instant.parse(occurredAt)));

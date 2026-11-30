@@ -1,0 +1,60 @@
+package vn.edu.fpt.paspm.storefront.checkout;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import vn.edu.fpt.paspm.common.StrictLongDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+
+public final class CheckoutContracts {
+    private CheckoutContracts() {}
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record CreateOrderRequest(@NotNull @Positive
+            @JsonDeserialize(using = StrictLongDeserializer.class) Long quoteId) {}
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record OrderStatusRequest(@NotNull @Positive
+            @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedVersion,
+            @NotBlank String status) {}
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record PaymentAccountRequest(@NotBlank String bankCode,
+            @NotBlank String accountNumber, @NotBlank String accountName) {}
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record RefundRequest(@NotNull @DecimalMin(value = "0.01") BigDecimal amount,
+            @NotBlank String reason, @NotBlank String reference) {}
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record ReconciliationRequest(@NotBlank String resolution,
+            @NotBlank String reason, String reference) {}
+
+    public record QuoteItem(int productId, String name, int quantity, BigDecimal unitPrice,
+            BigDecimal discountAmount, BigDecimal lineTotal) {}
+    public record QuoteView(long quoteId, long cartVersion, String currency, Instant quotedAt,
+            Instant expiresAt, List<QuoteItem> items, BigDecimal subtotal,
+            BigDecimal savings, BigDecimal totalAmount) {}
+    public record OrderItem(int productId, String name, int quantity, BigDecimal unitPrice,
+            BigDecimal discountAmount, BigDecimal lineTotal) {}
+    public record OrderSummary(long orderId, String fulfillmentStatus, String paymentStatus,
+            BigDecimal totalAmount, Instant createdAt, Instant expiresAt, long version) {}
+    public record OrderView(long orderId, String fulfillmentStatus, String paymentStatus,
+            String currency, BigDecimal subtotal, BigDecimal savings, BigDecimal totalAmount,
+            BigDecimal paidAmount, Instant createdAt, Instant expiresAt, long version,
+            List<OrderItem> items) {}
+    public record PaymentAccountView(boolean configured, String bankCode, String accountNumber,
+            String accountName, long version) {}
+    public record PaymentView(long orderId, String paymentStatus, String attemptStatus,
+            String bankCode, String accountNumber, String accountName, BigDecimal amount,
+            String transferReference, String transferDescription, Instant createdAt, Instant expiresAt) {}
+    public record RefundView(long refundId, long orderId, BigDecimal amount, String reason,
+            String reference, Instant createdAt) {}
+    public record ReconciliationView(long eventId, String status, String direction,
+            BigDecimal amount, Instant receivedAt, String transferReference) {}
+}

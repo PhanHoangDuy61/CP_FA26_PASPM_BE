@@ -1,5 +1,12 @@
 # API Changelog
 
+## 2026-11-30 — F12 checkout, orders and SePay (unreleased branch)
+
+- Added quote, customer order/payment, Store order progress, payment-account, manual refund and reconciliation operations. New paths are documented in [F12 API](F12_CHECKOUT_PAYMENT_API.md) and [F12 handoff](../frontend_handoff/F12_HANDOFF.md).
+- F12 is additive and does not change F10 cart mutations or F09 public browsing. Strict JSON remains required; order/attempt/cancel/progress/refund/reconciliation mutations use `Idempotency-Key`. Customer and Store resources are Store/customer scoped.
+- Quote is five minutes; a 15-minute FEFO reservation is distinct from official stock and is consumed only after exact verified incoming transfer. The SePay webhook route is currently fail-closed 503; its real payload, HMAC/API-key contract and success response are NOT_READY until a Store account owner supplies/verifies them.
+- Runtime export: **139 paths / 174 operations**. Migration V34 is implemented and migration/H2 behavior is verified. DEC: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
+
 ## 2026-11-30 — F09 cold-start highlights
 
 The storefront home response gains the additive `highlights` array. See [F09 API](F09_STOREFRONT_API.md#cold-start-highlights) and DEC-20261130-02. No routes or operation counts change.

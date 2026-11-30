@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.edu.fpt.paspm.auth.AuthService;
+import vn.edu.fpt.paspm.storefront.checkout.CheckoutService;
 import vn.edu.fpt.paspm.user.UserRepository;
 import vn.edu.fpt.paspm.utility.UtilityTimeZone;
 
@@ -45,6 +46,7 @@ class CartIntegrationTest {
     @Autowired UserRepository users;
     @Autowired UtilityTimeZone timeZone;
     @Autowired ObjectMapper json;
+    @Autowired CheckoutService checkout;
 
     private int storeId;
     private String base;
@@ -483,6 +485,112 @@ class CartIntegrationTest {
                 .andExpect(jsonPath("$.items[0].discountAmount").value(0))
                 .andExpect(jsonPath("$.savings").value(0))
                 .andExpect(jsonPath("$.subtotal").value(10));
+    }
+
+    @Test
+    void checkoutQuoteCreatesIdempotentOrderAndProtectsReservedBatchQuantity() throws Exception {
+        int product = product(storeId, false);
+        batch(product, 5, "ACTIVE", null);
+        add(product, 2, 0).andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value(20));
+        String checkoutUrl = base.substring(0, base.length() - "/cart".length()) + "/checkout";
+        String quoteBody = mvc.perform(post(checkoutUrl + "/quotes").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(20))
+                .andReturn().getResponse().getContentAsString();
+        long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
+        String orderBody = "{\"quoteId\":" + quoteId + "}";
+
+        var first = mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", "order-1").contentType("application/json").content(orderBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.fulfillmentStatus").value("PENDING_PAYMENT"))
+                .andExpect(jsonPath("$.paymentStatus").value("UNPAID")).andExpect(jsonPath("$.totalAmount").value(20))
+                .andReturn().getResponse().getContentAsString();
+        long orderId = json.readTree(first).path("orderId").asLong();
+        mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", "order-1").contentType("application/json").content(orderBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.orderId").value(orderId));
+        mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", "order-2").contentType("application/json").content(orderBody))
+                .andExpect(status().isConflict());
+        assertEquals(5, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, product));
+        assertEquals(2, jdbc.queryForObject("""
+                SELECT SUM(quantity) FROM inventory_reservation_batch rb
+                JOIN inventory_reservation r ON r.reservation_id=rb.reservation_id
+                WHERE r.order_id=? AND r.status='HELD'
+                """, Integer.class, orderId));
+
+        int adminStoreTokenId = users.createPendingUser("Store Admin", UUID.randomUUID() + "@example.test",
+                "STORE_ADMIN", storeId, null, null).id();
+        jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?",
+                adminStoreTokenId);
+        String admin = auth.token(users.findById(adminStoreTokenId)).accessToken();
+        mvc.perform(put("/api/store/payments/sepay/account").header("Authorization", "Bearer " + admin)
+                        .contentType("application/json")
+                        .content("{\"bankCode\":\"TESTBANK\",\"accountNumber\":\"123456789\",\"accountName\":\"PASPM TEST\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(true));
+        mvc.perform(post(checkoutUrl + "/orders/" + orderId + "/payment-attempts")
+                        .header("Authorization", "Bearer " + customer).header("Idempotency-Key", "attempt-1"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.attemptStatus").value("PENDING"))
+                .andExpect(jsonPath("$.amount").value(20));
+        mvc.perform(patch("/api/inventory-batches/"
+                        + jdbc.queryForObject("SELECT batch_id FROM inventory_batch WHERE product_id=?",
+                                Integer.class, product))
+                        .header("Authorization", "Bearer " + admin).contentType("application/json")
+                        .content("{\"remainingQuantity\":1}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVENTORY_BATCH_RESERVED"));
+
+        String transferReference = jdbc.queryForObject("""
+                SELECT transfer_reference FROM payment_attempt WHERE store_id=? AND order_id=?
+                """, String.class, storeId, orderId);
+        var transfer = new CheckoutService.VerifiedTransfer("provider-tx-1", "INCOMING", "TESTBANK",
+                "123456789", transferReference, new BigDecimal("20.00"), "a".repeat(64));
+        var processed = checkout.processVerifiedTransfer(transfer);
+        assertEquals("PROCESSED", processed.status());
+        var duplicate = checkout.processVerifiedTransfer(transfer);
+        assertTrue(duplicate.duplicate());
+        assertEquals(3, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, product));
+        assertEquals("CONSUMED", jdbc.queryForObject("""
+                SELECT status FROM inventory_reservation WHERE store_id=? AND order_id=?
+                """, String.class, storeId, orderId));
+        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                        .header("Idempotency-Key", "order-preparing").contentType("application/json")
+                        .content("{\"expectedVersion\":1,\"status\":\"PREPARING\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("PREPARING"));
+        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                        .header("Idempotency-Key", "order-ready").contentType("application/json")
+                        .content("{\"expectedVersion\":2,\"status\":\"READY\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("READY"));
+        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                        .header("Idempotency-Key", "order-completed").contentType("application/json")
+                        .content("{\"expectedVersion\":3,\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("COMPLETED"));
+        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                        .header("Idempotency-Key", "order-completed").contentType("application/json")
+                        .content("{\"expectedVersion\":3,\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk());
+        assertEquals(1, count("sales_transaction"));
+        assertEquals(20, jdbc.queryForObject("SELECT total_amount FROM sales_transaction WHERE source_order_id=?",
+                BigDecimal.class, Long.toString(orderId)).doubleValue());
+    }
+
+    @Test
+    void changedCartVersionCannotCreateAnOrderFromAnOldQuote() throws Exception {
+        int firstProduct = product(storeId, false);
+        int secondProduct = product(storeId, false);
+        batch(firstProduct, 5, "ACTIVE", null);
+        batch(secondProduct, 5, "ACTIVE", null);
+        add(firstProduct, 1, 0).andExpect(status().isOk());
+        String checkoutUrl = base.substring(0, base.length() - "/cart".length()) + "/checkout";
+        String quoteBody = mvc.perform(post(checkoutUrl + "/quotes").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
+        add(secondProduct, 1, 1).andExpect(status().isOk());
+        mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", "stale-order").contentType("application/json")
+                        .content("{\"quoteId\":" + quoteId + "}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_QUOTE_STALE"));
+        assertEquals(0, count("customer_order"));
     }
 
     private String bundleKey() throws Exception {

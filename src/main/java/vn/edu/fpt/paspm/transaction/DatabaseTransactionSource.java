@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -53,17 +54,56 @@ public class DatabaseTransactionSource implements TransactionSource {
                 transaction = new TransactionRows(rs.getInt("store_id"), rs.getTimestamp("occurred_at").toInstant());
                 transactions.put(transactionId, transaction);
             }
-            transaction.items().add(new Item(rs.getInt("product_id"), rs.getInt("quantity"),
+            transaction.add(new Item(rs.getInt("product_id"), rs.getInt("quantity"),
                     rs.getBigDecimal("unit_price"), rs.getBigDecimal("unit_cost"), null));
         }, storeId, java.sql.Timestamp.from(from), java.sql.Timestamp.from(toExclusive));
 
         List<PreparedTransaction> prepared = new ArrayList<>(transactions.size());
         transactions.forEach((id, rows) -> prepared.add(new PreparedTransaction(rows.storeId(), id,
-                rows.occurredAt().atZone(storeZone).toLocalDate(), true, List.copyOf(rows.items()))));
+                rows.occurredAt().atZone(storeZone).toLocalDate(), true, rows.itemsByProduct())));
         return List.copyOf(prepared);
     }
 
-    private record TransactionRows(int storeId, java.time.Instant occurredAt, List<Item> items) {
-        TransactionRows(int storeId, java.time.Instant occurredAt) { this(storeId, occurredAt, new ArrayList<>()); }
+    private static final class TransactionRows {
+        private final int storeId;
+        private final java.time.Instant occurredAt;
+        private final Map<Integer, ProductTotal> totals = new TreeMap<>();
+
+        TransactionRows(int storeId, java.time.Instant occurredAt) {
+            this.storeId = storeId;
+            this.occurredAt = occurredAt;
+        }
+
+        int storeId() { return storeId; }
+        java.time.Instant occurredAt() { return occurredAt; }
+
+        void add(Item item) {
+            ProductTotal total = totals.computeIfAbsent(item.productId(),
+                    ignored -> new ProductTotal(item.unitPrice(), item.unitCost()));
+            total.quantity += item.quantity();
+            total.rows++;
+            total.margin = total.margin.add(item.unitPrice().subtract(item.unitCost())
+                    .multiply(java.math.BigDecimal.valueOf(item.quantity())));
+        }
+
+        List<Item> itemsByProduct() {
+            List<Item> result = new ArrayList<>(totals.size());
+            totals.forEach((productId, total) -> result.add(new Item(productId, total.quantity,
+                    total.unitPrice, total.unitCost, total.rows > 1 ? total.margin : null)));
+            return List.copyOf(result);
+        }
+    }
+
+    private static final class ProductTotal {
+        private final java.math.BigDecimal unitPrice;
+        private final java.math.BigDecimal unitCost;
+        private int quantity;
+        private int rows;
+        private java.math.BigDecimal margin = java.math.BigDecimal.ZERO;
+
+        ProductTotal(java.math.BigDecimal unitPrice, java.math.BigDecimal unitCost) {
+            this.unitPrice = unitPrice;
+            this.unitCost = unitCost;
+        }
     }
 }

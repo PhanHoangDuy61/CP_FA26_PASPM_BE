@@ -79,6 +79,21 @@ public class InventoryBatchService {
             throw new ApiException(400, "Expiry date is required for this product");
         }
         requirePushDay(pushDay, expiryDate);
+        int reserved = batches.activeReservedQuantity(storeId, id);
+        String targetStatus = request.status() == null ? current.status() : request.status();
+        if (reserved > 0 && (targetStatus.equals("BLOCKED")
+                || (request.remainingQuantity() != null && request.remainingQuantity() < reserved))) {
+            throw new ApiException(409, "Batch quantity or status is protected by an active checkout reservation",
+                    "INVENTORY_BATCH_RESERVED");
+        }
+        java.time.Instant latestReservationExpiry = batches.latestActiveReservationExpiry(storeId, id);
+        if (latestReservationExpiry != null && expiryDate != null) {
+            java.time.Instant batchExpiryBoundary = expiryDate.plusDays(1).atStartOfDay(timeZone.zone()).toInstant();
+            if (batchExpiryBoundary.isBefore(latestReservationExpiry)) {
+                throw new ApiException(409, "Batch expiry cannot invalidate an active checkout reservation",
+                        "INVENTORY_BATCH_RESERVED");
+            }
+        }
         batches.update(id, request.remainingQuantity(), request.status(), request.pushDay(), request.expiryDate());
         return present(product, requireBatch(storeId, id));
     }
