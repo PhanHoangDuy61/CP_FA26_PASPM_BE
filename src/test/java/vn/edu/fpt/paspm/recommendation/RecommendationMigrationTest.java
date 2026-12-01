@@ -45,7 +45,7 @@ class RecommendationMigrationTest {
 
     @Test void v36MakesReviewReasonOptionalAndPreservesExistingReviewHistory() {
         var db=MySqlTestDatabase.create();
-        Flyway.configure().dataSource(db.url(),db.user(),db.password()).target("35").load().migrate();
+        Flyway.configure().dataSource(db.url(),db.user(),db.password()).target("34").load().migrate();
         var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.user(),db.password()));
         jdbc.update("INSERT INTO store(name) VALUES ('F06 optional reason migration')");
         int store=jdbc.queryForObject("SELECT MAX(store_id) FROM store",Integer.class);
