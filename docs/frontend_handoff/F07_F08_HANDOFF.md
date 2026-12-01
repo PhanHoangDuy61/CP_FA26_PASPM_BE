@@ -39,8 +39,8 @@ The simulator replays historical completed, F03-eligible transactions strictly a
 
 ## 2026-11-19 — zone caps, top-K baseline, equal-size comparison (all additive)
 
-- `GET /api/layouts/policy` now returns the configured caps (BANNER 3/3, BUNDLE 4/16, CROSS_SELL 2/8, FBT 2/8, BASELINE 35/35 blocks/products). Use them to limit the B editor; the server rejects over-cap placements with 400.
-- Baseline A of a new campaign holds at most 35 products (top-K by frequency). Old campaigns keep their A.
+- `GET /api/layouts/policy` returns configured caps (BANNER 5/5, BUNDLE 6/24, CROSS_SELL 3/12, FBT 3/12, PROMOTION 6/24, BASELINE 77/77 blocks/products). Use them to limit the editor; the server rejects over-cap placements with 400. B's editable zones sum to a maximum of 23 blocks and 77 product placements.
+- Baseline A of a new campaign holds at most 77 products (top-K by frequency), matching B's maximum product capacity for equal-size replay. Old campaigns keep their A.
 - New `LayoutView` fields on **layout B**: `equalSizeBaselineScore` (A's score over its first N products, N = distinct products in B) and `equalSizeProductCount`. Show "difference vs A" as `B.weightedUtilityScore − B.equalSizeBaselineScore`. Both fields are `null` on layout A, whose `weightedUtilityScore` stays the full-A score.
 - Reports from `OFFLINE_REPLAY_V2` onward use the top-N comparison. Show `assumptions.comparedProductCountN` and `assumptions.baselineProductCount` ("B: N products vs A's top N of |A|"). For `OFFLINE_REPLAY_V1` reports, A was measured in full; label them accordingly.
 

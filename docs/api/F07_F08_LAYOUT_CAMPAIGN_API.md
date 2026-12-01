@@ -106,14 +106,16 @@ Publish, withdraw, activate, end, and rollback accept `{"expectedVersion": <curr
 
 | Zone | maxBlocks | maxProducts | Environment override |
 |---|---:|---:|---|
-| BANNER | 3 | 3 | `PASPM_LAYOUT_MAX_BLOCKS_BANNER`, `PASPM_LAYOUT_MAX_PRODUCTS_BANNER` |
-| BUNDLE | 4 | 16 | `PASPM_LAYOUT_MAX_BLOCKS_BUNDLE`, `PASPM_LAYOUT_MAX_PRODUCTS_BUNDLE` |
-| CROSS_SELL | 2 | 8 | `PASPM_LAYOUT_MAX_BLOCKS_CROSS_SELL`, `PASPM_LAYOUT_MAX_PRODUCTS_CROSS_SELL` |
-| FBT | 2 | 8 | `PASPM_LAYOUT_MAX_BLOCKS_FBT`, `PASPM_LAYOUT_MAX_PRODUCTS_FBT` |
-| PROMOTION | 4 | 16 | `PASPM_LAYOUT_MAX_BLOCKS_PROMOTION`, `PASPM_LAYOUT_MAX_PRODUCTS_PROMOTION` |
-| BASELINE | 35 | 35 | `PASPM_LAYOUT_MAX_BLOCKS_BASELINE`, `PASPM_LAYOUT_MAX_PRODUCTS_BASELINE` |
+| BANNER | 5 | 5 | `PASPM_LAYOUT_MAX_BLOCKS_BANNER`, `PASPM_LAYOUT_MAX_PRODUCTS_BANNER` |
+| BUNDLE | 6 | 24 | `PASPM_LAYOUT_MAX_BLOCKS_BUNDLE`, `PASPM_LAYOUT_MAX_PRODUCTS_BUNDLE` |
+| CROSS_SELL | 3 | 12 | `PASPM_LAYOUT_MAX_BLOCKS_CROSS_SELL`, `PASPM_LAYOUT_MAX_PRODUCTS_CROSS_SELL` |
+| FBT | 3 | 12 | `PASPM_LAYOUT_MAX_BLOCKS_FBT`, `PASPM_LAYOUT_MAX_PRODUCTS_FBT` |
+| PROMOTION | 6 | 24 | `PASPM_LAYOUT_MAX_BLOCKS_PROMOTION`, `PASPM_LAYOUT_MAX_PRODUCTS_PROMOTION` |
+| BASELINE | 77 | 77 | `PASPM_LAYOUT_MAX_BLOCKS_BASELINE`, `PASPM_LAYOUT_MAX_PRODUCTS_BASELINE` |
 
 A B placement that exceeds a cap is rejected with 400 (`<ZONE> exceeds configured blocks|products capacity <n>`); a stored layout that exceeds one is shown with that validation error and cannot become READY.
+
+The values above supersede the original owner-approved capacities in [DEC-20261119-06](../decisions/2026-11-19/DEC-20261119-06-layout-caps-topk-baseline-equal-size.md), as amended by [DEC-20261201-01](../decisions/2026-12-01/DEC-20261201-01-layout-capacity-77.md). The five editable B zones now allow up to 23 blocks and 77 product placements in aggregate. BASELINE A is capped at 77 blocks/products so a new A can match the maximum B size. Existing campaigns and stored revisions are unchanged.
 
 ## Campaign promotions (2026-11-29, additive)
 
@@ -138,7 +140,7 @@ Update accepts the same fields plus the current `expectedVersion`. The campaign 
 
 Instants are compared in UTC; a storefront offer is effective only while its campaign is ACTIVE and `startsAt <= now < endsAt`. Currency persists at scale 2 and follows the project VND whole-đồng HALF_UP display rule. Existing transaction `unit_price` values remain the actual paid price; promotions never rewrite transactions or change Mining inputs. Offline replay remains simulated historical analysis, not a revenue forecast or evidence that a discount increased sales.
 
-**Baseline A (`F07_BASELINE_V2`)**: a new campaign's A keeps only the top-K snapshot products in the existing frequency order, `K` = BASELINE `maxProducts`; `baseline_params` stores `ruleVersion`, `k` and `candidateProducts`. Campaign creation therefore succeeds for snapshots with more than 35 products. Without a BASELINE cap the V1 behaviour (all products, `F07_BASELINE_V1`) is kept. Existing A layouts are not changed; the BASELINE cap is validated only for V2 baselines.
+**Baseline A (`F07_BASELINE_V2`)**: a new campaign's A keeps only the top-K snapshot products in the existing frequency order, `K` = BASELINE `maxProducts` (77 by default); `baseline_params` stores `ruleVersion`, `k` and `candidateProducts`. Campaign creation therefore succeeds for snapshots with more than 77 products. Without a BASELINE cap the V1 behaviour (all products, `F07_BASELINE_V1`) is kept. Existing A layouts are not changed; the BASELINE cap is validated only for V2 baselines.
 
 **Equal-size simulation (`OFFLINE_REPLAY_V2` and later)**: B is compared with the first N products of A in placement order, N = distinct products in B's revision; when N > |A| all of A is used and `nExceedsBaseline` is `true`. The report's `assumptions` add `comparisonMode: EQUAL_SIZE_TOP_N_OF_A`, `comparisonRule`, `comparedProductCountN`, `baselineProductCount` (|A|), `baselineProductsCompared` (min(N, |A|)), `baselineK` and `nExceedsBaseline`. The A row of the report is A's layout and version, with metrics over that prefix. Reports with `algorithmVersion: OFFLINE_REPLAY_V1` are returned exactly as stored (A measured in full).
 
