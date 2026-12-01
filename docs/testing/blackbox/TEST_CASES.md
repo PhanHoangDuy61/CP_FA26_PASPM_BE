@@ -14,12 +14,12 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [F04 Transaction import](#f04) | 15 | 11 | 2 | 2 | 7 | 4 | 3 | 1 | 0 | 0 | 0 |
 | [F05 EFIM mining](#f05) | 26 | 14 | 8 | 4 | 6 | 9 | 7 | 4 | 0 | 0 | 0 |
 | [F06 Recommendations](#f06) | 18 | 9 | 8 | 1 | 6 | 2 | 8 | 1 | 1 | 0 | 0 |
-| [F07 Layout simulator](#f07) | 15 | 11 | 3 | 1 | 3 | 6 | 3 | 1 | 2 | 0 | 0 |
-| [F08 Campaigns and simulated A/B](#f08) | 19 | 13 | 4 | 2 | 1 | 6 | 3 | 1 | 7 | 0 | 1 |
+| [F07 Layout simulator](#f07) | 24 | 17 | 6 | 1 | 8 | 8 | 3 | 2 | 3 | 0 | 0 |
+| [F08 Campaigns and simulated A/B](#f08) | 21 | 14 | 5 | 2 | 1 | 6 | 3 | 1 | 9 | 0 | 1 |
 | [F09 Public storefront](#f09) | 18 | 10 | 6 | 2 | 5 | 2 | 4 | 3 | 1 | 1 | 2 |
 | [F10 Bundle cart](#f10) | 16 | 10 | 6 | 0 | 4 | 4 | 4 | 2 | 1 | 1 | 0 |
 | [F11 Dashboard](#f11) | 9 | 4 | 4 | 1 | 4 | 0 | 2 | 1 | 0 | 0 | 2 |
-| **Total** | **260** | **150** | **87** | **23** | **72** | **57** | **69** | **32** | **18** | **6** | **6** |
+| **Total** | **271** | **157** | **91** | **23** | **77** | **59** | **69** | **33** | **21** | **6** | **6** |
 
 ## F01
 
@@ -2993,11 +2993,11 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 
 ## F07
 
-**Layout simulator** — 15 cases.
+**Layout simulator** — 24 cases.
 
 | ID | Title | Priority | Type |
 |---|---|---|---|
-| [TC-F07-001](#tc-f07-001) | Campaign creation generates a read-only Baseline A (top 35) | High | functional |
+| [TC-F07-001](#tc-f07-001) | Campaign creation from a COMPLETED Analysis generates a read-only Baseline A (top 35) | High | functional |
 | [TC-F07-002](#tc-f07-002) | Baseline A is deterministic and immutable | High | negative |
 | [TC-F07-003](#tc-f07-003) | Edit Layout B with sourced and manual products | High | functional |
 | [TC-F07-004](#tc-f07-004) | A product appears at most once | High | negative |
@@ -3012,19 +3012,28 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [TC-F07-013](#tc-f07-013) | Difference against A uses A's first N products | Medium | boundary |
 | [TC-F07-014](#tc-f07-014) | Priority coverage on the layout | High | boundary |
 | [TC-F07-015](#tc-f07-015) | F07 RBAC (decision table) | High | security |
+| [TC-F07-016](#tc-f07-016) | Campaign provenance: miningRunId and Analysis summary are immutable and shown everywhere | Medium | functional |
+| [TC-F07-017](#tc-f07-017) | Creation refuses a missing, unknown, foreign-Store, incomplete or mismatched Analysis | High | negative |
+| [TC-F07-018](#tc-f07-018) | Create-campaign RBAC and the old snapshot-only body | High | security |
+| [TC-F07-019](#tc-f07-019) | The Analysis picker lists only own COMPLETED Analyses | High | functional |
+| [TC-F07-020](#tc-f07-020) | Two Analyses on one Snapshot: the options list is limited to the selected Analysis | High | functional |
+| [TC-F07-021](#tc-f07-021) | A recommendation from another Analysis is refused on create and on every save | High | negative |
+| [TC-F07-022](#tc-f07-022) | A source recommendation that no longer belongs to the Analysis blocks READY, publish and activate | Medium | state transition |
+| [TC-F07-023](#tc-f07-023) | Manual placements need no Analysis | Medium | functional |
+| [TC-F07-024](#tc-f07-024) | Legacy campaign (no Analysis source) keeps the old behaviour | High | functional |
 
 ### TC-F07-001
 
-**Campaign creation generates a read-only Baseline A (top 35)**
+**Campaign creation from a COMPLETED Analysis generates a read-only Baseline A (top 35)**
 
 | Field | Value |
 |---|---|
-| Trace | UC13; FR-07.1 |
+| Trace | UC13; FR-07.1; FR-08.0; DEC-20261130-04 |
 | Role | Merchandiser |
-| Preconditions | ENV-1 (local Docker stack, demo seed loaded); DP-05 S1 with > 35 products; two approved BUNDLE candidates |
-| Test data | name QA Campaign 1, snapshot S1, those two recommendations |
-| Steps | 1. Open /store/layout (F07/F08 workspace) → New campaign<br>2. Create<br>3. Open Layout A |
-| Expected result | 201 DRAFT with A and B IDs. A has rule F07_BASELINE_V2, k 35, candidateProducts = snapshot products, at most 35 products ordered by transaction frequency then product ID. |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); DP-05 S1 with > 35 products; Analysis A1 = the COMPLETED run of R1 (DP-04); two approved BUNDLE candidates sourced from A1 |
+| Test data | name QA Campaign 1, Analysis A1 (miningRunId), those two recommendations |
+| Steps | 1. Open /store/layout (F07/F08 workspace) → New campaign<br>2. Pick Analysis A1 in the Analysis picker and the two recommendations<br>3. Create<br>4. Open Layout A |
+| Expected result | 201 DRAFT with A and B IDs; the campaign shows miningRunId = A1 and the Analysis summary (request, min-utility mode/value, completion time, snapshot range) and its Snapshot is S1. A has rule F07_BASELINE_V2, k 35, candidateProducts = snapshot products, at most 35 products ordered by transaction frequency then product ID. |
 | Priority / type | High / functional |
 | Status | NOT RUN |
 
@@ -3036,7 +3045,7 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 |---|---|
 | Trace | UC13; FR-07.1 |
 | Role | Merchandiser |
-| Preconditions | ENV-1 (local Docker stack, demo seed loaded); two campaigns created from S1 |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); two campaigns created from the Analysis of S1 |
 | Test data | Layout A of both |
 | Steps | 1. Compare both A layouts<br>2. [API] PUT /api/layouts/{A}/placements |
 | Expected result | Same products and order. Editing A: 409 `Layout A is immutable and read-only`. |
@@ -3238,9 +3247,144 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Priority / type | High / security |
 | Status | NOT RUN |
 
+### TC-F07-016
+
+**Campaign provenance: miningRunId and Analysis summary are immutable and shown everywhere**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; UC13; DEC-20261130-04 |
+| Role | Merchandiser, Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); QA Campaign 1 created from A1 |
+| Test data | QA Campaign 1 |
+| Steps | 1. Open the campaign list and the campaign detail<br>2. [API] GET /api/campaigns/{id} and GET /api/storefront/active-layout (after activation)<br>3. Edit B, simulate, publish<br>4. Read the campaign again |
+| Expected result | List, detail and report show miningRunId = A1 and the Analysis summary; the active-layout projection carries miningRunId. No screen or endpoint can change it: after every edit and lifecycle step it is still A1. |
+| Priority / type | Medium / functional |
+| Status | NOT RUN |
+
+### TC-F07-017
+
+**Creation refuses a missing, unknown, foreign-Store, incomplete or mismatched Analysis**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; DEC-20261130-04 |
+| Role | Merchandiser |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); SETUP-B with a COMPLETED run RB; a RUNNING or FAILED run RF in Store A; a second READY snapshot S2 |
+| Test data | body without miningRunId (only snapshotId = S1); miningRunId 987654321; RB; RF; A1 with snapshotId = S2 |
+| Steps | 1. [API] POST /api/campaigns with each body<br>2. Check the campaign list after the series |
+| Expected result | Missing miningRunId: 400 `MINING_RUN_REQUIRED`. Unknown id and RB (another Store): 404 with the same text. RF: 409 `ANALYSIS_NOT_COMPLETED`. A1 with the wrong snapshotId: 400 `ANALYSIS_SNAPSHOT_MISMATCH`. A1 with snapshotId = S1: 201. No campaign is created by the refused calls. |
+| Priority / type | High / negative |
+| Status | NOT RUN |
+
+### TC-F07-018
+
+**Create-campaign RBAC and the old snapshot-only body**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; DEC-20261130-04 |
+| Role | Store Admin, End Customer, Merchandiser |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded) |
+| Test data | body {name, miningRunId: A1, recommendationIds: []}; body {name, snapshotId: S1, recommendationIds: []} |
+| Steps | 1. [API] Store Admin and End Customer: POST /api/campaigns<br>2. [API] Merchandiser: POST the snapshot-only body<br>3. [API] Merchandiser: POST the first body with an unknown extra field |
+| Expected result | Store Admin and End Customer: 403. Snapshot-only body: 400 `MINING_RUN_REQUIRED` (breaking change; the UI always sends miningRunId). Unknown field: 400 `Invalid request fields`. |
+| Priority / type | High / security |
+| Status | NOT RUN |
+
+### TC-F07-019
+
+**The Analysis picker lists only own COMPLETED Analyses**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; DEC-20261130-04 |
+| Role | Merchandiser, Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); DP-04 (A1 COMPLETED), a RUNNING or FAILED run in Store A, SETUP-B with its own COMPLETED run |
+| Test data | GET /api/layouts/analyses with pageSize 20 and 1 |
+| Steps | 1. Open New campaign and the Analysis picker<br>2. [API] GET /api/layouts/analyses?page=0&pageSize=1 and page=1 |
+| Expected result | Only COMPLETED runs of Store A whose Snapshot is READY are listed, newest first, each with run id, completion time, min-utility mode/value, Snapshot range and the number of APPROVED recommendations sourced from it. Store B's run never appears. Both roles can read; System Admin and End Customer get 403. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F07-020
+
+**Two Analyses on one Snapshot: the options list is limited to the selected Analysis**
+
+| Field | Value |
+|---|---|
+| Trace | FR-07.2; FR-08.0; DEC-20261130-04 |
+| Role | Merchandiser |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); DP-11: Analysis A2 on S1 (second request, another threshold) with its own approved candidates; one approved candidate X sourced from both A1 and A2 |
+| Test data | A1, A2, X |
+| Steps | 1. Open the recommendation picker of a campaign created from A1<br>2. Open the picker of a campaign created from A2<br>3. [API] GET /api/layouts/recommendations?snapshotId=S1 (legacy) |
+| Expected result | The A1 picker shows only A1's approved, currently eligible recommendations plus X; the A2 picker shows only A2's plus X. The snapshot-only listing (legacy) shows every approved recommendation of S1. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
+### TC-F07-021
+
+**A recommendation from another Analysis is refused on create and on every save**
+
+| Field | Value |
+|---|---|
+| Trace | FR-07.2; FR-08.0; DEC-20261130-04 |
+| Role | Merchandiser |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); DP-11; campaign C-A1 created from A1; recommendation Y approved and sourced only from A2; recommendation X sourced from both |
+| Test data | Y; X |
+| Steps | 1. [API] POST /api/campaigns from A1 with Y<br>2. [API] PUT /api/layouts/{B of C-A1}/placements with a placement sourced from Y<br>3. [API] The same PUT with a placement sourced from X |
+| Expected result | Y is refused with 400 `RECOMMENDATION_NOT_FROM_ANALYSIS` on both calls and nothing is saved (version unchanged). X is accepted. An unapproved or ineligible recommendation still gets the existing 409 first. |
+| Priority / type | High / negative |
+| Status | NOT RUN |
+
+### TC-F07-022
+
+**A source recommendation that no longer belongs to the Analysis blocks READY, publish and activate**
+
+| Field | Value |
+|---|---|
+| Trace | FR-07.3; FR-08.0; DEC-20261130-04 |
+| Role | Merchandiser, Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); C-A1 with B sourced from X; then X's source link to A1 removed by a database fixture (test environment only) |
+| Test data | C-A1 |
+| Steps | 1. Open the B preview<br>2. Mark READY<br>3. Publish (if READY was reached earlier)<br>4. Store Admin activates (if published earlier) |
+| Expected result | The preview marks the placement invalid with `Source recommendation does not come from this campaign's Analysis`; READY, publish and activate return 409 and the campaign stays unchanged. Restoring the link makes B valid again. |
+| Priority / type | Medium / state transition |
+| Status | NOT RUN |
+
+### TC-F07-023
+
+**Manual placements need no Analysis**
+
+| Field | Value |
+|---|---|
+| Trace | FR-07.2; FR-08.0; DEC-20261125-01; DEC-20261130-04 |
+| Role | Merchandiser |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); C-A1 DRAFT |
+| Test data | a manual product (sourceRecommendationId null) in CROSS_SELL block 1 |
+| Steps | 1. Add the manual product and save<br>2. Mark READY |
+| Expected result | Saved and READY like before; the Analysis rule applies only to placements that cite a source recommendation. |
+| Priority / type | Medium / functional |
+| Status | NOT RUN |
+
+### TC-F07-024
+
+**Legacy campaign (no Analysis source) keeps the old behaviour**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; FR-07.2; DEC-20261130-04 |
+| Role | Merchandiser |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); a campaign created before V35 (miningRunId null), for example from an upgraded database |
+| Test data | legacy campaign L1 |
+| Steps | 1. Open L1 in the campaign list and detail<br>2. Open its recommendation picker<br>3. Edit B with an approved recommendation of the same Snapshot from any run, mark READY, simulate |
+| Expected result | L1 shows `Legacy (no Analysis source)`; miningRunId and analysis are null in the API. The picker uses the snapshot-only listing; any approved, eligible recommendation of its Snapshot can be placed; editing, READY, simulation and reports work as before. |
+| Priority / type | High / functional |
+| Status | NOT RUN |
+
 ## F08
 
-**Campaigns and simulated A/B** — 19 cases.
+**Campaigns and simulated A/B** — 21 cases.
 
 | ID | Title | Priority | Type |
 |---|---|---|---|
@@ -3263,6 +3407,8 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | [TC-F08-017](#tc-f08-017) | View reports and the A/B labels | Medium | UI |
 | [TC-F08-018](#tc-f08-018) | Campaign list paging | Low | boundary |
 | [TC-F08-019](#tc-f08-019) | Concurrent activation is serialised | Low | negative |
+| [TC-F08-020](#tc-f08-020) | Lifecycle of an Analysis-based campaign is unchanged | High | state transition |
+| [TC-F08-021](#tc-f08-021) | Reports and lifecycle of a legacy campaign are unaffected | Medium | state transition |
 
 ### TC-F08-001
 
@@ -3547,6 +3693,36 @@ Conventions: `T` = today in `Asia/Ho_Chi_Minh` on the execution day. Accounts (`
 | Steps | 1. [API] Activate C3 and C4 in parallel |
 | Expected result | Exactly one ACTIVE campaign afterwards; the other is ENDED or its activation returns 409. |
 | Priority / type | Low / negative |
+| Status | NOT RUN |
+
+### TC-F08-020
+
+**Lifecycle of an Analysis-based campaign is unchanged**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; FR-08.1; FR-08.3; DEC-20261130-04 |
+| Role | Merchandiser, Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); campaign C-A1 created from Analysis A1 with a valid READY B |
+| Test data | C-A1 |
+| Steps | 1. Simulate<br>2. Decide CHOOSE_B with the report and publish<br>3. Store Admin activates<br>4. End, then roll back |
+| Expected result | Every step behaves as in the lifecycle cases above: the same statuses, versions, report labels and storefront effect. miningRunId stays A1 on the campaign, the report and the active-layout projection. |
+| Priority / type | High / state transition |
+| Status | NOT RUN |
+
+### TC-F08-021
+
+**Reports and lifecycle of a legacy campaign are unaffected**
+
+| Field | Value |
+|---|---|
+| Trace | FR-08.0; FR-08.3; DEC-20261130-04 |
+| Role | Merchandiser, Store Admin |
+| Preconditions | ENV-1 (local Docker stack, demo seed loaded); legacy campaign L1 (miningRunId null) with READY A and B |
+| Test data | L1 |
+| Steps | 1. Simulate L1<br>2. Open its reports<br>3. Decide, publish; Store Admin activates and ends |
+| Expected result | All steps succeed; the report shows miningRunId null and the UI labels L1 `Legacy (no Analysis source)`. |
+| Priority / type | Medium / state transition |
 | Status | NOT RUN |
 
 ## F09

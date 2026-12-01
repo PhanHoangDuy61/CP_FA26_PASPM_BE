@@ -153,6 +153,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V32 | Adds `PROMOTION` to the placement zone constraint and creates Store/campaign/layout-scoped `campaign_promotion`, including frozen reference price/cost/final price, effective period, version and below-cost audit |
 | V33 | Adds `shopping_cart_bundle_group` and `shopping_cart_bundle_component` to persist each bundle-add attempt, per-component contribution, exact layout revision and optional promotion |
 | V34 | F12 checkout quotes, order snapshots/items/status history, FEFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
+| V35 | F07/F08 `campaign.source_mining_run_id` (nullable, immutable by code) with the Store-safe FK `(store_id, source_mining_run_id) → mining_run(store_id, run_id)` and `ix_campaign_source_run`; legacy campaigns stay NULL — DEC-20261130-04 |
 
 ### 5.2 Tables
 
@@ -236,6 +237,7 @@ flowchart LR
 
 ### 6.4 Layout and campaign (F07/F08)
 
+- **Campaign source.** A new campaign is created from one COMPLETED Analysis: `campaign.source_mining_run_id` → `mining_run` → `mining_request.utility_snapshot_id` resolves the Snapshot. Layout B placements with a source recommendation must have a `recommendation_source` row for that run (checked on create, every placement save, and in the layout validation that Mark Ready, publish and activate use). `source_mining_run_id` is NULL for legacy campaigns, which keep the snapshot-scoped rule (DEC-20261130-04).
 - **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 77 by default; existing layouts keep their stored products).
 - **Layout B** is built per product with optional F06 provenance, within the configured zone capacities. One source recommendation may be split across placements, and manual placement source is null. F06 evidence and Layout A are immutable.
 - **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 5/5, BUNDLE 6/24, CROSS_SELL 3/12, FBT 3/12, PROMOTION 6/24, BASELINE 77/77 blocks/products (DEC-20261201-01).

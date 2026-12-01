@@ -1,4 +1,4 @@
-# ROC-20261130 — F02 product image upload, F09 cold-start highlights and diagram update
+# ROC-20261130 — F02 product image upload, F09 cold-start highlights, diagram update, F12 and F07/F08 Analysis-based campaign
 
 2026-11-30 / Asia/Ho_Chi_Minh.
 
@@ -9,3 +9,5 @@
 [Record 003](03-diagrams-update-20261130.md) brings the UML and ERD diagrams in line with V31, product images and the cold-start highlights (including the Screen Flow and the import-guidance use case).
 
 [Record 004](04-f12-checkout-sepay.md) covers the F12 quote/order/reservation/payment/reconciliation implementation, V34 and SePay fail-closed readiness limitations.
+
+[Record 005](05-f07-f08-analysis-based-campaign.md) covers the F07/F08 change that creates a new campaign from one COMPLETED Analysis (V35, `miningRunId`, Layout B sources limited to the run, `GET /api/layouts/analyses`).

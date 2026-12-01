@@ -122,22 +122,28 @@ public class LayoutCampaignService {
                 repository.countSnapshotProducts(store, snapshotId, query));
     }
 
+    /**
+     * Options for Layout B. With {@code miningRunId} (DEC-20261130-04) only APPROVED, currently eligible recommendations
+     * sourced from that COMPLETED Analysis are returned; {@code snapshotId} alone keeps the legacy snapshot-scoped listing.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page<RecommendationOption> recommendationOptions(Jwt jwt, int snapshotId, int page, int pageSize) {
+    public Page<RecommendationOption> recommendationOptions(Jwt jwt, Long miningRunId, Integer snapshotId,
+            int page, int pageSize) {
         pagination(page, pageSize);
         int store = access.currentStoreId(jwt);
-        snapshots.get(jwt, snapshotId);
-        var ids = new ArrayList<Long>();
-        var first = recommendations.list(jwt, null, snapshotId, null, ReviewStatus.APPROVED, 0, PAGE_MAX);
-        for (var item : first.items()) ids.add(item.recommendationId());
-        for (int p = 1; (long) p * PAGE_MAX < first.totalElements(); p++) {
-            var next = recommendations.list(jwt, null, snapshotId, null, ReviewStatus.APPROVED, p, PAGE_MAX);
-            next.items().forEach(item -> ids.add(item.recommendationId()));
+        int scopeSnapshot;
+        if (miningRunId != null) {
+            scopeSnapshot = resolveAnalysis(store, miningRunId, snapshotId).snapshotId();
+        } else if (snapshotId != null) {
+            snapshots.get(jwt, snapshotId);
+            scopeSnapshot = snapshotId;
+        } else {
+            throw new ApiException(400, "Either miningRunId or snapshotId is required", "ANALYSIS_OR_SNAPSHOT_REQUIRED");
         }
         var eligible = new ArrayList<RecommendationOption>();
-        for (Long id : ids) {
+        for (Long id : repository.approvedRecommendationIds(store, scopeSnapshot, miningRunId)) {
             RecView current = recommendations.get(jwt, id);
-            if (current.snapshotId() == snapshotId && current.reviewStatus() == ReviewStatus.APPROVED
+            if (current.snapshotId() == scopeSnapshot && current.reviewStatus() == ReviewStatus.APPROVED
                     && current.readyForConsumption()) {
                 eligible.add(new RecommendationOption(current.recommendationId(), current.snapshotId(),
                         current.type(), current.productIds(), current.utility(), current.version()));
@@ -149,22 +155,71 @@ public class LayoutCampaignService {
         return new Page<>(List.copyOf(eligible.subList(start, end)), page, pageSize, eligible.size());
     }
 
+    /** COMPLETED Analyses of the caller's Store whose Snapshot is READY, newest run first. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<AnalysisOption> analyses(Jwt jwt, int page, int pageSize) {
+        pagination(page, pageSize);
+        int store = access.currentStoreId(jwt);
+        List<AnalysisOption> items = repository.completedAnalyses(store, page, pageSize).stream()
+                .map(row -> new AnalysisOption(row.runId(), row.requestId(), row.snapshotId(), row.minUtilMode(),
+                        row.minUtilValue(), row.completedAt(), row.rangeStart(), row.rangeEnd(),
+                        repository.approvedRecommendationCount(store, row.runId())))
+                .toList();
+        return new Page<>(items, page, pageSize, repository.countCompletedAnalyses(store));
+    }
+
+    /**
+     * Resolves and validates the Analysis a campaign (or an options query) is based on. Order: exists in the caller's
+     * Store (404), run COMPLETED (409), its Snapshot READY (409), an optional request snapshotId matches (400).
+     */
+    private AnalysisRow resolveAnalysis(int store, Long miningRunId, Integer requestedSnapshotId) {
+        if (miningRunId == null) {
+            throw new ApiException(400, "miningRunId is required: select a COMPLETED Analysis", "MINING_RUN_REQUIRED");
+        }
+        AnalysisRow run = repository.analysis(store, miningRunId);
+        if (run == null) throw new ApiException(404, "Analysis not found");
+        if (!"COMPLETED".equals(run.runStatus())) {
+            throw new ApiException(409, "Analysis " + miningRunId + " is " + run.runStatus() + "; only a COMPLETED Analysis can be used",
+                    "ANALYSIS_NOT_COMPLETED");
+        }
+        if (!"READY".equals(run.snapshotStatus())) {
+            throw new ApiException(409, "The Snapshot of Analysis " + miningRunId + " is not READY", "ANALYSIS_SNAPSHOT_NOT_READY");
+        }
+        if (requestedSnapshotId != null && requestedSnapshotId != run.snapshotId()) {
+            throw new ApiException(400, "snapshotId " + requestedSnapshotId + " does not match the Snapshot " + run.snapshotId()
+                    + " of Analysis " + miningRunId, "ANALYSIS_SNAPSHOT_MISMATCH");
+        }
+        return run;
+    }
+
+    private static AnalysisSummary analysisSummary(AnalysisRow run) {
+        return new AnalysisSummary(run.runId(), run.requestId(), run.snapshotId(), run.minUtilMode(), run.minUtilValue(),
+                run.completedAt(), run.rangeStart(), run.rangeEnd());
+    }
+
+    private static ApiException notFromAnalysis(long recommendationId, long miningRunId) {
+        return new ApiException(400, "Recommendation " + recommendationId + " does not come from Analysis " + miningRunId,
+                "RECOMMENDATION_NOT_FROM_ANALYSIS");
+    }
+
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public CampaignView createCampaign(Jwt jwt, CreateCampaignRequest request) {
         int store = access.currentStoreId(jwt);
         int actor = actorId(jwt);
-        snapshots.get(jwt, request.snapshotId());
-        List<Integer> ranked = repository.baselineProducts(store, request.snapshotId());
+        AnalysisRow analysis = resolveAnalysis(store, request.miningRunId(), request.snapshotId());
+        int snapshotId = analysis.snapshotId();
+        snapshots.get(jwt, snapshotId);
+        List<Integer> ranked = repository.baselineProducts(store, snapshotId);
         if (ranked.isEmpty()) throw new ApiException(400, "A campaign requires a nonempty READY utility snapshot");
         List<Integer> baseline = rules.baselineSelection(ranked);
         List<PlacementBlock> baselineBlocks = baselineBlocks(baseline);
         rules.requireCapacity(baselineBlocks);
-        List<PlacementBlock> blocks = recommendationBlocks(jwt, request.snapshotId(), request.recommendationIds());
+        List<PlacementBlock> blocks = recommendationBlocks(jwt, store, snapshotId, analysis.runId(), request.recommendationIds());
         requireUniqueProducts(blocks);
         rules.requireCapacity(blocks);
 
         repository.lockStore(store);
-        long campaignId = repository.createCampaign(store, request.snapshotId(), request.name(), actor);
+        long campaignId = repository.createCampaign(store, snapshotId, analysis.runId(), request.name(), actor);
         repository.history(store, campaignId, null, CampaignStatus.DRAFT, actor, null, Map.of("created", true));
         Integer k = rules.baselineK();
         String baselineParams = k == null
@@ -175,12 +230,12 @@ public class LayoutCampaignService {
                         "ordering", "COUNT(DISTINCT transaction_id) DESC, product_id ASC",
                         "score", "number of snapshot transactions containing each product",
                         "k", k, "candidateProducts", ranked.size()));
-        long layoutAId = repository.insertLayout(store, campaignId, request.snapshotId(), LayoutRole.A,
+        long layoutAId = repository.insertLayout(store, campaignId, snapshotId, LayoutRole.A,
                 LayoutStatus.READY, "A Baseline", baselineParams, actor);
-        long layoutBId = repository.insertLayout(store, campaignId, request.snapshotId(), LayoutRole.B,
+        long layoutBId = repository.insertLayout(store, campaignId, snapshotId, LayoutRole.B,
                 LayoutStatus.DRAFT, "B Recommendations", null, actor);
-        repository.insertBaselinePlacements(store, layoutAId, request.snapshotId(), baseline);
-        repository.replacePlacements(store, layoutBId, request.snapshotId(), blocks);
+        repository.insertBaselinePlacements(store, layoutAId, snapshotId, baseline);
+        repository.replacePlacements(store, layoutBId, snapshotId, blocks);
         repository.setCampaignLayouts(store, campaignId, layoutAId, layoutBId);
         saveInitialRevision(store, layoutAId, actor);
         saveInitialRevision(store, layoutBId, actor);
@@ -211,7 +266,7 @@ public class LayoutCampaignService {
         requireDraft(campaign);
         requireB(layout);
         requireVersion(layout.version(), request.expectedVersion(), "Layout version is stale");
-        validatePlacements(jwt, store, layout.snapshotId(), request.placements());
+        validatePlacements(jwt, store, layout.snapshotId(), campaign.sourceMiningRunId(), request.placements());
         List<String> capacityErrors = rules.capacityErrorsForPlacements(request.placements());
         if (!capacityErrors.isEmpty()) throw new ApiException(400, String.join("; ", capacityErrors));
 
@@ -529,6 +584,10 @@ public class LayoutCampaignService {
         var sourceRecommendations = new HashMap<Long, RecView>();
         var missingRecommendations = new HashSet<Long>();
         var result = new HashMap<Integer, List<String>>();
+        Long sourceRunId = repository.campaignSourceRun(layout.storeId(), layout.campaignId());
+        Set<Long> sourcedByRun = sourceRunId == null ? Set.of() : repository.recommendationIdsSourcedByRun(layout.storeId(),
+                sourceRunId, rows.stream().map(PlacementRow::recommendationId).filter(java.util.Objects::nonNull)
+                        .collect(java.util.stream.Collectors.toSet()));
         for (PlacementRow row : rows) {
             var rowErrors = new LinkedHashSet<String>();
             ProductEligibilityV2 live = currentEligibility.get(row.productId());
@@ -563,6 +622,9 @@ public class LayoutCampaignService {
                     if (!source.productIds().contains(row.productId())) {
                         rowErrors.add("Product is not part of its source recommendation");
                     }
+                    if (sourceRunId != null && !sourcedByRun.contains(recommendationId)) {
+                        rowErrors.add("Source recommendation does not come from this campaign's Analysis " + sourceRunId);
+                    }
                 }
             }
             result.put(row.productId(), List.copyOf(rowErrors));
@@ -570,7 +632,7 @@ public class LayoutCampaignService {
         return result;
     }
 
-    private void validatePlacements(Jwt jwt, int store, int snapshotId, List<PlacementRequest> placements) {
+    private void validatePlacements(Jwt jwt, int store, int snapshotId, Long sourceRunId, List<PlacementRequest> placements) {
         var productIds = placements.stream().map(PlacementRequest::productId).toList();
         if (new HashSet<>(productIds).size() != productIds.size()) {
             throw new ApiException(400, "A product may appear only once in a layout");
@@ -579,6 +641,9 @@ public class LayoutCampaignService {
         var utilities = repository.weightedUtilityByProduct(snapshotId);
         var positions = new HashSet<String>();
         var sourceRecommendations = new HashMap<Long, RecView>();
+        Set<Long> sourcedByRun = sourceRunId == null ? Set.of() : repository.recommendationIdsSourcedByRun(store, sourceRunId,
+                placements.stream().map(PlacementRequest::sourceRecommendationId).filter(java.util.Objects::nonNull)
+                        .collect(java.util.stream.Collectors.toSet()));
         for (PlacementRequest placement : placements) {
             if (!rules.isEditableZone(placement.zone())) {
                 throw new ApiException(400, "Unsupported Layout B zone: " + placement.zone());
@@ -596,6 +661,9 @@ public class LayoutCampaignService {
             if (placement.sourceRecommendationId() != null) {
                 RecView source = sourceRecommendations.computeIfAbsent(placement.sourceRecommendationId(),
                         id -> requireApprovedRecommendation(jwt, id, snapshotId));
+                if (sourceRunId != null && !sourcedByRun.contains(placement.sourceRecommendationId())) {
+                    throw notFromAnalysis(placement.sourceRecommendationId(), sourceRunId);
+                }
                 if (!source.productIds().contains(placement.productId())) {
                     throw new ApiException(409, "Product is not part of its source recommendation");
                 }
@@ -633,16 +701,19 @@ public class LayoutCampaignService {
         return "Layout B validation failed: " + String.join("; ", layout.validationErrors());
     }
 
-    private List<PlacementBlock> recommendationBlocks(Jwt jwt, int snapshotId, List<Long> recommendationIds) {
+    private List<PlacementBlock> recommendationBlocks(Jwt jwt, int store, int snapshotId, long sourceRunId,
+            List<Long> recommendationIds) {
         if (recommendationIds == null) throw new ApiException(400, "recommendationIds is required");
         if (new HashSet<>(recommendationIds).size() != recommendationIds.size()) {
             throw new ApiException(400, "A recommendation may appear only once in a layout");
         }
+        Set<Long> sourcedByRun = repository.recommendationIdsSourcedByRun(store, sourceRunId, recommendationIds);
         var result = new ArrayList<PlacementBlock>();
         var blockNumbers = new HashMap<String, Integer>();
         var positions = new HashMap<String, Integer>();
         for (Long recommendationId : recommendationIds) {
             RecView recommendation = requireConsumableRecommendation(jwt, recommendationId, snapshotId);
+            if (!sourcedByRun.contains(recommendationId)) throw notFromAnalysis(recommendationId, sourceRunId);
             String zone = rules.zone(recommendation.type());
             int blockNo = blockNumbers.merge(zone, 1, Integer::sum);
             int startPosition = positions.getOrDefault(zone, 0) + 1;
@@ -695,7 +766,7 @@ public class LayoutCampaignService {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Stored simulation assumptions are invalid JSON", e);
         }
-        return new CampaignReportView(row.reportId(), row.campaignId(), row.snapshotId(),
+        return new CampaignReportView(row.reportId(), row.campaignId(), row.snapshotId(), row.sourceMiningRunId(),
                 row.createdBy(), row.rangeStart(), row.rangeEnd(), row.sourceNamespace(), row.datasetHash(), row.evaluationCount(),
                 row.simulated(), row.algorithmVersion(), assumptions, layouts, row.createdAt());
     }
@@ -721,14 +792,16 @@ public class LayoutCampaignService {
         if (row.layoutAId() == null || row.layoutBId() == null) {
             throw new IllegalStateException("Campaign layout pair was not initialized");
         }
-        return new CampaignView(row.id(), row.snapshotId(), row.name(), row.status(), row.version(),
+        AnalysisRow analysis = row.sourceMiningRunId() == null ? null : repository.analysis(row.storeId(), row.sourceMiningRunId());
+        return new CampaignView(row.id(), row.snapshotId(), row.sourceMiningRunId(),
+                analysis == null ? null : analysisSummary(analysis), row.name(), row.status(), row.version(),
                 row.layoutAId(), row.layoutBId(), row.selectedLayoutId(), row.decision(),
                 row.decisionReportId(), row.createdAt(), row.publishedAt(), row.activatedAt(), row.endedAt(),
                 repository.campaignReportIds(row.storeId(), row.id()));
     }
 
     private static CampaignSummary summary(CampaignRow row) {
-        return new CampaignSummary(row.id(), row.snapshotId(), row.name(), row.status(), row.version(),
+        return new CampaignSummary(row.id(), row.snapshotId(), row.sourceMiningRunId(), row.name(), row.status(), row.version(),
                 row.layoutAId(), row.layoutBId(), row.selectedLayoutId(), row.decision(), row.decisionReportId(),
                 row.createdAt(), row.publishedAt(), row.activatedAt(), row.endedAt());
     }
