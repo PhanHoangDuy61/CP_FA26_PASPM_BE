@@ -311,7 +311,7 @@ class CatalogIntegrationTest {
         mvc.perform(put("/api/products/{id}", productId).header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(conflictingUpdate.replace("\"status\":\"ACTIVE\"", "\"status\":\"ACTIVE\",\"confirmSimilarName\":true")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Fresh Milks"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Fresh Milka"));
 
         String otherStoreProduct = productBody(" sku-abcd-000001 ", "Other Store Product", null,
                 "each", false, 1, 1, "ACTIVE", null);
