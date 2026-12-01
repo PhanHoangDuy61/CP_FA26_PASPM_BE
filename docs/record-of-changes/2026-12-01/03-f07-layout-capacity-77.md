@@ -34,6 +34,7 @@ The Product Owner asked to increase Layout B capacity and align the maximum size
 | Path | Added / Modified / Moved / Deleted | Content / reason |
 |---|---|---|
 | `src/main/resources/application.yml` | Modified | New default caps for B zones and baseline A |
+| `src/test/java/vn/edu/fpt/paspm/layout/LayoutCampaignIntegrationTest.java` | Modified | Align policy, baseline and equal-size simulation assertions to capacity 77 |
 | `docs/decisions/2026-12-01/DEC-20261201-01-layout-capacity-77.md` | Added | Owner-approved capacity amendment |
 | `docs/features/F07/README.md` | Added | F07 scope and current capacity decision |
 | `docs/features/README.md` | Modified | Link the F07 feature overview and status |
@@ -55,19 +56,19 @@ No route, request or response shape changed. `GET /api/layouts/policy` reports t
 
 | Command / method | Environment | Actual result | Evidence |
 |---|---|---|---|
-| `git diff --check` | Local working tree | NOT RUN at record creation | No evidence |
-| Backend tests | Local | NOT RUN — not requested | N/A |
+| `git diff --check` | Local working tree | PASS after aligning F07 test expectations | Current branch diff |
+| `.\mvnw.cmd -B -Dtest=LayoutCampaignIntegrationTest test` | Local H2 | PASS, 19 tests / 0 failures / 0 errors / 0 skipped | Maven Surefire report |
 
 ## 6. Previous evidence referenced
 
-No test or deployment evidence is claimed. Capacity values were taken from the existing `application.yml`, API contract and Product Owner decision in this session.
+The initial capacity commit's tests were NOT RUN. This follow-up runs the F07/F08 integration class after CI identified hard-coded old caps, an old 35-product baseline score expectation, and an unbounded-layout fixture duplicate. No deployment evidence is claimed.
 
 ## 7. Limitations and next actions
 
 - Capacity 77 assumes the storefront and its screens can handle layouts of this size; the existing F09 UI was not exercised in this session.
 - The 77-product limit is a configured maximum. A baseline can contain fewer products when the snapshot has fewer candidates.
-- CI, runtime `/api/layouts/policy`, MySQL and browser checks are NOT RUN.
+- CI rerun, MySQL and browser checks are pending/not run in this local verification.
 
 ## 8. Delivery
 
-Commit `d9db654` was pushed to `origin/Duy/feat/f07-layout-capacity-77`. A pull request has not been created; no merge or deployment was performed.
+Commit `d9db654` and the test-alignment follow-up are pushed to `origin/Duy/feat/f07-layout-capacity-77`. PR #66 is open; no merge or deployment has been performed.

@@ -127,8 +127,8 @@ class LayoutCampaignIntegrationTest {
         get("/api/layouts/policy", merchantToken).andExpect(status().isOk())
                 .andExpect(jsonPath("$.capacityPolicy").value("UNCONFIGURED_LIMITS_ARE_UNBOUNDED"))
                 .andExpect(jsonPath("$.zones[0].zone").value("BASELINE"))
-                .andExpect(jsonPath("$.zones[0].maxBlocks").value(35))
-                .andExpect(jsonPath("$.zones[0].maxProducts").value(35));
+                .andExpect(jsonPath("$.zones[0].maxBlocks").value(77))
+                .andExpect(jsonPath("$.zones[0].maxProducts").value(77));
         post("/api/campaigns", adminToken,
                 "{\"name\":\"denied\",\"snapshotId\":" + snapshotId + ",\"recommendationIds\":[]}")
                 .andExpect(status().isForbidden());
@@ -554,8 +554,8 @@ class LayoutCampaignIntegrationTest {
         JsonNode policy = read(get("/api/layouts/policy", merchantToken).andExpect(status().isOk()));
         var caps = new java.util.HashMap<String, List<Integer>>();
         for (JsonNode zone : policy.path("zones")) caps.put(zone.path("zone").asText(), List.of(zone.path("maxBlocks").asInt(), zone.path("maxProducts").asInt()));
-        assertEquals(java.util.Map.of("BASELINE", List.of(35, 35), "BANNER", List.of(3, 3), "BUNDLE", List.of(4, 16),
-                "CROSS_SELL", List.of(2, 8), "FBT", List.of(2, 8), "PROMOTION", List.of(4, 16)), caps);
+        assertEquals(java.util.Map.of("BASELINE", List.of(77, 77), "BANNER", List.of(5, 5), "BUNDLE", List.of(6, 24),
+                "CROSS_SELL", List.of(3, 12), "FBT", List.of(3, 12), "PROMOTION", List.of(6, 24)), caps);
     }
 
     @Test
@@ -694,17 +694,17 @@ class LayoutCampaignIntegrationTest {
     }
 
     @Test
-    void campaignOnMoreThanThirtyFiveProductsKeepsTheTopKBaselineInFrequencyOrder() throws Exception {
+    void campaignWithFortyProductsKeepsAllProductsWithinTheIncreasedBaselineCapacity() throws Exception {
         List<Integer> ranked = fortyProductSnapshot();
         JsonNode created = createCampaign(List.of());
         long layoutA = created.path("layoutAId").asLong();
         JsonNode baseline = read(get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk()));
-        assertEquals(ranked.subList(0, 35), placementProducts(baseline));
+        assertEquals(ranked, placementProducts(baseline));
         assertTrue(baseline.path("valid").asBoolean());
         JsonNode params = json.readTree(jdbc.queryForObject("SELECT baseline_params FROM storefront_layout WHERE layout_id=?", String.class, layoutA));
         if (params.isTextual()) params = json.readTree(params.asText());
         assertEquals("F07_BASELINE_V2", params.path("ruleVersion").asText());
-        assertEquals(35, params.path("k").asInt());
+        assertEquals(77, params.path("k").asInt());
         assertEquals(40, params.path("candidateProducts").asInt());
         assertEquals("COUNT(DISTINCT transaction_id) DESC, product_id ASC", params.path("ordering").asText());
     }
@@ -712,17 +712,23 @@ class LayoutCampaignIntegrationTest {
     @Test
     void theBaselineCapAppliesOnlyToV2BaselinesSoHistoricalV1LayoutsStayValid() throws Exception {
         List<Integer> ranked = fortyProductSnapshot();
-        long layoutA = createCampaign(List.of()).path("layoutAId").asLong();
-        jdbc.update("""
-                INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,product_id,zone,block_no,position)
-                VALUES (?,?,?,NULL,?,'BASELINE',36,36)
-                """, storeId, layoutA, snapshotId, ranked.get(35));
-        get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(false));
-        jdbc.update("UPDATE storefront_layout SET baseline_params=? WHERE layout_id=?",
-                "{\"ruleVersion\":\"F07_BASELINE_V1\",\"ordering\":\"COUNT(DISTINCT transaction_id) DESC, product_id ASC\",\"score\":\"number of snapshot transactions containing each product\"}", layoutA);
-        get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(true));
+        Integer oldCapacity = layoutPolicy.getMaxProductsByZone().put("BASELINE", 35);
+        try {
+            long layoutA = createCampaign(List.of()).path("layoutAId").asLong();
+            jdbc.update("""
+                    INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,product_id,zone,block_no,position)
+                    VALUES (?,?,?,NULL,?,'BASELINE',36,36)
+                    """, storeId, layoutA, snapshotId, ranked.get(35));
+            get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.valid").value(false));
+            jdbc.update("UPDATE storefront_layout SET baseline_params=? WHERE layout_id=?",
+                    "{\"ruleVersion\":\"F07_BASELINE_V1\",\"ordering\":\"COUNT(DISTINCT transaction_id) DESC, product_id ASC\",\"score\":\"number of snapshot transactions containing each product\"}", layoutA);
+            get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.valid").value(true));
+        } finally {
+            if (oldCapacity == null) layoutPolicy.getMaxProductsByZone().remove("BASELINE");
+            else layoutPolicy.getMaxProductsByZone().put("BASELINE", oldCapacity);
+        }
     }
 
     @Test
@@ -801,7 +807,7 @@ class LayoutCampaignIntegrationTest {
         JsonNode viewA = read(get("/api/layouts/" + created.path("layoutAId").asLong(), merchantToken).andExpect(status().isOk()));
         assertTrue(viewA.path("equalSizeBaselineScore").isNull());
         assertTrue(viewA.path("equalSizeProductCount").isNull());
-        assertCoverage(viewA, "0.057143", 35);
+        assertCoverage(viewA, "0.05", 40);
         assertCoverage(viewB, "0", 8);
 
         // Evaluation: one basket holds only A's 9th product (in A, outside A's top 8), the other only A's 1st product.
@@ -813,9 +819,9 @@ class LayoutCampaignIntegrationTest {
         JsonNode assumptions = report.path("assumptions");
         assertEquals("EQUAL_SIZE_TOP_N_OF_A", assumptions.path("comparisonMode").asText());
         assertEquals(8, assumptions.path("comparedProductCountN").asInt());
-        assertEquals(35, assumptions.path("baselineProductCount").asInt());
+        assertEquals(40, assumptions.path("baselineProductCount").asInt());
         assertEquals(8, assumptions.path("baselineProductsCompared").asInt());
-        assertEquals(35, assumptions.path("baselineK").asInt());
+        assertEquals(77, assumptions.path("baselineK").asInt());
         assertFalse(assumptions.path("nExceedsBaseline").asBoolean());
         JsonNode reportA = report.path("layouts").get(0);
         assertEquals("A", reportA.path("role").asText());
