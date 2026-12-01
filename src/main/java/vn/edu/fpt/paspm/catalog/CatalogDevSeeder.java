@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.edu.fpt.paspm.user.User;
 import vn.edu.fpt.paspm.user.UserRepository;
+import vn.edu.fpt.paspm.catalog.product.ProductNameNormalizer;
 
 /** Idempotent sample catalog for the dev profile only. */
 @Component
@@ -84,10 +85,10 @@ public class CatalogDevSeeder implements ApplicationRunner {
                 rs -> rs.next() ? rs.getInt(1) : null, storeId, sku);
         if (id != null) return id;
         jdbc.update("""
-                INSERT INTO product(store_id, category_id, sku, name, unit, requires_expiry,
+                INSERT INTO product(store_id, category_id, sku, name, name_key, unit, requires_expiry,
                                     selling_price, cost_price, status)
-                VALUES (?, ?, ?, ?, 'each', ?, ?, ?, 'ACTIVE')
-                """, storeId, categoryId, sku, name, requiresExpiry,
+                VALUES (?, ?, ?, ?, ?, 'each', ?, ?, ?, 'ACTIVE')
+                """, storeId, categoryId, sku, name, ProductNameNormalizer.key(name), requiresExpiry,
                 new BigDecimal("1.00"), new BigDecimal("0.50"));
         return jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=? AND sku=?", Integer.class, storeId, sku);
     }

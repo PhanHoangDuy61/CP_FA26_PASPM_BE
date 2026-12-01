@@ -155,6 +155,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V34 | F12 checkout quotes, order snapshots/items/status history, FEFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
 | V35 | F07/F08 `campaign.source_mining_run_id` (nullable, immutable by code) with the Store-safe FK `(store_id, source_mining_run_id) → mining_run(store_id, run_id)` and `ix_campaign_source_run`; legacy campaigns stay NULL — DEC-20261130-04 |
 | V36 *(Java)* | F06 allows nullable review reason on finalized recommendations and review history; reviewer, time, status, version and eligibility evidence remain required/preserved |
+| V37 *(Java)* | F02 persists a normalized Product name key, backfills live Products, and adds unique `(store_id, name_key)`; soft-deleted Products have a NULL key and release the name — DEC-20261201-03 |
 
 ### 5.2 Tables
 

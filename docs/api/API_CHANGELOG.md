@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-01 — F02 unique normalized Product names
+
+- Product names are unique per Store among non-deleted Products after Unicode NFC, whitespace and case normalization. Exact duplicates on create/update return `409 PRODUCT_NAME_ALREADY_EXISTS`; `confirmSimilarName` cannot override that conflict.
+- Non-exact near matches retain `409 PRODUCT_NAME_CONFIRMATION_REQUIRED`. Soft-deleted Products release their names; INACTIVE Products continue to reserve them. Different Stores may use the same name.
+- Product request/response shapes and API operation counts are unchanged. Migration V37 backfills a Store-scoped `name_key` and adds a unique index. The migration refuses to proceed if existing live Products collide and reports IDs for manual resolution. See [F02 API](F02_PRODUCT_INVENTORY_API.md), [F02 handoff](../frontend_handoff/F02_HANDOFF.md), and [DEC-20261201-03](../decisions/2026-12-01/DEC-20261201-03-unique-product-name.md).
+
 ## 2026-12-01 — F06 optional review reason
 
 - `POST /api/recommendations/{id}/approve` and `/reject` now require only `expectedVersion`. `reason` may be omitted or null; when supplied, it must be nonblank and no longer than 1000 characters. Existing request bodies with a reason remain valid.

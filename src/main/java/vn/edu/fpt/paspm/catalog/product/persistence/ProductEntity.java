@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.DynamicUpdate;
+import vn.edu.fpt.paspm.catalog.product.ProductNameNormalizer;
 
 /** F02 metadata only. F03 score columns and inventory remain owned by JDBC. */
 @Entity
@@ -26,6 +27,8 @@ class ProductEntity {
     private String sku;
     @Column(nullable = false, length = 180)
     private String name;
+    @Column(name = "name_key", length = 1440)
+    private byte[] nameKey;
     @Column(nullable = false, length = 40)
     private String unit;
     @Column(name = "requires_expiry", nullable = false)
@@ -50,6 +53,7 @@ class ProductEntity {
     void replaceMetadata(String name, Integer categoryId, String unit, boolean requiresExpiry,
             BigDecimal sellingPrice, BigDecimal costPrice, String status, String imageUrl, String description) {
         this.name = name.trim();
+        this.nameKey = ProductNameNormalizer.key(name);
         this.categoryId = categoryId;
         this.unit = unit.trim();
         this.requiresExpiry = requiresExpiry;

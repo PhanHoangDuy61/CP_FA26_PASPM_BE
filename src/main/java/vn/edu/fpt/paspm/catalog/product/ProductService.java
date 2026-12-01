@@ -1,6 +1,5 @@
 package vn.edu.fpt.paspm.catalog.product;
 
-import java.util.Locale;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
@@ -64,7 +63,9 @@ public class ProductService {
     @Transactional
     public ProductView create(Jwt jwt, ProductRequest request) {
         int storeId = access.currentStoreId(jwt);
+        products.lockStoreForNameWrite(storeId);
         validateRequest(storeId, 0, request, null);
+        requireUniqueName(storeId, 0, request.name());
         requireNameConfirmation(storeId, 0, request.name(), request.confirmSimilarName());
         return products.create(storeId, request.name(), request.categoryId(), request.unit(),
                 request.requiresExpiry(), request.sellingPrice(), request.costPrice(), request.status(),
@@ -74,6 +75,7 @@ public class ProductService {
     @Transactional
     public ProductView update(Jwt jwt, int id, ProductRequest request) {
         int storeId = access.currentStoreId(jwt);
+        products.lockStoreForNameWrite(storeId);
         ProductView current = requireProduct(storeId, id);
         boolean priceChangedAtRead = current.sellingPrice().compareTo(request.sellingPrice()) != 0;
         if (priceChangedAtRead) {
@@ -82,6 +84,7 @@ public class ProductService {
         var previous = products.lockImage(storeId, id).orElseThrow(ProductService::missing);
         current = requireProduct(storeId, id);
         validateRequest(storeId, id, request, previous.url());
+        requireUniqueName(storeId, id, request.name());
         requireNameConfirmation(storeId, id, request.name(), request.confirmSimilarName());
         if (current.sellingPrice().compareTo(request.sellingPrice()) != 0
                 && products.hasEffectivePromotion(storeId, id, java.time.Instant.now())) {
@@ -110,6 +113,7 @@ public class ProductService {
     @Transactional
     public void delete(Jwt jwt, int id) {
         int storeId = access.currentStoreId(jwt);
+        products.lockStoreForNameWrite(storeId);
         var previous = products.lockForDelete(storeId, id).orElseThrow(ProductService::missing);
         long sellable = products.sellableQuantity(id, timeZone.today());
         var campaigns = products.liveCampaigns(storeId, id);
@@ -157,6 +161,14 @@ public class ProductService {
         }
     }
 
+    private void requireUniqueName(int storeId, int excludedProductId, String name) {
+        String wanted = ProductNameNormalizer.normalize(name);
+        if (products.findOtherNames(storeId, excludedProductId).stream()
+                .anyMatch(existing -> ProductNameNormalizer.normalize(existing).equals(wanted))) {
+            throw new ProductNameAlreadyExistsException();
+        }
+    }
+
     private static boolean similarName(String first, String second) {
         String left = normalizeName(first);
         String right = normalizeName(second);
@@ -186,7 +198,7 @@ public class ProductService {
     }
 
     private static String normalizeName(String name) {
-        return name.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return ProductNameNormalizer.normalize(name);
     }
 
     /** F09 display metadata: New URL values must be absolute HTTP(S); an existing uploaded URL may be echoed unchanged on PUT. */
