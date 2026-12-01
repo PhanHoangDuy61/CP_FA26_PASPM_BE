@@ -9,7 +9,7 @@
 | Features | F07, F08; storefront capacity compatibility |
 | Branch / base HEAD | `Duy/feat/f07-layout-capacity-77` / `50ef3efd8ed65e5c5bee025b497fa9a4d5a3916d` (`origin/dev`) |
 | Execution status | COMPLETED |
-| Release status | UNRELEASED |
+| Release status | BRANCH_PUSHED |
 | Daily summary | [README of the day](README.md) |
 
 ## 1. Request and scope
@@ -70,4 +70,4 @@ No test or deployment evidence is claimed. Capacity values were taken from the e
 
 ## 8. Delivery
 
-Changes are on `Duy/feat/f07-layout-capacity-77`. No commit, push, PR, merge or deployment was performed.
+Commit `d9db654` was pushed to `origin/Duy/feat/f07-layout-capacity-77`. A pull request has not been created; no merge or deployment was performed.
