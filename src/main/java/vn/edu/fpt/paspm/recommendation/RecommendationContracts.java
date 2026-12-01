@@ -26,7 +26,8 @@ public final class RecommendationContracts {
     }
     @Schema(additionalProperties=Schema.AdditionalPropertiesValue.FALSE)
     public record RecReviewRequest(@NotNull @Positive @JsonDeserialize(using=StrictLong.class) Long expectedVersion,
-        @NotBlank @Size(max=1000) String reason) {
+        @Size(max=1000) @Pattern(regexp="(?s).*\\S.*")
+        @Schema(types={"string","null"},description="Optional review note; when supplied, it must contain a non-whitespace character") String reason) {
         @JsonAnySetter public void unknown(String name,Object value){throw new IllegalArgumentException("Unknown field");}
     }
     @Schema(additionalProperties=Schema.AdditionalPropertiesValue.FALSE)
@@ -50,7 +51,8 @@ public final class RecommendationContracts {
     public record RecSkipped(long patternId,RecType type,@Schema(types={"integer","null"}) Integer anchorProductId,String reason) {}
     public record RecGenerationResult(long miningRunId,int snapshotId,long policyVersion,String ruleVersion,int createdCount,
         int reusedCount,List<Long> recommendationIds,List<RecSkipped> skipped) {}
-    public record RecReview(ReviewStatus oldStatus,ReviewStatus newStatus,int reviewedBy,Instant reviewedAt,String reason,
+    public record RecReview(ReviewStatus oldStatus,ReviewStatus newStatus,int reviewedBy,Instant reviewedAt,
+        @Schema(types={"string","null"}) String reason,
         long resultingVersion,@Schema(oneOf={RecEligibility.class,RecommendationVersionedContracts.EligibilityV2.class}) EligibilityEvidence eligibilityCheck) {}
     public record EndedSeason(int seasonId,String name,java.time.LocalDate endDate) {}
     public record RecView(long recommendationId,int storeId,int snapshotId,RecType type,List<Integer> productIds,

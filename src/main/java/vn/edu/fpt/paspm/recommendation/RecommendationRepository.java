@@ -91,10 +91,10 @@ public class RecommendationRepository {
     }
     private static String placeholders(int size){return String.join(",",Collections.nCopies(size,"?"));}
     private static Object[] arguments(int store,List<Long> ids){var args=new ArrayList<Object>();args.add(store);args.addAll(ids);return args.toArray();}
-    public void review(Stored rec,int actor,RecReviewRequest request,ReviewStatus next,RecommendationVersionedContracts.EligibilityV2 eligibility) {
-        int changed=jdbc.update("UPDATE recommendation SET review_status=?,version=version+1,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,review_reason=? WHERE store_id=? AND recommendation_id=? AND version=? AND review_status='PENDING_REVIEW'",next.name(),actor,request.reason().trim(),rec.store(),rec.id(),request.expectedVersion());
+    public void review(Stored rec,int actor,String reason,ReviewStatus next,RecommendationVersionedContracts.EligibilityV2 eligibility) {
+        int changed=jdbc.update("UPDATE recommendation SET review_status=?,version=version+1,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,review_reason=? WHERE store_id=? AND recommendation_id=? AND version=? AND review_status='PENDING_REVIEW'",next.name(),actor,reason,rec.store(),rec.id(),rec.version());
         if(changed!=1)throw new ApiException(409,"Recommendation review version or state changed");
-        jdbc.update("INSERT INTO recommendation_review_history(store_id,recommendation_id,old_status,new_status,reviewed_by,reason,resulting_version,eligibility_check) VALUES (?,?,'PENDING_REVIEW',?,?,?,?,?)",rec.store(),rec.id(),next.name(),actor,request.reason().trim(),rec.version()+1,json.write(eligibility));
+        jdbc.update("INSERT INTO recommendation_review_history(store_id,recommendation_id,old_status,new_status,reviewed_by,reason,resulting_version,eligibility_check) VALUES (?,?,'PENDING_REVIEW',?,?,?,?,?)",rec.store(),rec.id(),next.name(),actor,reason,rec.version()+1,json.write(eligibility));
     }
     private long insert(String sql,String key,Object...args){var holder=new GeneratedKeyHolder();jdbc.update(c->{var ps=c.prepareStatement(sql,new String[]{key});for(int i=0;i<args.length;i++)ps.setObject(i+1,args[i]);return ps;},holder);return Objects.requireNonNull(holder.getKey()).longValue();}
 }

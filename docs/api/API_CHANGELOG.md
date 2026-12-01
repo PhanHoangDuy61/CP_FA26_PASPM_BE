@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-01 — F06 optional review reason
+
+- `POST /api/recommendations/{id}/approve` and `/reject` now require only `expectedVersion`. `reason` may be omitted or null; when supplied, it must be nonblank and no longer than 1000 characters. Existing request bodies with a reason remain valid.
+- `RecView.reviewReason` and `reviewHistory[].reason` may be null for reviews made without a note. Reviewer, review time, status, version, append-only history and eligibility evidence remain recorded. Existing historical reasons are preserved.
+- Migration V36 relaxes the finalized-review reason check and permits null in history rows; it does not alter RBAC, optimistic locking, or current eligibility/F07 consumption rules. No operation count change. See [F06 API](F06_RECOMMENDATION_API.md), [F06 handoff](../frontend_handoff/F06_HANDOFF.md), and [DEC-20261201-02](../decisions/2026-12-01/DEC-20261201-02-f06-optional-review-reason.md).
+
 ## 2026-11-30 — F07/F08 campaigns are created from a COMPLETED Analysis (breaking for creation)
 
 - **Breaking:** `POST /api/campaigns` now requires `miningRunId` (the COMPLETED mining run the campaign is based on). `snapshotId` becomes optional and, when sent, must equal the run's Snapshot. A body with only `snapshotId` returns `400` `{"error":"…","code":"MINING_RUN_REQUIRED"}`. The Snapshot is resolved from the run; Layout A is unchanged.

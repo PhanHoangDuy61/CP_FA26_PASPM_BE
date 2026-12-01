@@ -24,7 +24,7 @@ No production limit is increased. No new index is introduced. See [measured resu
 | SQL-failure rollback | Failure injected after real source persistence rolls back candidates and provenance; prior candidates and frozen tables remain intact |
 | Ranked scope | 10,001 scoped candidates return 409; narrowing type/review status yields the valid filtered result; successful 9,999/10,000 run lists retain one-based ranks |
 | Pagination/order | Creation-desc pages are stable; no overlap at page boundaries; 501 candidates exercise two relation chunks with distinct Products, provenance and review history at positions 499/500/501 and Store isolation |
-| Review validation | Missing/null/blank/over-1,000-character reason; null/nonpositive/string/fractional version; stale version; maximum int64 version; exact 1,000-character reason |
+| Review validation | Missing/null reason accepted; blank/over-1,000-character reason rejected; null/nonpositive/string/fractional version; stale version; maximum int64 version; exact 1,000-character reason |
 | Review atomicity | Failure injected after compare-and-set and history insertion restores version/status and leaves no audit row |
 | Review race | Concurrent approval versus rejection has exactly one 200 winner, one 409 loser, version 2 and one immutable history row |
 | RBAC/isolation | Missing/invalid token, System Admin/Customer, forbidden Store Admin generation/review, foreign Store generation/review/read, forged Store body |
