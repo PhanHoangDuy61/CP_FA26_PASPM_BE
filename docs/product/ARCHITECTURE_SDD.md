@@ -238,9 +238,9 @@ flowchart LR
 ### 6.4 Layout and campaign (F07/F08)
 
 - **Campaign source.** A new campaign is created from one COMPLETED Analysis: `campaign.source_mining_run_id` → `mining_run` → `mining_request.utility_snapshot_id` resolves the Snapshot. Layout B placements with a source recommendation must have a `recommendation_source` row for that run (checked on create, every placement save, and in the layout validation that Mark Ready, publish and activate use). `source_mining_run_id` is NULL for legacy campaigns, which keep the snapshot-scoped rule (DEC-20261130-04).
-- **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 35; older V1 layouts hold every product).
+- **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 77 by default; existing layouts keep their stored products).
 - **Layout B** is built per product with optional F06 provenance, within the configured zone capacities. One source recommendation may be split across placements, and manual placement source is null. F06 evidence and Layout A are immutable.
-- **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 3/3, BUNDLE 4/16, CROSS_SELL 2/8, FBT 2/8, PROMOTION 4/16, BASELINE 35/35 blocks/products.
+- **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 5/5, BUNDLE 6/24, CROSS_SELL 3/12, FBT 3/12, PROMOTION 6/24, BASELINE 77/77 blocks/products (DEC-20261201-01).
 - **Score** = Σ weighted utility of the distinct products shown.
 - **Simulation** runs only on a DRAFT campaign. It replays later eligible transactions that are not in the snapshot, and stores the dataset hash, the transaction ids and the assumptions. Since PR #22 (`OFFLINE_REPLAY_V2`), B is compared with the top-N prefix of A, where N = products in B.
 - **Activation** locks the Store row, rechecks validity, ends the previously active campaign and records history.

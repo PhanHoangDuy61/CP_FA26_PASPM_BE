@@ -10,7 +10,7 @@ Start with current canonical API/handoff and the feature index. `reference*` con
 | F04 | Async CSV and Excel on dev (`28a6b27`, PR #21) · 9 operations | [F04](F04/README.md) |
 | F05 | EFIM mining on dev (`2a944c5`); scheduler implementation (PR #13), activation disabled by default · 23 operations | [F05](F05/README.md) |
 | F06 | Recommendation Engine with Weight v2 on dev (PRs #18/#19) · 8 operations | [F06](F06/README.md) |
-| F07/F08 | Layout simulator and campaigns on dev; promotion management and PROMOTION zone added on current unreleased branch | [API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md) · [schema](../architecture/F07_F08_LAYOUT_CAMPAIGN_SCHEMA.md) · [handoff](../frontend_handoff/F07_F08_HANDOFF.md) |
+| F07/F08 | Layout simulator and campaigns on dev; promotion management and capacity-77 amendment on current unreleased branches | [F07](F07/README.md) · [API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md) · [schema](../architecture/F07_F08_LAYOUT_CAMPAIGN_SCHEMA.md) · [handoff](../frontend_handoff/F07_F08_HANDOFF.md) |
 | F09 | Public Storefront MVP on dev; effective offer fields additive on current unreleased branch | [F09](F09/README.md) · [API](../api/F09_STOREFRONT_API.md) · [handoff](../frontend_handoff/F09_HANDOFF.md) |
 | F10 | Ordinary cart, bundle add, events and complete-group promotion pricing on current unreleased branch | [F10](F10/README.md) · [API](../api/F10_BUNDLE_CART_API.md) · [handoff](../frontend_handoff/F10_HANDOFF.md) |
 | F11 | Dashboard Backend implemented on the stacked F11 branch (2 operations plus existing F08 reads) | [API](../api/F11_DASHBOARD_API.md) · [handoff](../frontend_handoff/F11_HANDOFF.md) |

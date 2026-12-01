@@ -1,0 +1,26 @@
+# F07 — Layout simulator
+
+**Status:** Implemented API; capacity amendment is on an unreleased feature branch.
+
+F07 creates a campaign with an immutable frequency-ranked Layout A and an editable, per-product Layout B. B can carry F06 recommendation provenance or use manually selected products. The layout is validated against the campaign snapshot, current product eligibility, zone capacity and product uniqueness.
+
+## Current capacity decision
+
+Under [DEC-20261201-01](../../decisions/2026-12-01/DEC-20261201-01-layout-capacity-77.md), defaults are:
+
+| Zone | Maximum blocks | Maximum products |
+|---|---:|---:|
+| BANNER | 5 | 5 |
+| BUNDLE | 6 | 24 |
+| CROSS_SELL | 3 | 12 |
+| FBT | 3 | 12 |
+| PROMOTION | 6 | 24 |
+| BASELINE | 77 | 77 |
+
+The five editable B zones total 23 blocks and 77 product placements. A product can appear only once in the layout. New Layout A baselines use the existing top-K frequency rule with K equal to the BASELINE product capacity (77 by default). Existing layouts and revisions are not rewritten. All capacities remain environment-overridable.
+
+## Contracts
+
+- [F07/F08 API contract](../../api/F07_F08_LAYOUT_CAMPAIGN_API.md)
+- [Frontend handoff](../../frontend_handoff/F07_F08_HANDOFF.md)
+- [F07/F08 schema](../../architecture/F07_F08_LAYOUT_CAMPAIGN_SCHEMA.md)
