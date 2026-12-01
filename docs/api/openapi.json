@@ -12610,14 +12610,18 @@
             "format": "int64"
           },
           "reason": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 1000,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "(?s).*\\S.*",
+            "description": "Optional review note; when supplied, it must contain a non-whitespace character"
           }
         },
         "required": [
-          "expectedVersion",
-          "reason"
+          "expectedVersion"
         ]
       },
       "EligibilityEvidence": {},
@@ -12743,7 +12747,10 @@
             "format": "date-time"
           },
           "reason": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "resultingVersion": {
             "type": "integer",

@@ -176,9 +176,8 @@ class RecommendationHardeningIntegrationTest {
 
     @Test void reviewValidationAndCrossStoreModificationsNeverWriteHistory() throws Exception {
         long id=seed(1,RecType.BANNER).get(0);var before=frozen();
-        for(String reason:List.of("null","\"\"","\"   \"","\""+"x".repeat(1001)+"\""))
+        for(String reason:List.of("\"\"","\"   \"","\""+"x".repeat(1001)+"\""))
             postJson("/api/recommendations/"+id+"/approve",merchant,"{\"expectedVersion\":1,\"reason\":"+reason+"}").andExpect(status().isBadRequest());
-        postJson("/api/recommendations/"+id+"/reject",merchant,"{\"expectedVersion\":1}").andExpect(status().isBadRequest());
         for(String version:List.of("null","0","-1","1.5","\"1\""))
             postJson("/api/recommendations/"+id+"/reject",merchant,"{\"expectedVersion\":"+version+",\"reason\":\"Boundary\"}").andExpect(status().isBadRequest());
         for(String action:List.of("approve","reject")) {
@@ -188,6 +187,37 @@ class RecommendationHardeningIntegrationTest {
         postJson("/api/recommendations/"+id+"/approve",merchant,"{\"expectedVersion\":2,\"reason\":\"Stale\"}").andExpect(status().isConflict());
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_review_history WHERE store_id=?",Integer.class,store));assertEquals(before,frozen());
         assertEquals(1,repository.find(store,id,false).version());
+    }
+
+    @Test void approveAndRejectWithoutReasonPreserveReviewAuditAndEligibility() throws Exception {
+        List<Long> candidates=seed(2,RecType.BANNER);
+        long rejected=candidates.get(0);
+        long approved=candidates.get(1);
+
+        postJson("/api/recommendations/"+rejected+"/reject",merchant,"{\"expectedVersion\":1}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reviewStatus").value("REJECTED"))
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.reviewedBy").isNotEmpty())
+            .andExpect(jsonPath("$.reviewedAt").isNotEmpty())
+            .andExpect(jsonPath("$.reviewReason").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.reviewHistory[0].reason").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.reviewHistory[0].eligibilityCheck.status").value("ELIGIBLE"));
+        postJson("/api/recommendations/"+approved+"/approve",merchant,"{\"expectedVersion\":1,\"reason\":null}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reviewStatus").value("APPROVED"))
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.reviewReason").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.reviewHistory[0].reason").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.reviewHistory[0].eligibilityCheck.status").value("ELIGIBLE"));
+
+        for(long id:List.of(rejected,approved)) {
+            assertNotNull(jdbc.queryForObject("SELECT reviewed_by FROM recommendation WHERE store_id=? AND recommendation_id=?",Integer.class,store,id));
+            assertNotNull(jdbc.queryForObject("SELECT reviewed_at FROM recommendation WHERE store_id=? AND recommendation_id=?",java.sql.Timestamp.class,store,id));
+            assertNull(jdbc.queryForObject("SELECT review_reason FROM recommendation WHERE store_id=? AND recommendation_id=?",String.class,store,id));
+            assertNotNull(jdbc.queryForObject("SELECT eligibility_check FROM recommendation_review_history WHERE store_id=? AND recommendation_id=?",String.class,store,id));
+            assertNull(jdbc.queryForObject("SELECT reason FROM recommendation_review_history WHERE store_id=? AND recommendation_id=?",String.class,store,id));
+        }
     }
 
     @Test void reviewFailureAfterCompareAndSetRollsBackStateAndHistory() throws Exception {

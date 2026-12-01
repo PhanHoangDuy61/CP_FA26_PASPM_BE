@@ -108,7 +108,7 @@
 | **BANNER** | Homepage highlight. It is the **only type that may contain a single product**. |
 | **Support / support ratio / confidence** | Support is the number of frozen baskets that contain every product. Support ratio is support ÷ total transactions. Confidence is support ÷ anchor support. |
 | **Rule version** | `F06_RULES_V1_1`. Policy changes never rewrite existing candidates. |
-| **Review status** | `PENDING_REVIEW → APPROVED / REJECTED`. The Merchandiser decides once, with a reason. Approval publishes nothing and reserves nothing. |
+| **Review status** | `PENDING_REVIEW → APPROVED / REJECTED`. The Merchandiser decides once; an optional note is retained in review history. Approval publishes nothing and reserves nothing. |
 | **Eligibility** | Live sellability check: `ELIGIBLE`, `NEEDS_RECHECK` or `INELIGIBLE`. |
 | **readyForConsumption** | `true` only when the candidate is **APPROVED and currently ELIGIBLE**. Downstream features (F07–F10) must require `reviewStatus=APPROVED AND readyForConsumption=true` at the moment of use. |
 | **inventoryChanged** | Product or batch metadata (or the date) changed since generation. It does not necessarily mean stock changed. |

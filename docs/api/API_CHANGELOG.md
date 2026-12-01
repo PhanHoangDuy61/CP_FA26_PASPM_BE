@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-01 — F06 optional review reason
+
+- `POST /api/recommendations/{id}/approve` and `/reject` now require only `expectedVersion`. `reason` may be omitted or null; when supplied, it must be nonblank and no longer than 1000 characters. Existing request bodies with a reason remain valid.
+- `RecView.reviewReason` and `reviewHistory[].reason` may be null for reviews made without a note. Reviewer, review time, status, version, append-only history and eligibility evidence remain recorded. Existing historical reasons are preserved.
+- Migration V36 relaxes the finalized-review reason check and permits null in history rows; it does not alter RBAC, optimistic locking, or current eligibility/F07 consumption rules. No operation count change. See [F06 API](F06_RECOMMENDATION_API.md), [F06 handoff](../frontend_handoff/F06_HANDOFF.md), and [DEC-20261201-02](../decisions/2026-12-01/DEC-20261201-02-f06-optional-review-reason.md).
+
 ## 2026-11-30 — F12 checkout, orders and SePay (unreleased branch)
 
 - Added quote, customer order/payment, Store order progress, payment-account, manual refund and reconciliation operations. New paths are documented in [F12 API](F12_CHECKOUT_PAYMENT_API.md) and [F12 handoff](../frontend_handoff/F12_HANDOFF.md).

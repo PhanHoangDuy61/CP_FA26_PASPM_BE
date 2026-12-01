@@ -197,7 +197,7 @@ Each line gives the behaviour an agent must preserve. Exact request and response
   - candidates are reused by identity hash;
   - at most 10,000 candidates per generation, otherwise 409.
 - FR-06.3: Review:
-  - approve or reject once, with a reason and an expected version;
+  - approve or reject once with an expected version and an optional review reason;
   - approval is blocked when current eligibility is not ELIGIBLE.
 - FR-06.4: Live eligibility is rechecked on every read. `readyForConsumption = APPROVED ∧ ELIGIBLE`.
 - FR-06.5: Expiry alerts are derived from batch push days. The `seasonEnded` / `endedSeasons` warning is raised. Nothing is re-run automatically.
@@ -285,7 +285,7 @@ BR-01 to BR-13 keep Report 3 numbering. BR-14 onward are new proposals in this d
 | BR-07 | Only a READY snapshot of the Store can be mined. **Mining is EFIM-only** | **Changed** (was "both algorithms receive identical input") |
 | BR-08 | Mining configuration is versioned. A request keeps its version | Valid |
 | BR-09 | Candidates come only from COMPLETED runs of the same Store | Valid |
-| BR-10 | A candidate is approved or rejected once, by a Merchandiser, with a reason | Valid |
+| BR-10 | A candidate is approved or rejected once, by a Merchandiser; a review reason is optional and audit history is retained | Valid |
 | BR-11 | Approval does not publish, activate or reserve stock | Valid |
 | BR-12 | A campaign changes the storefront only after Store Admin activation | Valid |
 | BR-13 | A/B results are simulated and labelled as simulated | Valid |

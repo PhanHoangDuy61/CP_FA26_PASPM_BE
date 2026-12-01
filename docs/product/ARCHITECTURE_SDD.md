@@ -111,7 +111,7 @@ sequenceDiagram
   W->>W: build input, int32 guard, run EFIM (child JVM)
   W->>DB: run + patterns, stages QUEUED→RUNNING→SAVING→COMPLETED
   ME->>API: generate recommendations (runId, types)
-  ME->>API: approve/reject (expectedVersion, reason)
+  ME->>API: approve/reject (expectedVersion, optional reason)
   ME->>API: create campaign (A baseline + B), edit B, ready
   ME->>API: simulate (offline replay) → report
   ME->>API: decide + publish
@@ -153,6 +153,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V32 | Adds `PROMOTION` to the placement zone constraint and creates Store/campaign/layout-scoped `campaign_promotion`, including frozen reference price/cost/final price, effective period, version and below-cost audit |
 | V33 | Adds `shopping_cart_bundle_group` and `shopping_cart_bundle_component` to persist each bundle-add attempt, per-component contribution, exact layout revision and optional promotion |
 | V34 | F12 checkout quotes, order snapshots/items/status history, FEFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
+| V36 *(Java)* | F06 allows nullable review reason on finalized recommendations and review history; reviewer, time, status, version and eligibility evidence remain required/preserved |
 
 ### 5.2 Tables
 
