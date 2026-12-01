@@ -239,15 +239,16 @@ class ProductPersistenceIntegrationTest {
     @Test void repeatedConcurrentInventoryWritesSurviveJpaMetadataUpdates() {
         for (int attempt = 0; attempt < 5; attempt++) {
             int id = create("CONCURRENT-METADATA-" + attempt).id();
+            String updatedName = "Updated-" + attempt;
             int batch = batches.create(id, "concurrent-" + attempt, Instant.now(), null, 9).id();
             transaction().executeWithoutResult(ignored -> {
                 managed(id);
                 CompletableFuture.runAsync(() -> {
                     assertEquals(1,jdbc.update("UPDATE inventory_batch SET remaining_quantity=4 WHERE batch_id=?",batch));
                 }).orTimeout(5,TimeUnit.SECONDS).join();
-                assertTrue(products.update(store,id,"Updated",null,"unit",false,
+                assertTrue(products.update(store,id,updatedName,null,"unit",false,
                         BigDecimal.TEN,BigDecimal.ONE,"ACTIVE"));
-                assertEquals("Updated",products.find(store,id).name());
+                assertEquals(updatedName,products.find(store,id).name());
             });
             assertEquals(4,jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE batch_id=?",Integer.class,batch));
             assertEquals(4,products.find(store,id).stockQuantity());

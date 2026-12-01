@@ -14,7 +14,7 @@
 
 ## 1. Request and scope
 
-Implement the accepted proposal to make Product names unique within each Store. Keep the current near-name confirmation flow. No frontend implementation, commit, push, or merge was requested.
+Implement the accepted proposal to make Product names unique within each Store. Keep the current near-name confirmation flow. Delivery was subsequently authorized: commit, push and merge through PR #68.
 
 ## 2. Change details
 
@@ -51,6 +51,7 @@ Implement the accepted proposal to make Product names unique within each Store. 
 | `docs/api/`, `docs/frontend_handoff/F02_HANDOFF.md`, `docs/features/F02/`, `docs/product/` | Modified | Align API, handoff, feature and product rules |
 | `docs/decisions/2026-12-01/DEC-20261201-03-unique-product-name.md` | Added | Record the approved business rule |
 | `docs/record-of-changes/2026-12-01/` | Added / Modified | Session record, daily summary and index |
+| `src/test/java/vn/edu/fpt/paspm/catalog/product/persistence/ProductPersistenceIntegrationTest.java` | Modified | Ensure repeated metadata-update test iterations use distinct product names under the new uniqueness rule |
 
 ## 4. API and compatibility impact
 
@@ -61,18 +62,20 @@ POST and PUT request/response shapes are unchanged. Exact duplicate names return
 | Command / method | Environment | Actual result | Evidence |
 |---|---|---|---|
 | `git diff --check` | Local worktree | PASS — no whitespace errors | Command output |
-| Automated tests and migration execution | Local | NOT RUN — not requested | N/A |
+| `ProductPersistenceIntegrationTest` | Local H2, Java 17 | PASS — 17 tests | Maven Surefire output, 2026-12-01 |
+| PR #68 integration CI, run `46600244166` | GitHub Actions | FAIL before the follow-up test-fixture fix: 2 persistence test errors caused by repeated use of the same `Updated` name; MySQL/Flyway and Java foundation groups passed | [Workflow run](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/actions/runs/46600244166) |
+| PR #68 CI after fixture fix | GitHub Actions | PENDING — rerun triggered by the follow-up commit | PR #68 |
 
 ## 6. Previous evidence referenced
 
-No test or database migration execution evidence is claimed for this session.
+The first hosted full integration run exposed duplicate product names in the repeated persistence test. The fixture was corrected to use a distinct name for each iteration and the H2 persistence test then passed locally. The hosted rerun is required before merge.
 
 ## 7. Limitations and next actions
 
-- Run the registered backend and MySQL verification suites before opening a PR.
+- Wait for all required PR #68 checks to pass before merging.
 - If V37 preflight identifies existing duplicate normalized names, have the data owner decide how to resolve them, then rerun the migration on a disposable database before release.
 - Update the ERD to show `product.name_key` and the unique `(store_id, name_key)` index.
 
 ## 8. Delivery
 
-Branch `Duy/feat/unique-product-name` contains local, uncommitted changes. Commit, push, PR and merge were NOT PERFORMED.
+Branch `Duy/feat/unique-product-name`; PR #68 targets `dev`. Commits `75e2fb1`, `83a757e`, `031df25`, and `dbf316f` are pushed. A follow-up commit addresses the integration-test fixture failure; merge remains pending until required checks are green.

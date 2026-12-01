@@ -12,4 +12,4 @@
 
 ## Record 005 — F02 unique Product name
 
-[Record 005](05-f02-unique-product-name.md) makes normalized Product names unique per Store among non-deleted rows, adds Flyway V37, keeps near-name confirmation behavior, and updates F02/product documentation. Implementation is on `Duy/feat/unique-product-name`; tests were not run in this session.
+[Record 005](05-f02-unique-product-name.md) makes normalized Product names unique per Store among non-deleted rows, adds Flyway V37, keeps near-name confirmation behavior, and updates F02/product documentation. On `Duy/feat/unique-product-name`, the focused H2 persistence suite passes (17 tests). PR #68's first full CI run found two repeated-test name collisions; the fixtures were corrected and the hosted rerun is pending before merge.
