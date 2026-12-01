@@ -22,6 +22,6 @@ public class RecommendationReviewService {
         var current=eligibility.check(store,rec.products(),rec.policy());
         if(next==ReviewStatus.APPROVED&&current.status()!=EligibilityStatus.ELIGIBLE)throw new ApiException(409,"Current product inventory is ineligible or requires recheck");
         repository.review(rec,auth.current(jwt).id(),request,next,current);
-        return queries.view(repository.find(store,id,false),null,null);
+        return queries.view(repository.find(store,id,false));
     }
 }

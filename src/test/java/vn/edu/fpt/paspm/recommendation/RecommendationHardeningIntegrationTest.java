@@ -90,6 +90,60 @@ class RecommendationHardeningIntegrationTest {
         assertTrue(relationQueries<=5,"Expected <=5 relation SELECTs including count, got "+relationQueries+" "+measured);
     }
 
+    @Test void rankedPagesUseLiveEligibilityAndBoundProductQueries() throws Exception {
+        var ranked = new ArrayList<Long>();
+        for (int i = 0; i < 45; i++) {
+            jdbc.update("""
+                INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,?,?,'each',FALSE,10,0,?)
+                """,store,"rank-"+i,"Rank "+i,i%3==0?"INACTIVE":"ACTIVE");
+            int id = jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=? AND sku=?",Integer.class,store,"rank-"+i);
+            jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,initial_quantity,remaining_quantity,status)
+                VALUES (?,'rank-stock',CURRENT_TIMESTAMP,10,10,'ACTIVE')
+                """,id);
+            var evidence = new TransactionEvidence(List.of(Set.of(id))).measure(List.of(id),null);
+            var candidate = new RecommendationRules.Candidate(RecType.BANNER,List.of(id),null,BigDecimal.valueOf(i),evidence,List.of());
+            long recommendation = repository.create(store,actor,snapshot,MiningInputBuilder.sha("rank-"+i),
+                Integer.toString(id),candidate,policy,eligible);
+            repository.source(store,recommendation,recSource());
+            if (i%3==0) ranked.add(recommendation);
+            else ranked.add(0,recommendation);
+        }
+        long rejected = seed(1,RecType.BANNER).get(0);
+        postJson("/api/recommendations/"+rejected+"/reject",merchant,
+            "{\"expectedVersion\":1,\"reason\":\"Exclude from pending page\"}").andExpect(status().isOk());
+        // The eligible candidates lead, and utility is descending within both eligibility groups.
+        Collections.reverse(ranked.subList(30,45));
+        String route = "/api/recommendations?miningRunId="+run+"&snapshotId="+snapshot+"&type=BANNER&reviewStatus=PENDING_REVIEW&pageSize=20";
+        counter.start();
+        JsonNode first;
+        Map<String,Integer> selects;
+        try { first = body(getJson(route,merchant).andExpect(status().isOk())); }
+        finally { selects = counter.stop(); }
+        JsonNode second = body(getJson(route+"&page=1",merchant).andExpect(status().isOk()));
+        assertEquals(ranked.subList(0,20),first.path("items").findValues("recommendationId").stream().map(JsonNode::asLong).toList());
+        assertEquals(ranked.subList(20,40),second.path("items").findValues("recommendationId").stream().map(JsonNode::asLong).toList());
+        assertEquals(45,second.path("totalElements").asInt());
+        assertEquals(21,second.path("items").get(0).path("rank").asInt());
+        assertEquals("INELIGIBLE",second.path("items").get(10).path("currentEligibility").path("status").asText());
+        JsonNode fromList = second.path("items").get(10);
+        assertEquals(1,fromList.path("sources").size());
+        JsonNode detail = body(getJson("/api/recommendations/"+ranked.get(30),merchant).andExpect(status().isOk()));
+        var listEligibility = (com.fasterxml.jackson.databind.node.ObjectNode)fromList.path("currentEligibility");
+        var detailEligibility = (com.fasterxml.jackson.databind.node.ObjectNode)detail.path("currentEligibility");
+        listEligibility.remove("checkedAt");
+        detailEligibility.remove("checkedAt");
+        assertEquals(detailEligibility,listEligibility);
+        getJson(route.replace("&reviewStatus=PENDING_REVIEW","&reviewStatus=REJECTED"),merchant)
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].recommendationId").value(rejected))
+            .andExpect(jsonPath("$.totalElements").value(1));
+        getJson(route,foreign).andExpect(status().isNotFound());
+        assertTrue(selects.getOrDefault("product",0)<=1, "Expected batched product selects: "+selects);
+        assertTrue(selects.getOrDefault("inventory_batch",0)<=1, "Expected batched batch selects: "+selects);
+        assertTrue(selects.getOrDefault("sales_transaction",0)<=1, "Expected batched sales selects: "+selects);
+    }
+
     @ParameterizedTest @ValueSource(ints={9999,10000})
     void generationAcceptsCountsBelowAndExactlyAtSafetyLimit(int count) throws Exception {
         stubCandidates(count);

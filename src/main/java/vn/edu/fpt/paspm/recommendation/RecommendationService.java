@@ -10,6 +10,7 @@ import vn.edu.fpt.paspm.catalog.CatalogAccess;
 import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.mining.*;
 import static vn.edu.fpt.paspm.recommendation.RecommendationContracts.*;
+import vn.edu.fpt.paspm.recommendation.RecommendationVersionedContracts.EligibilityV2;
 
 @Service
 @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
@@ -48,39 +49,57 @@ public class RecommendationService {
         return new RecGenerationResult(input.run().runId(),input.snapshot().snapshotId(),policy.version(),policy.ruleVersion(),created,reused,List.copyOf(ids),List.copyOf(skipped));
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public RecView get(Jwt jwt,long id){int store=access.currentStoreId(jwt);return view(repository.find(store,id,false),null,null);}
+    public RecView get(Jwt jwt,long id){int store=access.currentStoreId(jwt);return view(repository.find(store,id,false));}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public RecPage list(Jwt jwt,Long run,Integer snapshot,RecType type,ReviewStatus status,int page,int size) {
         if(page<0||size<1||size>100)throw new ApiException(400,"page must be >=0 and pageSize in 1..100");
         int store=access.currentStoreId(jwt);if(run!=null)mining.run(store,run);
         long total=repository.count(store,run,snapshot,type,status);
         if(run!=null&&total>MAX_GENERATED_CANDIDATES)throw new ApiException(409,"Rank scope exceeds 10000 candidates; narrow type or reviewStatus filters");
-        var stored=repository.list(store,run,snapshot,type,status,run==null?size:MAX_GENERATED_CANDIDATES,run==null?(long)page*size:0);var cache=new HashMap<String,RecommendationVersionedContracts.EligibilityV2>();
-        var views=new ArrayList<RecView>();
-        var relations=repository.relations(store,stored.stream().map(RecommendationRepository.Stored::id).toList());
+        var stored=repository.list(store,run,snapshot,type,status,run==null?size:MAX_GENERATED_CANDIDATES,run==null?(long)page*size:0);
+        if(stored.isEmpty()||(run!=null&&(long)page*size>=stored.size()))
+            return new RecPage(List.of(),page,size,total,run==null?"CREATED_DESC":"RANKED_WITHIN_SOURCE_RUN");
+
+        var productIds=new LinkedHashSet<Integer>();
+        for(var record:stored)productIds.addAll(record.products());
+        var check=eligibility.forList(store,productIds);
+        var cache=new HashMap<String,EligibilityV2>();
+        var candidates=new ArrayList<Ranked>(stored.size());
+        for(var record:stored) {
+            var current=cache.computeIfAbsent(record.policy().minimumSellableQuantity()+"|"+record.key(),
+                key->check.apply(record.products(),record.policy()));
+            candidates.add(new Ranked(record,current,run==null?null:canonical(record.products())));
+        }
+        if(run!=null)candidates.sort(Comparator.comparingInt((Ranked v)->v.eligibility().status().ordinal())
+            .thenComparing(v->v.record().utility(),Comparator.reverseOrder())
+            .thenComparing(v->v.record().evidence().supportCount(),Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Ranked::canonical).thenComparing(v->v.record().type().name())
+            .thenComparing(v->v.record().anchor(),Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparingLong(v->v.record().id()));
+        int start=run==null?0:(int)((long)page*size);
+        var pageCandidates=candidates.subList(start,Math.min(start+size,candidates.size()));
+        var relations=repository.relations(store,pageCandidates.stream().map(v->v.record().id()).toList());
         var seasons=new HashMap<Integer,List<EndedSeason>>();
-        for(var record:stored)views.add(view(record,null,cache,relations,seasons));
-        if(run!=null)views.sort(Comparator.comparingInt((RecView v)->v.currentEligibility().status().ordinal())
-            .thenComparing(RecView::utility,Comparator.reverseOrder())
-            .thenComparing(v->v.evidence().supportCount(),Comparator.nullsLast(Comparator.reverseOrder()))
-            .thenComparing(v->canonical(v.productIds())).thenComparing(v->v.type().name())
-            .thenComparing(RecView::anchorProductId,Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(RecView::recommendationId));
-        int start=run==null?0:(int)Math.min((long)page*size,views.size()),end=Math.min(start+size,views.size());var items=new ArrayList<RecView>();
-        for(int i=start;i<end;i++)items.add(withRank(views.get(i),run==null?null:i+1));
+        var items=new ArrayList<RecView>(pageCandidates.size());
+        for(int i=0;i<pageCandidates.size();i++) {
+            var candidate=pageCandidates.get(i);
+            items.add(view(candidate.record(),run==null?null:start+i+1,candidate.eligibility(),relations,seasons));
+        }
         return new RecPage(List.copyOf(items),page,size,total,run==null?"CREATED_DESC":"RANKED_WITHIN_SOURCE_RUN");
     }
-    RecView view(RecommendationRepository.Stored record,Integer rank,Map<String,RecommendationVersionedContracts.EligibilityV2> cache) {
-        return view(record,rank,cache,null,new HashMap<>());
+
+    private record Ranked(RecommendationRepository.Stored record,EligibilityV2 eligibility,String canonical) {}
+
+    RecView view(RecommendationRepository.Stored record) {
+        var current=eligibility.check(record.store(),record.products(),record.policy());
+        return view(record,null,current,null,new HashMap<>());
     }
-    private RecView view(RecommendationRepository.Stored record,Integer rank,Map<String,RecommendationVersionedContracts.EligibilityV2> cache,RecommendationRepository.Relations relations,Map<Integer,List<EndedSeason>> seasons) {
-        String key=record.policy().minimumSellableQuantity()+"|"+record.key();
-        var current=cache==null?eligibility.check(record.store(),record.products(),record.policy()):cache.computeIfAbsent(key,k->eligibility.check(record.store(),record.products(),record.policy()));
+
+    private RecView view(RecommendationRepository.Stored record,Integer rank,EligibilityV2 current,RecommendationRepository.Relations relations,Map<Integer,List<EndedSeason>> seasons) {
         var explanations=new ArrayList<>(record.explanation());explanations.addAll(record.eligibility().warnings());explanations.addAll(current.warnings());
         var ended=seasons.computeIfAbsent(record.snapshot(),id->repository.endedSeasons(record.store(),id,current.asOfDate()));
         for(var season:ended)explanations.add("Season "+season.seasonId()+" ("+season.name()+") used by snapshot "+record.snapshot()+" ended on "+season.endDate()+"; regenerate recommendations from a new snapshot if needed (no automatic re-run)");
         return new RecView(record.id(),record.store(),record.snapshot(),record.type(),record.products(),record.anchor(),record.utility(),record.status(),record.version(),record.policy().ruleVersion(),record.policy(),record.evidence(),record.eligibility(),current,!record.eligibility().fingerprint().equals(current.fingerprint()),record.status()==ReviewStatus.APPROVED&&current.status()==EligibilityStatus.ELIGIBLE,relations==null?repository.sources(record.store(),record.id()):relations.sources().getOrDefault(record.id(),List.of()),List.copyOf(explanations),relations==null?repository.history(record.store(),record.id()):relations.history().getOrDefault(record.id(),List.of()),record.reviewer(),record.reviewedAt(),record.reason(),record.createdAt(),rank,!ended.isEmpty(),ended);
     }
-    private static RecView withRank(RecView v,Integer rank){return new RecView(v.recommendationId(),v.storeId(),v.snapshotId(),v.type(),v.productIds(),v.anchorProductId(),v.utility(),v.reviewStatus(),v.version(),v.ruleVersion(),v.policy(),v.evidence(),v.generationEligibility(),v.currentEligibility(),v.inventoryChanged(),v.readyForConsumption(),v.sources(),v.explanation(),v.reviewHistory(),v.reviewedBy(),v.reviewedAt(),v.reviewReason(),v.createdAt(),rank,v.seasonEnded(),v.endedSeasons());}
     private static String canonical(List<Integer> ids){return ids.stream().map(Object::toString).collect(java.util.stream.Collectors.joining(","));}
 }
