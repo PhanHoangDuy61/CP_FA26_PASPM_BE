@@ -12,6 +12,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.edu.fpt.paspm.catalog.product.ProductNameNormalizer;
 import vn.edu.fpt.paspm.deployment.MySqlTestDatabase;
 
 @EnabledIfSystemProperty(named="paspm.test.mysql", matches="true")
@@ -31,10 +32,12 @@ class ProductPersistenceMySqlIntegrationTest extends ProductPersistenceIntegrati
             var outerConnection = org.springframework.jdbc.datasource.DataSourceUtils.getConnection(dataSource);
             CompletableFuture.runAsync(() -> {
                 try (var connection = dataSource.getConnection();var statement = connection.prepareStatement(
-                        "UPDATE product SET name='Independent committed name' WHERE store_id=? AND product_id=?")) {
+                        "UPDATE product SET name=?, name_key=? WHERE store_id=? AND product_id=?")) {
                     assertNotSame(outerConnection,connection);
                     connection.setAutoCommit(false);
-                    statement.setInt(1,store); statement.setInt(2,id);
+                    statement.setString(1,"Independent committed name");
+                    statement.setBytes(2, ProductNameNormalizer.key("Independent committed name"));
+                    statement.setInt(3,store); statement.setInt(4,id);
                     assertEquals(1,statement.executeUpdate());
                     connection.commit();
                 } catch (java.sql.SQLException exception) {

@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.fpt.paspm.catalog.product.ProductNameAlreadyExistsException;
 
 /** Internal write boundary; callers keep their existing JDBC projections. */
 @Repository
@@ -31,7 +32,7 @@ public class ProductMetadataPersistence {
         product.replaceMetadata(name,categoryId,unit,requiresExpiry,sellingPrice,costPrice,status,imageUrl,description);
         em.persist(product);
         // JDBC readbacks do not trigger JPA auto-flush. Surface constraints inside this translated boundary.
-        em.flush();
+        flushNameConstraint();
         String sku = generatedSku(product.id());
         product.assignSku(sku);
         em.flush();
@@ -66,8 +67,27 @@ public class ProductMetadataPersistence {
         // A previous native/JDBC write in the same transaction may have made this managed instance stale.
         em.refresh(product);
         product.replaceMetadata(name,categoryId,unit,requiresExpiry,sellingPrice,costPrice,status,imageUrl,description);
-        em.flush();
+        flushNameConstraint();
         return true;
+    }
+
+    private void flushNameConstraint() {
+        try {
+            em.flush();
+        } catch (RuntimeException exception) {
+            if (isNameKeyConflict(exception)) throw new ProductNameAlreadyExistsException();
+            throw exception;
+        }
+    }
+
+    private static boolean isNameKeyConflict(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "uq_product_store_name_key".equalsIgnoreCase(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean updateImage(int storeId, int id, String url) {
