@@ -53,6 +53,7 @@ class ProductPersistenceIntegrationTest {
     @Autowired TransactionImportService imports;
     @PersistenceContext EntityManager em;
     int store;
+    private final AtomicInteger productSequence = new AtomicInteger();
 
     @BeforeEach void fixture() {
         jdbc.update("INSERT INTO store(name) VALUES (?)", UUID.randomUUID().toString());
@@ -79,7 +80,7 @@ class ProductPersistenceIntegrationTest {
         assertEquals(Set.of("ProductEntity", "CategoryEntity"), entities.stream().map(e -> e.getName()).collect(Collectors.toSet()));
         var entity = entities.stream().filter(e -> e.getName().equals("ProductEntity")).findFirst().orElseThrow();
         assertEquals(Set.of("productId", "storeId", "categoryId", "sku", "name", "unit", "requiresExpiry",
-                "sellingPrice", "costPrice", "status", "imageUrl", "description"),
+                "nameKey", "sellingPrice", "costPrice", "status", "imageUrl", "description"),
                 entity.getAttributes().stream().map(a -> a.getName()).collect(Collectors.toSet()));
         assertTrue(entity.getAttributes().stream().noneMatch(a -> a.isAssociation() || a.isCollection()));
     }
@@ -132,7 +133,7 @@ class ProductPersistenceIntegrationTest {
         int id = transaction().execute(ignored -> {
             var created = create(" COMMIT ");
             assertEquals(String.format(java.util.Locale.ROOT, "SKU-%011d", created.id()), created.sku());
-            assertEquals("Product", created.name());
+            assertEquals("Product 1", created.name());
             assertNull(created.category());
             var batch = batches.create(created.id(), " batch ", Instant.now(), null, 7);
             assertEquals(7, products.find(store, created.id()).stockQuantity());
@@ -190,7 +191,7 @@ class ProductPersistenceIntegrationTest {
             assertEquals(4,batches.find(store,batch).remainingQuantity());
             throw new IllegalStateException("forced failure after both existing rows changed");
         }));
-        assertCommittedProductAndBatch(id,batch,"Product",9);
+        assertCommittedProductAndBatch(id,batch,"Product 1",9);
     }
 
     @Test void metadataUpdatesFlushBeforeJdbcReadbackAndPreserveInventory() {
@@ -257,11 +258,13 @@ class ProductPersistenceIntegrationTest {
         int id = create("STALE").id();
         transaction().executeWithoutResult(ignored -> {
             Object entity = managed(id);
-            jdbc.update("UPDATE product SET name='Native name' WHERE product_id=?", id);
-            assertEquals("Product", ReflectionTestUtils.getField(entity,"name"));
+            jdbc.update("UPDATE product SET name=?, name_key=? WHERE product_id=?",
+                    "Native name", vn.edu.fpt.paspm.catalog.product.ProductNameNormalizer.key("Native name"), id);
+            assertEquals("Product 1", ReflectionTestUtils.getField(entity,"name"));
             em.refresh(entity);
             assertEquals("Native name", ReflectionTestUtils.getField(entity,"name"));
-            jdbc.update("UPDATE product SET name='Second native name',unit='box' WHERE product_id=?",id);
+            jdbc.update("UPDATE product SET name=?, name_key=?, unit='box' WHERE product_id=?",
+                    "Second native name", vn.edu.fpt.paspm.catalog.product.ProductNameNormalizer.key("Second native name"), id);
             // These requested values equal the stale managed snapshot. Refresh must still restore them in SQL.
             assertTrue(products.update(store,id,"Native name",null,"unit",false,
                     new BigDecimal("12.34"),new BigDecimal("2.00"),"ACTIVE"));
@@ -276,7 +279,7 @@ class ProductPersistenceIntegrationTest {
         assertFalse(products.updateStatus(store+1,id,"INACTIVE"));
         assertFalse(products.update(store+1,id,"Foreign",null,"unit",false,
                 BigDecimal.ONE,BigDecimal.ONE,"ACTIVE"));
-        assertEquals("Product",products.find(store,id).name());
+        assertEquals("Product 1",products.find(store,id).name());
         int secondId = create("UNIQUE").id();
         assertNotEquals(sku,products.find(store,secondId).sku());
         assertEquals(sku,products.find(store,id).sku());
@@ -317,7 +320,7 @@ class ProductPersistenceIntegrationTest {
     }
 
     private vn.edu.fpt.paspm.catalog.CatalogContracts.ProductView create(String ignoredLegacySku) {
-        return products.create(store," Product ",null," unit ",false,new BigDecimal("12.34"),
+        return products.create(store," Product " + productSequence.incrementAndGet(),null," unit ",false,new BigDecimal("12.34"),
                 new BigDecimal("2.00"),"ACTIVE");
     }
 
