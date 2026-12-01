@@ -218,7 +218,7 @@ class CatalogIntegrationTest {
         mvc.perform(post("/api/products").header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON).content(product))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PRODUCT_NAME_CONFIRMATION_REQUIRED"));
+                .andExpect(jsonPath("$.code").value("PRODUCT_NAME_ALREADY_EXISTS"));
         mvc.perform(post("/api/products").header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(product.replace("{\"name\":", "{\"sku\":\"SKU-99999999999\",\"name\":")))
@@ -301,7 +301,7 @@ class CatalogIntegrationTest {
         mvc.perform(post("/api/products").header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON).content(confirmed))
                 .andExpect(status().isCreated());
-        String conflictingUpdate = firstProduct.replace("\"name\":\"Fresh Milk\"", "\"name\":\"Fresh Milks\"");
+        String conflictingUpdate = firstProduct.replace("\"name\":\"Fresh Milk\"", "\"name\":\"Fresh Milka\"");
         mvc.perform(put("/api/products/{id}", productId).header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON).content(conflictingUpdate))
                 .andExpect(status().isConflict())
@@ -363,7 +363,7 @@ class CatalogIntegrationTest {
                     .andExpect(jsonPath("$.content[1].id").value(alphaId));
         }
 
-        String tiedName = productBody("SKU-SORTA-00002", "Apple", alphaCategory, "box", false, 1, 1,
+        String tiedName = productBody("SKU-SORTA-00002", "Apple Tie", alphaCategory, "box", false, 1, 1,
                 "ACTIVE", true);
         String tiedResponse = mvc.perform(post("/api/products").header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON).content(tiedName))
