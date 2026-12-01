@@ -20,6 +20,7 @@ ID ngày: `ROC-YYYYMMDD`; ID phiên: `ROC-YYYYMMDD-NNN`. File phiên dùng số 
 
 | Date / timezone | Daily record | Sessions | Scope | Release status |
 |---|---|---:|---|---|
+| 2026-12-01 / Asia/Ho_Chi_Minh | [ROC-20261201](2026-12-01/README.md) | 1 | F06 ranked list performance (002); 001 reserved on checkout fix branch | UNRELEASED |
 | 2026-11-11 / Asia/Ho_Chi_Minh | [ROC-20261111 — thay đổi hôm nay](2026-11-11/README.md) | 4 | F01 implementation, docs F01–F06, record và publication | FEATURE_BRANCH — đã push; merge chờ reconciliation |
 | 2026-11-12 / Asia/Ho_Chi_Minh | [ROC-20261112 — dev reconciliation](2026-11-12/README.md) | 1 | Giữ dev V20, tích hợp V21 và security, verification/Git | MERGED_TO_DEV — code7304e29 pushed; không deploy |
 | 2026-11-15 / Asia/Ho_Chi_Minh | [ROC-20261115 — F07/F08, F05 Checkpoint 1, F03 Weight v2, docs sync](2026-11-15/README.md) | 5 | Merge F07/F08; mining progress, Merchandiser submit; F03 Weight v2 (V25) and consumers; docs sync | F07/F08 MERGED_TO_DEV; F05 + F03 W2 COMMITTED local (5 commits, not pushed); docs sync 005 committed locally on 2026-11-16 at `369dba4` |
