@@ -22,7 +22,10 @@ public final class LayoutContracts {
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record CreateCampaignRequest(
             @NotBlank @Size(max = 150) String name,
-            @NotNull @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer snapshotId,
+            @Schema(types = {"integer", "null"}, description = "The COMPLETED Analysis (mining run id, the id F06 generation uses) the campaign is created from. Required for every new campaign: a missing value is 400 MINING_RUN_REQUIRED. DEC-20261130-04.")
+            @Positive @JsonDeserialize(using = vn.edu.fpt.paspm.common.StrictLongDeserializer.class) Long miningRunId,
+            @Schema(types = {"integer", "null"}, description = "Optional. The Snapshot is resolved from the Analysis; when sent it must equal it, otherwise 400 ANALYSIS_SNAPSHOT_MISMATCH.")
+            @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer snapshotId,
             @NotNull @Size(max = 100) List<@NotNull @Positive Long> recommendationIds) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
@@ -98,12 +101,30 @@ public final class LayoutContracts {
     public record LayoutPolicyView(String utilityScoreLabel, String utilityScoreDefinition,
             String capacityPolicy, List<ZonePolicy> zones) {}
 
-    public record CampaignSummary(long campaignId, int snapshotId, String name, CampaignStatus status,
+    @Schema(description = "The Analysis (COMPLETED mining run) a campaign was created from, with the frozen facts the planner needs to recognise it.")
+    public record AnalysisSummary(long miningRunId, long requestId, int snapshotId, String minUtilMode,
+            BigDecimal minUtilValue, @Schema(types = {"string", "null"}, format = "date-time") Instant completedAt,
+            LocalDate snapshotRangeStart, LocalDate snapshotRangeEnd) {}
+
+    @Schema(description = "One selectable Analysis: a COMPLETED mining run of the Store whose Snapshot is READY.")
+    public record AnalysisOption(long miningRunId, long requestId, int snapshotId, String minUtilMode,
+            BigDecimal minUtilValue, @Schema(types = {"string", "null"}, format = "date-time") Instant completedAt,
+            LocalDate snapshotRangeStart, LocalDate snapshotRangeEnd,
+            @Schema(description = "APPROVED recommendations sourced from this run. Eligibility is not re-checked here; use the options list for that.")
+            int approvedRecommendationCount) {}
+
+    public record CampaignSummary(long campaignId, int snapshotId,
+            @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
+            Long miningRunId, String name, CampaignStatus status,
             long version, Long layoutAId, Long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt, Instant activatedAt,
             Instant endedAt) {}
 
-    public record CampaignView(long campaignId, int snapshotId, String name, CampaignStatus status,
+    public record CampaignView(long campaignId, int snapshotId,
+            @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
+            Long miningRunId,
+            @Schema(description = "Summary of the source Analysis; null for a legacy campaign.", nullable = true)
+            AnalysisSummary analysis, String name, CampaignStatus status,
             long version, long layoutAId, long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt, Instant activatedAt,
             Instant endedAt, List<Long> reportIds) {}
@@ -119,7 +140,9 @@ public final class LayoutContracts {
             @Schema(types = {"integer", "null"}, description = "Actual distinct displayed product count on this comparison side. Null on historical reports without the metric.")
             Integer priorityCoverageDenominator) {}
 
-    public record CampaignReportView(long reportId, long campaignId, int snapshotId, int createdBy,
+    public record CampaignReportView(long reportId, long campaignId, int snapshotId,
+            @Schema(types = {"integer", "null"}, description = "Source Analysis of the campaign; null for a legacy campaign.")
+            Long miningRunId, int createdBy,
             LocalDate rangeStart, LocalDate rangeEnd, String sourceNamespace, String datasetHash,
             int evaluationCount, boolean simulated, String algorithmVersion, Object assumptions,
             List<ReportLayoutView> layouts, Instant createdAt) {}

@@ -60,6 +60,7 @@ class LayoutCampaignIntegrationTest {
     int storeId;
     int foreignStoreId;
     int snapshotId;
+    long runId;
     List<Integer> products;
     String merchantToken;
     String adminToken;
@@ -96,6 +97,7 @@ class LayoutCampaignIntegrationTest {
         transaction(trainingDay, products, new String[] {"10.00", "10.00", "5.00"}, new String[] {"2.00", "4.00", "1.00"});
         transaction(trainingDay, List.of(products.get(1)), new String[] {"10.00"}, new String[] {"4.00"});
         snapshotId = createSnapshot();
+        runId = miningRun(snapshotId, "COMPLETED");
     }
 
     @Test
@@ -127,10 +129,10 @@ class LayoutCampaignIntegrationTest {
         get("/api/layouts/policy", merchantToken).andExpect(status().isOk())
                 .andExpect(jsonPath("$.capacityPolicy").value("UNCONFIGURED_LIMITS_ARE_UNBOUNDED"))
                 .andExpect(jsonPath("$.zones[0].zone").value("BASELINE"))
-                .andExpect(jsonPath("$.zones[0].maxBlocks").value(35))
-                .andExpect(jsonPath("$.zones[0].maxProducts").value(35));
+                .andExpect(jsonPath("$.zones[0].maxBlocks").value(77))
+                .andExpect(jsonPath("$.zones[0].maxProducts").value(77));
         post("/api/campaigns", adminToken,
-                "{\"name\":\"denied\",\"snapshotId\":" + snapshotId + ",\"recommendationIds\":[]}")
+                "{\"name\":\"denied\",\"miningRunId\":" + runId + ",\"recommendationIds\":[]}")
                 .andExpect(status().isForbidden());
     }
 
@@ -342,7 +344,7 @@ class LayoutCampaignIntegrationTest {
         JsonNode paths = openApi.path("paths");
         for (String path : List.of("/api/layouts", "/api/layouts/products", "/api/layouts/{id}/placements", "/api/campaigns",
                 "/api/campaigns/{id}/simulations", "/api/campaigns/{id}/activate",
-                "/api/campaigns/{id}/rollback", "/api/storefront/active-layout")) {
+                "/api/campaigns/{id}/rollback", "/api/storefront/active-layout", "/api/layouts/analyses", "/api/layouts/recommendations")) {
             assertTrue(paths.has(path), "Missing OpenAPI path " + path);
         }
         assertTrue(paths.path("/api/campaigns").path("post").path("responses").has("201"));
@@ -358,6 +360,12 @@ class LayoutCampaignIntegrationTest {
         assertFalse(saveRequest.path("properties").has("recommendationIds"));
         assertTrue(openApi.path("components").path("schemas").has("PlacementRequest"));
         assertTrue(openApi.path("tags").toString().contains("F07 Layouts and F08 Campaigns"));
+        JsonNode create = schemas.path("CreateCampaignRequest").path("properties");
+        assertTrue(create.has("miningRunId") && create.has("snapshotId") && create.has("recommendationIds"));
+        assertTrue(schemas.path("CampaignView").path("properties").has("analysis"));
+        assertTrue(schemas.path("CampaignView").path("properties").path("miningRunId").path("type").toString().contains("null"));
+        assertTrue(schemas.path("CampaignReportView").path("properties").has("miningRunId"));
+        assertTrue(schemas.has("AnalysisOption") && schemas.has("AnalysisSummary"));
     }
 
     @Test
@@ -554,8 +562,8 @@ class LayoutCampaignIntegrationTest {
         JsonNode policy = read(get("/api/layouts/policy", merchantToken).andExpect(status().isOk()));
         var caps = new java.util.HashMap<String, List<Integer>>();
         for (JsonNode zone : policy.path("zones")) caps.put(zone.path("zone").asText(), List.of(zone.path("maxBlocks").asInt(), zone.path("maxProducts").asInt()));
-        assertEquals(java.util.Map.of("BASELINE", List.of(35, 35), "BANNER", List.of(3, 3), "BUNDLE", List.of(4, 16),
-                "CROSS_SELL", List.of(2, 8), "FBT", List.of(2, 8), "PROMOTION", List.of(4, 16)), caps);
+        assertEquals(java.util.Map.of("BASELINE", List.of(77, 77), "BANNER", List.of(5, 5), "BUNDLE", List.of(6, 24),
+                "CROSS_SELL", List.of(3, 12), "FBT", List.of(3, 12), "PROMOTION", List.of(6, 24)), caps);
     }
 
     @Test
@@ -683,6 +691,7 @@ class LayoutCampaignIntegrationTest {
         java.util.Arrays.fill(costs, "3.00");
         transaction(trainingDay, added, prices, costs);
         snapshotId = createSnapshot();
+        runId = miningRun(snapshotId, "COMPLETED");
         var ranked = new ArrayList<Integer>(List.of(products.get(1), products.get(0), products.get(2)));
         ranked.addAll(added);
         return ranked;
@@ -694,17 +703,17 @@ class LayoutCampaignIntegrationTest {
     }
 
     @Test
-    void campaignOnMoreThanThirtyFiveProductsKeepsTheTopKBaselineInFrequencyOrder() throws Exception {
+    void campaignWithFortyProductsKeepsAllProductsWithinTheIncreasedBaselineCapacity() throws Exception {
         List<Integer> ranked = fortyProductSnapshot();
         JsonNode created = createCampaign(List.of());
         long layoutA = created.path("layoutAId").asLong();
         JsonNode baseline = read(get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk()));
-        assertEquals(ranked.subList(0, 35), placementProducts(baseline));
+        assertEquals(ranked, placementProducts(baseline));
         assertTrue(baseline.path("valid").asBoolean());
         JsonNode params = json.readTree(jdbc.queryForObject("SELECT baseline_params FROM storefront_layout WHERE layout_id=?", String.class, layoutA));
         if (params.isTextual()) params = json.readTree(params.asText());
         assertEquals("F07_BASELINE_V2", params.path("ruleVersion").asText());
-        assertEquals(35, params.path("k").asInt());
+        assertEquals(77, params.path("k").asInt());
         assertEquals(40, params.path("candidateProducts").asInt());
         assertEquals("COUNT(DISTINCT transaction_id) DESC, product_id ASC", params.path("ordering").asText());
     }
@@ -712,17 +721,23 @@ class LayoutCampaignIntegrationTest {
     @Test
     void theBaselineCapAppliesOnlyToV2BaselinesSoHistoricalV1LayoutsStayValid() throws Exception {
         List<Integer> ranked = fortyProductSnapshot();
-        long layoutA = createCampaign(List.of()).path("layoutAId").asLong();
-        jdbc.update("""
-                INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,product_id,zone,block_no,position)
-                VALUES (?,?,?,NULL,?,'BASELINE',36,36)
-                """, storeId, layoutA, snapshotId, ranked.get(35));
-        get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(false));
-        jdbc.update("UPDATE storefront_layout SET baseline_params=? WHERE layout_id=?",
-                "{\"ruleVersion\":\"F07_BASELINE_V1\",\"ordering\":\"COUNT(DISTINCT transaction_id) DESC, product_id ASC\",\"score\":\"number of snapshot transactions containing each product\"}", layoutA);
-        get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(true));
+        Integer oldCapacity = layoutPolicy.getMaxProductsByZone().put("BASELINE", 35);
+        try {
+            long layoutA = createCampaign(List.of()).path("layoutAId").asLong();
+            jdbc.update("""
+                    INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,product_id,zone,block_no,position)
+                    VALUES (?,?,?,NULL,?,'BASELINE',36,36)
+                    """, storeId, layoutA, snapshotId, ranked.get(35));
+            get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.valid").value(false));
+            jdbc.update("UPDATE storefront_layout SET baseline_params=? WHERE layout_id=?",
+                    "{\"ruleVersion\":\"F07_BASELINE_V1\",\"ordering\":\"COUNT(DISTINCT transaction_id) DESC, product_id ASC\",\"score\":\"number of snapshot transactions containing each product\"}", layoutA);
+            get("/api/layouts/" + layoutA, merchantToken).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.valid").value(true));
+        } finally {
+            if (oldCapacity == null) layoutPolicy.getMaxProductsByZone().remove("BASELINE");
+            else layoutPolicy.getMaxProductsByZone().put("BASELINE", oldCapacity);
+        }
     }
 
     @Test
@@ -801,7 +816,7 @@ class LayoutCampaignIntegrationTest {
         JsonNode viewA = read(get("/api/layouts/" + created.path("layoutAId").asLong(), merchantToken).andExpect(status().isOk()));
         assertTrue(viewA.path("equalSizeBaselineScore").isNull());
         assertTrue(viewA.path("equalSizeProductCount").isNull());
-        assertCoverage(viewA, "0.057143", 35);
+        assertCoverage(viewA, "0.05", 40);
         assertCoverage(viewB, "0", 8);
 
         // Evaluation: one basket holds only A's 9th product (in A, outside A's top 8), the other only A's 1st product.
@@ -813,9 +828,9 @@ class LayoutCampaignIntegrationTest {
         JsonNode assumptions = report.path("assumptions");
         assertEquals("EQUAL_SIZE_TOP_N_OF_A", assumptions.path("comparisonMode").asText());
         assertEquals(8, assumptions.path("comparedProductCountN").asInt());
-        assertEquals(35, assumptions.path("baselineProductCount").asInt());
+        assertEquals(40, assumptions.path("baselineProductCount").asInt());
         assertEquals(8, assumptions.path("baselineProductsCompared").asInt());
-        assertEquals(35, assumptions.path("baselineK").asInt());
+        assertEquals(77, assumptions.path("baselineK").asInt());
         assertFalse(assumptions.path("nExceedsBaseline").asBoolean());
         JsonNode reportA = report.path("layouts").get(0);
         assertEquals("A", reportA.path("role").asText());
@@ -863,9 +878,234 @@ class LayoutCampaignIntegrationTest {
         }
     }
 
+    // ---- DEC-20261130-04: a campaign is created from one COMPLETED Analysis (mining run) ----
+
+    @Test
+    void campaignIsCreatedFromACompletedAnalysisAndExposesItsProvenance() throws Exception {
+        JsonNode created = createCampaign(List.of());
+        assertEquals(runId, created.path("miningRunId").asLong());
+        assertEquals(snapshotId, created.path("snapshotId").asInt());
+        JsonNode analysis = created.path("analysis");
+        assertEquals(runId, analysis.path("miningRunId").asLong());
+        assertEquals(snapshotId, analysis.path("snapshotId").asInt());
+        assertEquals("PERCENTAGE", analysis.path("minUtilMode").asText());
+        assertDecimal(new BigDecimal("0.5"), analysis.path("minUtilValue").decimalValue());
+        assertEquals(trainingDay.toString(), analysis.path("snapshotRangeStart").asText());
+        assertEquals(trainingDay.toString(), analysis.path("snapshotRangeEnd").asText());
+        assertFalse(analysis.path("completedAt").isNull());
+        assertTrue(analysis.path("requestId").asLong() > 0);
+
+        long campaignId = created.path("campaignId").asLong();
+        assertEquals(runId, campaign(campaignId).path("miningRunId").asLong());
+        assertEquals(runId, jdbc.queryForObject("SELECT source_mining_run_id FROM campaign WHERE campaign_id=?",
+                Long.class, campaignId));
+        JsonNode listed = read(get("/api/campaigns", merchantToken).andExpect(status().isOk()));
+        assertEquals(runId, listed.path("items").get(0).path("miningRunId").asLong());
+        // an explicit, matching snapshotId is accepted
+        post("/api/campaigns", merchantToken, "{\"name\":\"with snapshot\",\"miningRunId\":" + runId
+                + ",\"snapshotId\":" + snapshotId + ",\"recommendationIds\":[]}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.miningRunId").value(runId));
+    }
+
+    @Test
+    void creationRejectsMissingUnknownIncompleteCrossStoreAndMismatchedAnalysis() throws Exception {
+        post("/api/campaigns", merchantToken, "{\"name\":\"legacy body\",\"snapshotId\":" + snapshotId
+                + ",\"recommendationIds\":[]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MINING_RUN_REQUIRED"));
+        post("/api/campaigns", merchantToken, "{\"name\":\"unknown\",\"miningRunId\":987654321,\"recommendationIds\":[]}")
+                .andExpect(status().isNotFound());
+
+        int foreignSnapshot = foreignSnapshot();
+        long foreignRun = miningRun(foreignStoreId, foreignSnapshot, "COMPLETED");
+        post("/api/campaigns", merchantToken, "{\"name\":\"foreign\",\"miningRunId\":" + foreignRun
+                + ",\"recommendationIds\":[]}").andExpect(status().isNotFound());
+
+        for (String runStatus : List.of("RUNNING", "FAILED", "PENDING", "TIMED_OUT")) {
+            long incomplete = miningRun(snapshotId, runStatus);
+            post("/api/campaigns", merchantToken, "{\"name\":\"incomplete\",\"miningRunId\":" + incomplete
+                    + ",\"recommendationIds\":[]}")
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ANALYSIS_NOT_COMPLETED"));
+        }
+
+        int failedSnapshot = failedSnapshot();
+        long onFailedSnapshot = miningRun(failedSnapshot, "COMPLETED");
+        post("/api/campaigns", merchantToken, "{\"name\":\"bad snapshot\",\"miningRunId\":" + onFailedSnapshot
+                + ",\"recommendationIds\":[]}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ANALYSIS_SNAPSHOT_NOT_READY"));
+
+        post("/api/campaigns", merchantToken, "{\"name\":\"mismatch\",\"miningRunId\":" + runId
+                + ",\"snapshotId\":" + failedSnapshot + ",\"recommendationIds\":[]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ANALYSIS_SNAPSHOT_MISMATCH"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM campaign WHERE store_id=?", Integer.class, storeId));
+    }
+
+    @Test
+    void twoAnalysesOnOneSnapshotOnlyOfferAndAcceptTheirOwnApprovedRecommendations() throws Exception {
+        long otherRun = miningRun(snapshotId, "COMPLETED");
+        long own = recommendation(RecType.BUNDLE, List.of(products.get(0), products.get(1)), ReviewStatus.APPROVED, true);
+        long other = recommendation(RecType.BUNDLE, List.of(products.get(1), products.get(2)), ReviewStatus.APPROVED, true,
+                otherRun);
+        long shared = recommendation(RecType.BUNDLE, List.of(products.get(0), products.get(2)), ReviewStatus.APPROVED, true);
+        linkToRun(shared, otherRun);
+        long unsourced = recommendation(RecType.BANNER, List.of(products.get(2)), ReviewStatus.APPROVED, true, null);
+        long pending = recommendation(RecType.FBT, List.of(products.get(0), products.get(2)), ReviewStatus.PENDING_REVIEW, false);
+
+        assertEquals(java.util.Set.of(own, shared), optionIds("miningRunId", runId));
+        assertEquals(java.util.Set.of(other, shared), optionIds("miningRunId", otherRun));
+        assertEquals(java.util.Set.of(own, other, shared, unsourced), optionIds("snapshotId", snapshotId)); // legacy listing
+        assertEquals(java.util.Set.of(own, shared), optionIds2(runId, snapshotId));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/layouts/recommendations")
+                .header("Authorization", bearer(merchantToken)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/layouts/recommendations")
+                .param("miningRunId", String.valueOf(runId)).param("snapshotId", String.valueOf(snapshotId + 1000))
+                .header("Authorization", bearer(merchantToken)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ANALYSIS_SNAPSHOT_MISMATCH"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/layouts/recommendations")
+                .param("miningRunId", "987654321").header("Authorization", bearer(merchantToken)))
+                .andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/layouts/recommendations")
+                .param("miningRunId", String.valueOf(runId)).header("Authorization", bearer(foreignToken)))
+                .andExpect(status().isNotFound());
+
+        // creation: another run's recommendation and an unsourced one are rejected, own and shared are accepted
+        for (long rejected : List.of(other, unsourced)) {
+            post("/api/campaigns", merchantToken, "{\"name\":\"x\",\"miningRunId\":" + runId
+                    + ",\"recommendationIds\":[" + rejected + "]}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("RECOMMENDATION_NOT_FROM_ANALYSIS"));
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM campaign WHERE store_id=?", Integer.class, storeId));
+        post("/api/campaigns", merchantToken, "{\"name\":\"shared\",\"miningRunId\":" + otherRun
+                + ",\"recommendationIds\":[" + shared + "]}").andExpect(status().isCreated());
+
+        // saving placements: same rule on every later save
+        JsonNode created = createCampaign(List.of(own));
+        long layoutB = created.path("layoutBId").asLong();
+        put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(1, other))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOMMENDATION_NOT_FROM_ANALYSIS"));
+        put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(1, own))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(2, shared))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        // a manual placement needs no source run (DEC-20261125-01)
+        put("/api/layouts/" + layoutB + "/placements", merchantToken, placementRequest(3,
+                new int[] {products.get(2)}, new String[] {"BANNER"}, new int[] {1}, new int[] {1}, new Long[] {null}))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+        assertFalse(optionIds("miningRunId", runId).contains(pending));
+    }
+
+    @Test
+    void markReadyPublishAndActivateRefuseARecommendationThatNoLongerBelongsToTheSelectedAnalysis() throws Exception {
+        long own = recommendation(RecType.BUNDLE, List.of(products.get(0), products.get(1)), ReviewStatus.APPROVED, true);
+        for (String step : List.of("ready", "publish")) {
+            JsonNode created = createCampaign(List.of(own));
+            long campaignId = created.path("campaignId").asLong();
+            long layoutB = created.path("layoutBId").asLong();
+            put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(1, own)).andExpect(status().isOk());
+            if (step.equals("publish")) {
+                post("/api/layouts/" + layoutB + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isOk());
+                JsonNode decision = read(put("/api/campaigns/" + campaignId + "/decision", merchantToken,
+                        "{\"expectedVersion\":1,\"decision\":\"CHOOSE_B\"}").andExpect(status().isOk()));
+                jdbc.update("DELETE FROM recommendation_source WHERE recommendation_id=?", own);
+                get("/api/layouts/" + layoutB, merchantToken).andExpect(jsonPath("$.valid").value(false));
+                post("/api/campaigns/" + campaignId + "/publish", merchantToken,
+                        "{\"expectedVersion\":" + decision.path("version").asLong() + "}").andExpect(status().isConflict());
+            } else {
+                jdbc.update("DELETE FROM recommendation_source WHERE recommendation_id=?", own);
+                post("/api/layouts/" + layoutB + "/ready", merchantToken, "{\"expectedVersion\":2}")
+                        .andExpect(status().isConflict());
+            }
+            linkToRun(own, runId); // restore for the next loop iteration
+        }
+    }
+
+    @Test
+    void legacyCampaignWithoutASourceAnalysisKeepsTheSnapshotScopedBehaviour() throws Exception {
+        long otherRun = miningRun(snapshotId, "COMPLETED");
+        long fromOther = recommendation(RecType.BUNDLE, List.of(products.get(0), products.get(1)), ReviewStatus.APPROVED, true,
+                otherRun);
+        JsonNode created = createCampaign(List.of());
+        long campaignId = created.path("campaignId").asLong();
+        long layoutB = created.path("layoutBId").asLong();
+        jdbc.update("UPDATE campaign SET source_mining_run_id=NULL WHERE campaign_id=?", campaignId); // simulate a pre-V35 row
+
+        JsonNode legacy = campaign(campaignId);
+        assertTrue(legacy.has("miningRunId") && legacy.path("miningRunId").isNull());
+        assertTrue(legacy.has("analysis") && legacy.path("analysis").isNull());
+        assertEquals(snapshotId, legacy.path("snapshotId").asInt());
+        JsonNode listed = read(get("/api/campaigns", merchantToken).andExpect(status().isOk()));
+        assertTrue(listed.path("items").get(0).path("miningRunId").isNull());
+        // old rule: any APPROVED same-snapshot recommendation can still be placed and the layout can be marked ready
+        put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(1, fromOther)).andExpect(status().isOk());
+        post("/api/layouts/" + layoutB + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isOk());
+        get("/api/layouts/" + layoutB, merchantToken).andExpect(jsonPath("$.valid").value(true));
+        get("/api/campaigns/" + campaignId + "/reports", merchantToken).andExpect(status().isOk());
+    }
+
+    @Test
+    void analysisListShowsOnlyOwnCompletedAnalysesWithApprovedRecommendationCounts() throws Exception {
+        long second = miningRun(snapshotId, "COMPLETED");
+        miningRun(snapshotId, "FAILED");
+        miningRun(snapshotId, "RUNNING");
+        recommendation(RecType.BUNDLE, List.of(products.get(0), products.get(1)), ReviewStatus.APPROVED, true);
+        recommendation(RecType.BANNER, List.of(products.get(2)), ReviewStatus.APPROVED, true);
+        recommendation(RecType.FBT, List.of(products.get(0), products.get(2)), ReviewStatus.PENDING_REVIEW, false);
+        miningRun(foreignStoreId, foreignSnapshot(), "COMPLETED");
+
+        JsonNode page = read(get("/api/layouts/analyses", merchantToken).andExpect(status().isOk()));
+        assertEquals(2, page.path("totalElements").asInt());
+        JsonNode newest = page.path("items").get(0);
+        assertEquals(second, newest.path("miningRunId").asLong()); // newest first
+        assertEquals(0, newest.path("approvedRecommendationCount").asInt());
+        JsonNode oldest = page.path("items").get(1);
+        assertEquals(runId, oldest.path("miningRunId").asLong());
+        assertEquals(2, oldest.path("approvedRecommendationCount").asInt());
+        assertEquals(snapshotId, oldest.path("snapshotId").asInt());
+        assertEquals("PERCENTAGE", oldest.path("minUtilMode").asText());
+        assertEquals(trainingDay.toString(), oldest.path("snapshotRangeStart").asText());
+        get("/api/layouts/analyses", token("END_CUSTOMER", null)).andExpect(status().isForbidden());
+        get("/api/layouts/analyses", foreignToken).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    private java.util.Set<Long> optionIds(String param, Number value) throws Exception {
+        JsonNode page = read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/layouts/recommendations").param(param, String.valueOf(value))
+                .param("pageSize", "100").header("Authorization", bearer(merchantToken))).andExpect(status().isOk()));
+        var ids = new java.util.HashSet<Long>();
+        page.path("items").forEach(item -> ids.add(item.path("recommendationId").asLong()));
+        return ids;
+    }
+
+    private java.util.Set<Long> optionIds2(long run, int snapshot) throws Exception {
+        JsonNode page = read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/layouts/recommendations").param("miningRunId", String.valueOf(run))
+                .param("snapshotId", String.valueOf(snapshot)).param("pageSize", "100")
+                .header("Authorization", bearer(merchantToken))).andExpect(status().isOk()));
+        var ids = new java.util.HashSet<Long>();
+        page.path("items").forEach(item -> ids.add(item.path("recommendationId").asLong()));
+        return ids;
+    }
+
+    private int foreignSnapshot() {
+        return insertSnapshot(foreignStoreId, "READY");
+    }
+
+    private int failedSnapshot() {
+        return insertSnapshot(storeId, "FAILED");
+    }
+
+    private int insertSnapshot(int store, String snapshotStatus) {
+        jdbc.update("INSERT INTO utility_snapshot(store_id,created_by,range_start,range_end,as_of_date,config_snapshot,source_hash,"
+                + "matrix_hash,total_weighted_utility,rounding_scale,status) VALUES (?,?,?,?,?,'{}',?,?,0,6,?)",
+                store, merchantUserId, trainingDay, trainingDay, trainingDay, UUID.randomUUID().toString().replace("-", "") + "a".repeat(32),
+                UUID.randomUUID().toString().replace("-", "") + "b".repeat(32), snapshotStatus);
+        return jdbc.queryForObject("SELECT MAX(snapshot_id) FROM utility_snapshot", Integer.class);
+    }
+
     private JsonNode createCampaign(List<Long> recommendationIds) throws Exception {
         return read(post("/api/campaigns", merchantToken, json.writeValueAsString(java.util.Map.of(
-                "name", "F07 " + UUID.randomUUID(), "snapshotId", snapshotId,
+                "name", "F07 " + UUID.randomUUID(), "miningRunId", runId,
                 "recommendationIds", recommendationIds)))
                 .andExpect(status().isCreated()));
     }
@@ -892,6 +1132,12 @@ class LayoutCampaignIntegrationTest {
     }
 
     private long recommendation(RecType type, List<Integer> productIds, ReviewStatus status, boolean ready) {
+        return recommendation(type, productIds, status, ready, runId);
+    }
+
+    /** {@code sourceRun == null} inserts a recommendation without any recommendation_source row. */
+    private long recommendation(RecType type, List<Integer> productIds, ReviewStatus status, boolean ready,
+            Long sourceRun) {
         String identity = UUID.randomUUID().toString().replace("-", "") + "a".repeat(32);
         Integer anchor = type == RecType.CROSS_SELL ? productIds.get(0) : null;
         Integer reviewer = status == ReviewStatus.APPROVED ? merchantUserId : null;
@@ -911,7 +1157,36 @@ class LayoutCampaignIntegrationTest {
         }
         when(recommendations.get(any(Jwt.class), eq(id)))
                 .thenReturn(recommendationView(id, type, productIds, status, ready));
+        if (sourceRun != null) linkToRun(id, sourceRun);
         return id;
+    }
+
+    /** Adds a recommendation_source row (with its own pattern) so the recommendation also comes from {@code run}. */
+    private void linkToRun(long recommendationId, long run) {
+        String key = "t" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.update("INSERT INTO high_utility_pattern(store_id,run_id,canonical_key,canonical_hash,utility,utility_spmf,pattern_size) "
+                + "VALUES (?,?,?,?,1,1,1)", storeId, run, key, UUID.randomUUID().toString().replace("-", "") + "e".repeat(32));
+        long pattern = jdbc.queryForObject("SELECT MAX(pattern_id) FROM high_utility_pattern", Long.class);
+        jdbc.update("INSERT INTO recommendation_source(recommendation_id,store_id,run_id,pattern_id,provenance) "
+                + "VALUES (?,?,?,?,'{}')", recommendationId, storeId, run, pattern);
+    }
+
+    private long miningRun(int snapshot, String runStatus) {
+        return miningRun(storeId, snapshot, runStatus);
+    }
+
+    private long miningRun(int store, int snapshot, String runStatus) {
+        String requestStatus = switch (runStatus) { case "COMPLETED" -> "COMPLETED"; case "FAILED" -> "FAILED"; default -> "RUNNING"; };
+        int actor = jdbc.queryForObject("SELECT MIN(created_by) FROM utility_snapshot WHERE snapshot_id=?", Integer.class, snapshot);
+        jdbc.update("INSERT INTO mining_request(store_id,requested_by,utility_snapshot_id,request_key,payload_hash,algorithms,"
+                + "min_util_mode,min_util_value,min_util_spmf,input_snapshot_hash,frozen_input,utility_config_snapshot,status,"
+                + "comparison_status) VALUES (?,?,?,?,?,'HUI_MINER','PERCENTAGE',0.5,1,?,'{}','{}',?,'NOT_REQUESTED')",
+                store, actor, snapshot, UUID.randomUUID().toString(), "c".repeat(64), "d".repeat(64), requestStatus);
+        long request = jdbc.queryForObject("SELECT MAX(request_id) FROM mining_request", Long.class);
+        jdbc.update("INSERT INTO mining_run(store_id,request_id,algorithm,library_version,conversion_version,memory_method,"
+                + "runtime_method,status,completed_at,itemset_count) VALUES (?,?,'HUI_MINER','SPMF_2.67a','TEST','test','test',?,"
+                + "CASE WHEN ?='COMPLETED' THEN CURRENT_TIMESTAMP END,1)", store, request, runStatus, runStatus);
+        return jdbc.queryForObject("SELECT MAX(run_id) FROM mining_run", Long.class);
     }
 
     private void setRecommendation(long id, ReviewStatus status, boolean ready) {

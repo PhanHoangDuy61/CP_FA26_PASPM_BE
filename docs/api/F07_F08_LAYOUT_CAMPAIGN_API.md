@@ -16,13 +16,14 @@ Paged reads use `page` (default `0`, minimum `0`) and `pageSize` (default `20`, 
 |---|---|---|
 | `GET /api/layouts` (`campaignId` optional) | Both | Page of Store layouts |
 | `GET /api/layouts/policy` | Both | Shared zones and configured capacities |
-| `GET /api/layouts/recommendations?snapshotId=…` | Both | Page of currently consumable recommendations for the snapshot |
+| `GET /api/layouts/analyses` | Both | Page of the Store's COMPLETED Analyses (READY Snapshot) a campaign can be created from, newest first |
+| `GET /api/layouts/recommendations?miningRunId=…` | Both | Page of APPROVED, currently consumable recommendations **sourced from that Analysis**. `?snapshotId=…` alone is the legacy snapshot-scoped listing (see Analysis-based campaigns) |
 | `GET /api/layouts/{id}` | Both | Layout with placements, validation, and snapshot utility score |
 | `GET /api/layouts/{id}/preview` | Both | Same current validation/score projection for preview |
 | `PUT /api/layouts/{id}/placements` | Merchandiser | Updated Layout B |
 | `POST /api/layouts/{id}/ready` | Merchandiser | Revalidated Layout B |
 | `GET /api/campaigns` | Both | Page of campaign summaries |
-| `POST /api/campaigns` | Merchandiser | `201`, new DRAFT campaign and A/B layout IDs |
+| `POST /api/campaigns` | Merchandiser | `201`, new DRAFT campaign created from one COMPLETED Analysis (`miningRunId`, **required**) and its A/B layout IDs |
 | `GET /api/campaigns/{id}` | Both | Campaign detail and report IDs |
 | `PUT /api/campaigns/{id}/decision` | Merchandiser | Updated campaign |
 | `POST /api/campaigns/{id}/simulations` | Merchandiser | `201`, immutable simulated report |
@@ -48,10 +49,12 @@ Create a campaign with an immutable baseline A and recommendations for editable 
 ```json
 {
   "name": "Summer display comparison",
-  "snapshotId": 18,
+  "miningRunId": 214,
   "recommendationIds": [401, 405]
 }
 ```
+
+`miningRunId` is **required** (2026-11-30, DEC-20261130-04); `snapshotId` is optional and, when sent, must equal the Snapshot of that Analysis. See "Analysis-based campaigns" below.
 
 Replace all placements in B with individual product placements and provenance using the version returned by the last layout response. `sourceRecommendationId` is nullable for manually added products:
 
@@ -106,14 +109,16 @@ Publish, withdraw, activate, end, and rollback accept `{"expectedVersion": <curr
 
 | Zone | maxBlocks | maxProducts | Environment override |
 |---|---:|---:|---|
-| BANNER | 3 | 3 | `PASPM_LAYOUT_MAX_BLOCKS_BANNER`, `PASPM_LAYOUT_MAX_PRODUCTS_BANNER` |
-| BUNDLE | 4 | 16 | `PASPM_LAYOUT_MAX_BLOCKS_BUNDLE`, `PASPM_LAYOUT_MAX_PRODUCTS_BUNDLE` |
-| CROSS_SELL | 2 | 8 | `PASPM_LAYOUT_MAX_BLOCKS_CROSS_SELL`, `PASPM_LAYOUT_MAX_PRODUCTS_CROSS_SELL` |
-| FBT | 2 | 8 | `PASPM_LAYOUT_MAX_BLOCKS_FBT`, `PASPM_LAYOUT_MAX_PRODUCTS_FBT` |
-| PROMOTION | 4 | 16 | `PASPM_LAYOUT_MAX_BLOCKS_PROMOTION`, `PASPM_LAYOUT_MAX_PRODUCTS_PROMOTION` |
-| BASELINE | 35 | 35 | `PASPM_LAYOUT_MAX_BLOCKS_BASELINE`, `PASPM_LAYOUT_MAX_PRODUCTS_BASELINE` |
+| BANNER | 5 | 5 | `PASPM_LAYOUT_MAX_BLOCKS_BANNER`, `PASPM_LAYOUT_MAX_PRODUCTS_BANNER` |
+| BUNDLE | 6 | 24 | `PASPM_LAYOUT_MAX_BLOCKS_BUNDLE`, `PASPM_LAYOUT_MAX_PRODUCTS_BUNDLE` |
+| CROSS_SELL | 3 | 12 | `PASPM_LAYOUT_MAX_BLOCKS_CROSS_SELL`, `PASPM_LAYOUT_MAX_PRODUCTS_CROSS_SELL` |
+| FBT | 3 | 12 | `PASPM_LAYOUT_MAX_BLOCKS_FBT`, `PASPM_LAYOUT_MAX_PRODUCTS_FBT` |
+| PROMOTION | 6 | 24 | `PASPM_LAYOUT_MAX_BLOCKS_PROMOTION`, `PASPM_LAYOUT_MAX_PRODUCTS_PROMOTION` |
+| BASELINE | 77 | 77 | `PASPM_LAYOUT_MAX_BLOCKS_BASELINE`, `PASPM_LAYOUT_MAX_PRODUCTS_BASELINE` |
 
 A B placement that exceeds a cap is rejected with 400 (`<ZONE> exceeds configured blocks|products capacity <n>`); a stored layout that exceeds one is shown with that validation error and cannot become READY.
+
+The values above supersede the original owner-approved capacities in [DEC-20261119-06](../decisions/2026-11-19/DEC-20261119-06-layout-caps-topk-baseline-equal-size.md), as amended by [DEC-20261201-01](../decisions/2026-12-01/DEC-20261201-01-layout-capacity-77.md). The five editable B zones now allow up to 23 blocks and 77 product placements in aggregate. BASELINE A is capped at 77 blocks/products so a new A can match the maximum B size. Existing campaigns and stored revisions are unchanged.
 
 ## Campaign promotions (2026-11-29, additive)
 
@@ -138,16 +143,77 @@ Update accepts the same fields plus the current `expectedVersion`. The campaign 
 
 Instants are compared in UTC; a storefront offer is effective only while its campaign is ACTIVE and `startsAt <= now < endsAt`. Currency persists at scale 2 and follows the project VND whole-đồng HALF_UP display rule. Existing transaction `unit_price` values remain the actual paid price; promotions never rewrite transactions or change Mining inputs. Offline replay remains simulated historical analysis, not a revenue forecast or evidence that a discount increased sales.
 
-**Baseline A (`F07_BASELINE_V2`)**: a new campaign's A keeps only the top-K snapshot products in the existing frequency order, `K` = BASELINE `maxProducts`; `baseline_params` stores `ruleVersion`, `k` and `candidateProducts`. Campaign creation therefore succeeds for snapshots with more than 35 products. Without a BASELINE cap the V1 behaviour (all products, `F07_BASELINE_V1`) is kept. Existing A layouts are not changed; the BASELINE cap is validated only for V2 baselines.
+**Baseline A (`F07_BASELINE_V2`)**: a new campaign's A keeps only the top-K snapshot products in the existing frequency order, `K` = BASELINE `maxProducts` (77 by default); `baseline_params` stores `ruleVersion`, `k` and `candidateProducts`. Campaign creation therefore succeeds for snapshots with more than 77 products. Without a BASELINE cap the V1 behaviour (all products, `F07_BASELINE_V1`) is kept. Existing A layouts are not changed; the BASELINE cap is validated only for V2 baselines.
 
 **Equal-size simulation (`OFFLINE_REPLAY_V2` and later)**: B is compared with the first N products of A in placement order, N = distinct products in B's revision; when N > |A| all of A is used and `nExceedsBaseline` is `true`. The report's `assumptions` add `comparisonMode: EQUAL_SIZE_TOP_N_OF_A`, `comparisonRule`, `comparedProductCountN`, `baselineProductCount` (|A|), `baselineProductsCompared` (min(N, |A|)), `baselineK` and `nExceedsBaseline`. The A row of the report is A's layout and version, with metrics over that prefix. Reports with `algorithmVersion: OFFLINE_REPLAY_V1` are returned exactly as stored (A measured in full).
 
 **Additive `LayoutView` fields** (layout B only, `null` for A): `equalSizeBaselineScore` — weighted utility score of A's first N products; `equalSizeProductCount` — min(N, |A|). For the F07 "difference vs A" use `weightedUtilityScore(B) − equalSizeBaselineScore(B)`; A's `weightedUtilityScore` remains the full-A score. No field was removed or renamed; no route changed.
 
+## Analysis-based campaigns (2026-11-30, DEC-20261130-04)
+
+A **new** campaign is created from exactly one **COMPLETED Analysis** (a mining run; `miningRunId` is the id F06 generation uses and `GET /api/mining/runs/{runId}` returns). One Snapshot can have several Analyses, so basing a campaign on the Snapshot alone let Layout B mix recommendations of different runs. The run is stored once as `campaign.source_mining_run_id` (Flyway V35) and is **immutable**: no endpoint changes it. The campaign's Snapshot is resolved from the run (`mining_run → mining_request.utility_snapshot_id`); Layout A and Layout B use that Snapshot and the Layout A ranking is unchanged.
+
+**Create validation** (checked in this order; Store scope comes from the JWT):
+
+| Check | Failure | HTTP `code` |
+|---|---|---|
+| `miningRunId` present | `400` | `MINING_RUN_REQUIRED` |
+| Run exists in the caller's Store (a foreign Store's run is indistinguishable from a missing one) | `404` | — |
+| Run `status = COMPLETED` (not PENDING/RUNNING/FAILED/TIMED_OUT) | `409` | `ANALYSIS_NOT_COMPLETED` |
+| The run's Snapshot is `READY` | `409` | `ANALYSIS_SNAPSHOT_NOT_READY` |
+| `snapshotId`, when sent, equals the run's Snapshot | `400` | `ANALYSIS_SNAPSHOT_MISMATCH` |
+| Every id in `recommendationIds` is APPROVED, currently consumable and **sourced from this run** | `409` for the existing snapshot/status/readiness checks, then `400` | `RECOMMENDATION_NOT_FROM_ANALYSIS` |
+
+**Sourced-recommendation rule for Layout B.** A recommendation is accepted for a campaign with a source run when it is APPROVED, currently eligible and has at least one `recommendation_source` row for that run. A recommendation with several source runs is accepted when the selected run is one of them. A recommendation sourced only from another run, or from no run, is refused with `400 RECOMMENDATION_NOT_FROM_ANALYSIS` when creating the campaign or saving placements (`PUT /api/layouts/{id}/placements`), and is reported as a Layout B validation error (`valid:false`, text "Source recommendation does not come from this campaign's Analysis N") so Mark Ready, publish, activate and rollback refuse it with the existing `409`. **Manual product placements** (`sourceRecommendationId:null`) are unchanged and need no run (DEC-20261125-01). Simulation, decision, publish, activate, end and rollback are otherwise unchanged.
+
+**`GET /api/layouts/analyses?page=0&pageSize=20`** (both roles) returns `{items,page,pageSize,totalElements}` of the Store's COMPLETED runs whose Snapshot is READY, newest run first. Use it for the Analysis picker:
+
+```json
+{
+  "items": [{
+    "miningRunId": 214, "requestId": 120, "snapshotId": 18,
+    "minUtilMode": "PERCENTAGE", "minUtilValue": 0.5,
+    "completedAt": "2026-11-30T03:14:07Z",
+    "snapshotRangeStart": "2026-01-01", "snapshotRangeEnd": "2026-10-31",
+    "approvedRecommendationCount": 7
+  }],
+  "page": 0, "pageSize": 20, "totalElements": 1
+}
+```
+
+`approvedRecommendationCount` counts APPROVED recommendations sourced from the run; it does not re-check eligibility (the options list does).
+
+**`GET /api/layouts/recommendations`** accepts `miningRunId` and/or `snapshotId` (plus `page`, `pageSize`):
+
+- `miningRunId` — only APPROVED, currently consumable recommendations sourced from that run. The run goes through the same checks as creation (`404`, `409 ANALYSIS_NOT_COMPLETED`, `409 ANALYSIS_SNAPSHOT_NOT_READY`).
+- `miningRunId` + `snapshotId` — `snapshotId` must match the run's Snapshot, otherwise `400 ANALYSIS_SNAPSHOT_MISMATCH`.
+- `snapshotId` only — **legacy** snapshot-scoped listing of every APPROVED, consumable recommendation of the Snapshot (any run). Keep it only for legacy campaigns; do not use it to fill a new campaign.
+- neither — `400 ANALYSIS_OR_SNAPSHOT_REQUIRED`.
+
+**Response fields (additive).** `CampaignView` (create, get, list) and `CampaignSummary` (active-layout projection) add `miningRunId` (integer or `null`); `CampaignView` adds `analysis` (object or `null`); `CampaignReportView` adds `miningRunId`. `analysis` carries `miningRunId`, `requestId`, `snapshotId`, `minUtilMode`, `minUtilValue`, `completedAt`, `snapshotRangeStart`, `snapshotRangeEnd`.
+
+```json
+{
+  "campaignId": 31, "snapshotId": 18, "miningRunId": 214,
+  "analysis": {
+    "miningRunId": 214, "requestId": 120, "snapshotId": 18,
+    "minUtilMode": "PERCENTAGE", "minUtilValue": 0.5,
+    "completedAt": "2026-11-30T03:14:07Z",
+    "snapshotRangeStart": "2026-01-01", "snapshotRangeEnd": "2026-10-31"
+  },
+  "name": "Summer display comparison", "status": "DRAFT", "version": 1,
+  "layoutAId": 91, "layoutBId": 92
+}
+```
+
+**Legacy campaigns.** Campaigns created before V35 keep `source_mining_run_id = NULL`; provenance is never inferred or back-filled. The API returns `miningRunId: null` and `analysis: null`; the frontend labels them "Legacy (no Analysis source)". They keep the old snapshot-scoped behaviour: any APPROVED recommendation of the same Snapshot may be placed (no source-run check), and viewing, editing, simulation, reports, lifecycle and the storefront projection are unchanged.
+
+**Breaking change for creation.** `POST /api/campaigns` previously required `snapshotId`. A body with only `snapshotId` now returns `400 MINING_RUN_REQUIRED`; the frontend must send `miningRunId`. All other changes are additive.
+
 ## Layout rules and utility
 
 - Baseline A is generated deterministically from the campaign snapshot by the number of distinct snapshot transactions containing each product, descending; ties are ordered by `product_id` ascending. A is read-only; placement or READY requests on A return 409. This is the frequency baseline defined for the F08 comparison, not a weighted-utility ranking.
-- B placements contain individual products. A sourced placement's recommendation must be in the same Store and snapshot and `reviewStatus=APPROVED`; the placed product must belong to that recommendation. The aggregate F06 `readyForConsumption` flag is not used to invalidate every placement in that recommendation; at save/READY, each placed product is evaluated independently for eligibility. Manual placements use `sourceRecommendationId:null`, must be in the snapshot and active, and must have at least 1 sellable unit.
+- B placements contain individual products. A sourced placement's recommendation must be in the same Store and snapshot, `reviewStatus=APPROVED`, and (for a campaign created from an Analysis) have a `recommendation_source` row for the campaign's `miningRunId`; the placed product must belong to that recommendation. The aggregate F06 `readyForConsumption` flag is not used to invalidate every placement in that recommendation; at save/READY, each placed product is evaluated independently for eligibility. Manual placements use `sourceRecommendationId:null`, must be in the snapshot and active, and must have at least 1 sellable unit.
 - A product may appear only once in a layout. A block that later loses eligibility remains visible and is marked invalid; preview exposes validation errors and READY/publish/activate are blocked until corrected. Eligibility is rechecked at these actions.
 - Zone names map to recommendation types. Capacities are shared policy, exposed by `GET /api/layouts/policy`, and configured with `paspm.layout.max-blocks-by-zone` / `paspm.layout.max-products-by-zone`. An absent cap is unbounded; this implementation invents no default capacity.
 - A layout utility score is the sum of `utility_matrix_item.weighted_utility` for distinct displayed products in the same snapshot. Itemset/recommendation utility is not added. The label is “Weighted utility (snapshot)”; it is not revenue or actual profit.
@@ -173,6 +239,7 @@ Example report excerpt (Layout A row, illustrative IDs and values):
   "reportId": 72,
   "campaignId": 31,
   "snapshotId": 18,
+  "miningRunId": 214,
   "createdBy": 9,
   "rangeStart": "2026-01-01",
   "rangeEnd": "2026-01-31",
