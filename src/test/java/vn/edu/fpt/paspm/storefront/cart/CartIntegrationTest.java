@@ -40,6 +40,7 @@ import vn.edu.fpt.paspm.utility.UtilityTimeZone;
 })
 @AutoConfigureMockMvc
 class CartIntegrationTest {
+    @Autowired org.springframework.context.ApplicationContext applicationContext;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -275,6 +276,34 @@ class CartIntegrationTest {
         call(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].quantity").value(2));
         assertEquals(2, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
                 Integer.class, stocked));
+    }
+
+    @Test
+    void historicalSingletonIsNotPurchasableButItsProductCanStillBePurchased() throws Exception {
+        int productId = product(storeId, false);
+        batch(productId, 10, "ACTIVE", null);
+        Block block = activeBlock(List.of(productId));
+        String historicalKey = vn.edu.fpt.paspm.storefront.LegacyBundleTestKey.encode(applicationContext, storeId, block.campaign(), block.layout());
+        var home = json.readTree(mvc.perform(get(base.substring(0, base.length() - "/cart".length()) + "/home"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertFalse(home.path("zones").findValuesAsText("name").contains("BUNDLE"));
+        bundle(historicalKey, 0).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUNDLE_UNAVAILABLE"));
+        var member = java.util.Map.of("zone", "BUNDLE", "blockNo", 1, "productId", productId);
+        // A repeated Product in historical revision bytes does not count as two products.
+        String duplicateBytes = json.writeValueAsString(List.of(member, member));
+        jdbc.update("UPDATE storefront_layout_revision SET placements_json=? WHERE layout_id=? AND version=1",
+                duplicateBytes, block.layout());
+        bundle(historicalKey, 0).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUNDLE_UNAVAILABLE"));
+        assertEquals(json.valueToTree(List.of(member, member)),
+                applicationContext.getBean(vn.edu.fpt.paspm.utility.UtilitySettingsRepository.class).read(
+                        jdbc.queryForObject("SELECT placements_json FROM storefront_layout_revision WHERE layout_id=?",
+                                String.class, block.layout()), com.fasterxml.jackson.databind.JsonNode.class));
+        assertEquals(0, count("storefront_event"));
+        call(post(base + "/items").header("If-Match", tag(0)).contentType("application/json")
+                .content("{\"productId\":" + productId + ",\"quantity\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].productId").value(productId));
     }
 
     @Test
@@ -639,6 +668,8 @@ class CartIntegrationTest {
     }
 
     private Block activeBlock(List<Integer> products) {
+        var placements = products.stream()
+                .map(id -> java.util.Map.of("zone", "BUNDLE", "blockNo", 1, "productId", id)).toList();
         int actor = users.createPendingUser("Test merchandiser", UUID.randomUUID() + "@example.test",
                 "MERCHANDISER", storeId, null, null).id();
         LocalDate asOf = timeZone.today().minusDays(1);
@@ -658,8 +689,8 @@ class CartIntegrationTest {
         long layout = jdbc.queryForObject("SELECT layout_id FROM storefront_layout WHERE store_id=?", Long.class, storeId);
         jdbc.update("""
                 INSERT INTO storefront_layout_revision(store_id,layout_id,version,placements_json,content_sha256,created_by)
-                VALUES (?,?,1,'[]',?,?)
-                """, storeId, layout, "c".repeat(64), actor);
+                VALUES (?,?,1,?,?,?)
+                """, storeId, layout, json.valueToTree(placements).toString(), "c".repeat(64), actor);
         jdbc.update("""
                 UPDATE campaign SET layout_b_id=?,selected_layout_id=?,decision='CHOOSE_B',status='ACTIVE'
                 WHERE campaign_id=?

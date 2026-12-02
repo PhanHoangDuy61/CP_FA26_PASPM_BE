@@ -152,15 +152,21 @@ public class StorefrontService {
                     ignored -> new ArrayList<>()).add(row);
         }
 
+        Map<Integer, List<Integer>> revisionBundles = "B".equals(active.role())
+                ? repository.revisionBundles(store.id(), active.layoutId(), active.layoutVersion()) : Map.of();
         for (Map.Entry<LayoutBlockKey, List<PlacementRow>> entry : layoutBlocks.entrySet()) {
             List<PlacementRow> block = entry.getValue();
             PlacementRow first = block.get(0);
             boolean purchasable = "B".equals(active.role()) && "BUNDLE".equals(first.zone());
+            List<Integer> members = revisionBundles.getOrDefault(first.blockNo(), List.of());
+            if (purchasable && !LayoutRules.hasDistinctBundleProducts(members)) continue;
             List<ProductCard> products = new ArrayList<>();
             for (PlacementRow row : block) {
                 if (purchasable) {
                     AvailabilityRow value = availability.get(row.productId());
-                    if (publicProduct(row, value)) products.add(card(row, value, promotions.get(row.productId())));
+                    if (members.contains(row.productId()) && publicProduct(row, value)) {
+                        products.add(card(row, value, promotions.get(row.productId())));
+                    }
                     continue;
                 }
                 RecommendationRow recommendation = row.recommendationId() == null

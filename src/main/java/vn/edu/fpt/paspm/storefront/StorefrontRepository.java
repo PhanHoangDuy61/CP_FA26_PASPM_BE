@@ -1,5 +1,6 @@
 package vn.edu.fpt.paspm.storefront;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
@@ -15,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import vn.edu.fpt.paspm.catalog.store.StoreImageUrls;
+import vn.edu.fpt.paspm.utility.UtilitySettingsRepository;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.PublicStore;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.StoreSummary;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.PromotionOffer;
@@ -24,8 +26,11 @@ public class StorefrontRepository {
     private static final int ID_CHUNK_SIZE = 500;
     private final JdbcTemplate jdbc;
 
-    public StorefrontRepository(JdbcTemplate jdbc) {
+    private final UtilitySettingsRepository json;
+
+    public StorefrontRepository(JdbcTemplate jdbc, UtilitySettingsRepository json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     public record StoreRow(int id, String slug, String name, String iconKey, String bannerKey) {
@@ -316,13 +321,23 @@ public class StorefrontRepository {
         }, storeId, layoutId);
     }
 
-    List<Integer> bundleProducts(int storeId, long layoutId, long version, int blockNo) {
-        return jdbc.queryForList("""
-                SELECT p.product_id FROM layout_placement p
-                JOIN storefront_layout_revision r ON r.store_id=p.store_id AND r.layout_id=p.layout_id
-                WHERE p.store_id=? AND p.layout_id=? AND r.version=? AND p.zone='BUNDLE' AND p.block_no=?
-                ORDER BY p.position,p.product_id
-                """, Integer.class, storeId, layoutId, version, blockNo);
+    Map<Integer, List<Integer>> revisionBundles(int storeId, long layoutId, long version) {
+        var revisions = jdbc.queryForList("""
+                SELECT placements_json FROM storefront_layout_revision
+                WHERE store_id=? AND layout_id=? AND version=?
+                """, String.class, storeId, layoutId, version);
+        if (revisions.isEmpty()) return Map.of();
+        var blocks = new LinkedHashMap<Integer, List<Integer>>();
+        for (JsonNode row : json.read(revisions.get(0), JsonNode.class)) {
+            if ("BUNDLE".equals(row.path("zone").asText())) {
+                int productId = row.path("productId").asInt();
+                int blockNo = row.path("blockNo").asInt();
+                if (productId > 0 && blockNo > 0) {
+                    blocks.computeIfAbsent(blockNo, ignored -> new ArrayList<>()).add(productId);
+                }
+            }
+        }
+        return blocks;
     }
 
     List<RecommendationRow> approvedBundleCandidates(int storeId, int snapshotId, String canonicalKey) {

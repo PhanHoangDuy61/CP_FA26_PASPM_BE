@@ -15923,7 +15923,7 @@
           },
           "bundleKey" : {
             "type" : "string",
-            "description" : "Opaque F10 key, present only for a BUNDLE block on the active selected Layout B"
+            "description" : "Opaque F10 key for a BUNDLE with at least two distinct Products in the active selected Layout B revision"
           },
           "promotion": {
             "$ref": "#/components/schemas/PromotionOffer"
