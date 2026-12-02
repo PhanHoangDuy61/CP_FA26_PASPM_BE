@@ -21,14 +21,14 @@ GROUPS = {
                 "StoreMigrationV27Test", "StoreInactiveGuardHttpTest", "StoreAdministrationHttpTest", "StoreProfileHttpTest",
                 "StoreImageHttpTest", "ProductImageHttpTest", "LocalMediaStorageTest", "MediaFileMissingHttpTest",
                 "LayoutCampaignIntegrationTest", "PromotionPricingTest", "CartIntegrationTest", "DashboardIntegrationTest",
-                "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest",
+                "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest", "CampaignSourceRunV35MigrationTest",
                 "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
     "mysql": ["SessionMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
               "RecommendationMigrationTest", "TransactionImportMySqlIntegrationTest",
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
-              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest"],
+              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CampaignSourceRunV35MySqlTest"],
 }
 
 if __name__ == "__main__":

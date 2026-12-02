@@ -21,7 +21,8 @@ public class RecommendationReviewService {
         if(next!=ReviewStatus.APPROVED&&next!=ReviewStatus.REJECTED)throw new ApiException(400,"Invalid review transition");
         var current=eligibility.check(store,rec.products(),rec.policy());
         if(next==ReviewStatus.APPROVED&&current.status()!=EligibilityStatus.ELIGIBLE)throw new ApiException(409,"Current product inventory is ineligible or requires recheck");
-        repository.review(rec,auth.current(jwt).id(),request,next,current);
+        String reason=request.reason()==null?null:request.reason().trim();
+        repository.review(rec,auth.current(jwt).id(),reason,next,current);
         return queries.view(repository.find(store,id,false),null,null);
     }
 }

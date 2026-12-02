@@ -57,6 +57,14 @@ public class ProductRepository {
                 """, (rs, row) -> rs.getString("name"), storeId, excludedProductId);
     }
 
+    /** Serializes Product name changes for one Store; the unique index remains the final integrity guard. */
+    public void lockStoreForNameWrite(int storeId) {
+        if (jdbc.query("SELECT store_id FROM store WHERE store_id=? FOR UPDATE",
+                (rs, row) -> rs.getInt(1), storeId).isEmpty()) {
+            throw new ApiException(404, "Store not found");
+        }
+    }
+
     public ProductPage search(int storeId, String search, Integer categoryId, String status,
                               int page, int pageSize, String sortColumn, String direction) {
         // deleted products are excluded in the WHERE shared by the COUNT and the LIMIT/OFFSET query, i.e. before pagination
@@ -193,7 +201,7 @@ public class ProductRepository {
     /** The row stays. status=INACTIVE in the same statement keeps F03/F06/F07 treating it as not sellable. */
     public boolean softDelete(int storeId, int productId, int actorUserId) {
         return jdbc.update("""
-                UPDATE product SET deleted_at=CURRENT_TIMESTAMP, deleted_by=?, status='INACTIVE'
+                UPDATE product SET deleted_at=CURRENT_TIMESTAMP, deleted_by=?, status='INACTIVE', name_key=NULL
                 WHERE store_id=? AND product_id=? AND deleted_at IS NULL
                 """, actorUserId, storeId, productId) == 1;
     }

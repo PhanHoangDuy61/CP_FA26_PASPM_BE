@@ -66,7 +66,7 @@ New expiry tests5 trên H2 và5 trên MySQL, cộng regression binary calculator
 
 ## F. Approval workflow
 
-PENDING_REVIEW→APPROVED hoặc REJECTED, Merchandiser của Store hiện tại; reason bắt buộc, expectedVersion, actor/time và old/new-state history. Khóa row + CAS bảo đảm một winner khi hai request review đồng thời. Approval kiểm tra lại tồn bán được; thiếu expiry metadata hoặc không đủ tồn trả409. Không có API reopen.
+PENDING_REVIEW→APPROVED hoặc REJECTED, Merchandiser của Store hiện tại; expectedVersion bắt buộc, reason tùy chọn (nếu có phải không rỗng và tối đa 1000 ký tự), actor/time và old/new-state history. Khóa row + CAS bảo đảm một winner khi hai request review đồng thời. Approval kiểm tra lại tồn bán được; thiếu expiry metadata hoặc không đủ tồn trả409. Không có API reopen.
 
 UI09/UI10 chứng minh APPROVED/version2/history1 persisted; UI11/UI12 chứng minh REJECTED persisted; UI13 chặn reopen; UI18 chặn StoreAdmin; UI19/20 chặn cross-Store. Approved record vẫn giữ review status sau khi hàng đổi nhưng readyForConsumption=false khi không còn eligible. GET detail là check cho downstream; không reserve hàng và phải recheck khi activate/fulfill.
 
@@ -77,7 +77,7 @@ Thêm duy nhất `V10__f06_recommendations.sql`:
 - recommendation: candidate, snapshot/Store, type/anchor, identity, utility/evidence/policy/initial eligibility, explanation, review/version.
 - recommendation_item: Products thuộc candidate, composite Store FK.
 - recommendation_source: đầy đủ source run/pattern/provenance, composite Store FK.
-- recommendation_review_history: transition/actor/reason/time/version/eligibility check bất biến.
+- recommendation_review_history: transition/actor/optional reason/time/version/eligibility check bất biến; reason null không làm mất dòng lịch sử.
 
 Unique identity/history version, CHECK type/state/anchor/review fields/nonnegative values và13 FK. ERD mới nhất được cập nhật conceptual, logical annex và F06 logical zoom; F03 zoom và các entity/quan hệ F03/F05 giữ nguyên. XML/column/type/FK checks PASS; rendered visual QA NOT RUN.
 

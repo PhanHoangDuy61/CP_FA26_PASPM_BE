@@ -111,7 +111,7 @@ sequenceDiagram
   W->>W: build input, int32 guard, run EFIM (child JVM)
   W->>DB: run + patterns, stages QUEUED→RUNNING→SAVING→COMPLETED
   ME->>API: generate recommendations (runId, types)
-  ME->>API: approve/reject (expectedVersion, reason)
+  ME->>API: approve/reject (expectedVersion, optional reason)
   ME->>API: create campaign (A baseline + B), edit B, ready
   ME->>API: simulate (offline replay) → report
   ME->>API: decide + publish
@@ -153,6 +153,9 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V32 | Adds `PROMOTION` to the placement zone constraint and creates Store/campaign/layout-scoped `campaign_promotion`, including frozen reference price/cost/final price, effective period, version and below-cost audit |
 | V33 | Adds `shopping_cart_bundle_group` and `shopping_cart_bundle_component` to persist each bundle-add attempt, per-component contribution, exact layout revision and optional promotion |
 | V34 | F12 checkout quotes, order snapshots/items/status history, FEFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
+| V35 | F07/F08 `campaign.source_mining_run_id` (nullable, immutable by code) with the Store-safe FK `(store_id, source_mining_run_id) → mining_run(store_id, run_id)` and `ix_campaign_source_run`; legacy campaigns stay NULL — DEC-20261130-04 |
+| V36 *(Java)* | F06 allows nullable review reason on finalized recommendations and review history; reviewer, time, status, version and eligibility evidence remain required/preserved |
+| V37 *(Java)* | F02 persists a normalized Product name key, backfills live Products, and adds unique `(store_id, name_key)`; soft-deleted Products have a NULL key and release the name — DEC-20261201-03 |
 
 ### 5.2 Tables
 
@@ -236,9 +239,10 @@ flowchart LR
 
 ### 6.4 Layout and campaign (F07/F08)
 
-- **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 35; older V1 layouts hold every product).
+- **Campaign source.** A new campaign is created from one COMPLETED Analysis: `campaign.source_mining_run_id` → `mining_run` → `mining_request.utility_snapshot_id` resolves the Snapshot. Layout B placements with a source recommendation must have a `recommendation_source` row for that run (checked on create, every placement save, and in the layout validation that Mark Ready, publish and activate use). `source_mining_run_id` is NULL for legacy campaigns, which keep the snapshot-scoped rule (DEC-20261130-04).
+- **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 77 by default; existing layouts keep their stored products).
 - **Layout B** is built per product with optional F06 provenance, within the configured zone capacities. One source recommendation may be split across placements, and manual placement source is null. F06 evidence and Layout A are immutable.
-- **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 3/3, BUNDLE 4/16, CROSS_SELL 2/8, FBT 2/8, PROMOTION 4/16, BASELINE 35/35 blocks/products.
+- **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 5/5, BUNDLE 6/24, CROSS_SELL 3/12, FBT 3/12, PROMOTION 6/24, BASELINE 77/77 blocks/products (DEC-20261201-01).
 - **Score** = Σ weighted utility of the distinct products shown.
 - **Simulation** runs only on a DRAFT campaign. It replays later eligible transactions that are not in the snapshot, and stores the dataset hash, the transaction ids and the assumptions. Since PR #22 (`OFFLINE_REPLAY_V2`), B is compared with the top-N prefix of A, where N = products in B.
 - **Activation** locks the Store row, rechecks validity, ends the previously active campaign and records history.

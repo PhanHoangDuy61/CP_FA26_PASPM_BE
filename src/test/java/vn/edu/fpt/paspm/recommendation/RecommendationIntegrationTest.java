@@ -289,6 +289,10 @@ class RecommendationIntegrationTest {
         assertTrue(spec.path("components").path("schemas").path("FefoEvidence").path("properties").has("riskQuantity"));
         assertTrue(spec.path("components").path("schemas").path("RecExpiryBatch").path("properties").has("pushDay"));
         for(String request:List.of("RecGenerateRequest","RecPolicyRequest","RecReviewRequest"))assertEquals(false,spec.path("components").path("schemas").path(request).path("additionalProperties").asBoolean(true),request);
+        JsonNode reviewSchema=spec.path("components").path("schemas").path("RecReviewRequest");
+        assertTrue(reviewSchema.path("required").toString().contains("expectedVersion"));
+        assertFalse(reviewSchema.path("required").toString().contains("reason"));
+        assertTrue(spec.path("components").path("schemas").path("RecReview").path("properties").path("reason").path("type").toString().contains("null"));
         if(System.getProperty("paspm.f06.export-dir")!=null) {
             java.nio.file.Path dir=java.nio.file.Path.of(System.getProperty("paspm.f06.export-dir"));java.nio.file.Files.createDirectories(dir);java.nio.file.Files.writeString(dir.resolve("openapi.json"),spec.toPrettyString());
         }

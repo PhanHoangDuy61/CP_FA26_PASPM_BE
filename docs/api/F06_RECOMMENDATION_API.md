@@ -27,10 +27,10 @@ Both pages require page >= 0, pageSize 1..100. Expiry rejects `asOfDate` with 40
 
 ## Request contracts
 
-All listed properties are required and non-null. IDs/versions must be positive JSON integer tokens; quoted numbers and fractional numbers are invalid. Integer configuration fields likewise require integer tokens.
+Properties are required and non-null unless specifically marked optional or nullable below. IDs/versions must be positive JSON integer tokens; quoted numbers and fractional numbers are invalid. Integer configuration fields likewise require integer tokens.
 
 - `RecGenerateRequest`: `miningRunId:int64`; `types:RecType[]`, 1..4 unique values. RecType = `BUNDLE | CROSS_SELL | FBT | BANNER`.
-- `RecReviewRequest`: `expectedVersion:int64`; `reason:string`, nonblank and max 1000 characters.
+- `RecReviewRequest`: `expectedVersion:int64` required; `reason:string | null` optional. When supplied, it must contain a non-whitespace character and be at most 1000 characters. Omitted and explicit `null` are accepted; blank strings are rejected.
 - `RecPolicyRequest`: `expectedVersion:int64`; `maxBundleSize:int32` 2..256; `minSupportCount:int32` >=1; `minSupportRatio:decimal` and `minConfidence:decimal` each 0..1 inclusive, at most six fractional digits; `minimumSellableQuantity:int32` >=1. PUT replaces the full configuration using the version read from GET, rather than patching selected properties.
 
 Illustrative requests (IDs must be replaced with actual own-Store results):
@@ -41,6 +41,12 @@ Illustrative requests (IDs must be replaced with actual own-Store results):
 
 ```json
 {"expectedVersion":1,"reason":"Reviewed evidence and current sellable stock"}
+```
+
+The reason may be omitted or sent as `null` for a quick review:
+
+```json
+{"expectedVersion":1}
 ```
 
 ```json
@@ -101,7 +107,7 @@ interface RecGenerationResult {
 }
 interface RecReview {
   oldStatus: ReviewStatus; newStatus: ReviewStatus; reviewedBy: Int32;
-  reviewedAt: Instant; reason: string; resultingVersion: Int64;
+  reviewedAt: Instant; reason: string | null; resultingVersion: Int64;
   eligibilityCheck: RecEligibility;
 }
 interface RecView {
@@ -158,7 +164,7 @@ Generation captures generationEligibility. GET list/detail rechecks currentEligi
 
 ## Review, concurrency and downstream safety
 
-Only PENDING_REVIEW can become APPROVED or REJECTED. Review uses a locked current row plus compare-and-set version/state update; expectedVersion must match. Approval performs a fresh eligibility check and fails if not ELIGIBLE. Rejection remains possible with ineligible inventory. Successful review increments version, persists actor/time/reason and the check in append-only reviewHistory. No reopening, editing a final review, or rewriting history API exists.
+Only PENDING_REVIEW can become APPROVED or REJECTED. Review uses a locked current row plus compare-and-set version/state update; expectedVersion must match. Approval performs a fresh eligibility check and fails if not ELIGIBLE. Rejection remains possible with ineligible inventory. Successful review increments version and persists actor, time, optional reason, and eligibility check in append-only reviewHistory. Existing reasons remain unchanged; a null reason does not omit the history entry. No reopening, editing a final review, or rewriting history API exists.
 
 Downstream must GET `/api/recommendations/{id}` immediately before use and require **reviewStatus=APPROVED AND readyForConsumption=true**. Ready is true only when APPROVED and currently ELIGIBLE. An approved candidate can later become unready without losing its historical approval. Recheck again during real activation/fulfillment: the response reserves no inventory. Generation/review never publishes, creates a campaign, changes a discount, activates anything, or mutates stock.
 

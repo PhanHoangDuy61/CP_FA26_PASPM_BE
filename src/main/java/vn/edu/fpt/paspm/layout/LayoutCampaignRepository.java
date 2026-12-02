@@ -33,7 +33,7 @@ public class LayoutCampaignRepository {
         this.json = json;
     }
 
-    public record CampaignRow(long id, int storeId, int snapshotId, String name, CampaignStatus status,
+    public record CampaignRow(long id, int storeId, int snapshotId, Long sourceMiningRunId, String name, CampaignStatus status,
             long version, Long layoutAId, Long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt,
             Instant activatedAt, Instant endedAt) {}
@@ -47,7 +47,7 @@ public class LayoutCampaignRepository {
     public record SnapshotProductRow(int productId, String sku, String productName, String productStatus,
             boolean deleted, BigDecimal snapshotWeightedUtility) {}
 
-    public record ReportRow(long reportId, long campaignId, int snapshotId, LocalDate rangeStart,
+    public record ReportRow(long reportId, long campaignId, int snapshotId, Long sourceMiningRunId, LocalDate rangeStart,
             LocalDate rangeEnd, int createdBy, String sourceNamespace, String datasetHash, int evaluationCount,
             boolean simulated, String algorithmVersion, String assumptions, Instant createdAt) {}
 
@@ -56,6 +56,17 @@ public class LayoutCampaignRepository {
             BigDecimal utilityNumerator, BigDecimal utilityDenominator,
             BigDecimal priorityCoverage, Integer priorityCoverageDenominator) {}
 
+    public record AnalysisRow(long runId, long requestId, int snapshotId, String runStatus, String snapshotStatus,
+            String minUtilMode, BigDecimal minUtilValue, Instant completedAt, LocalDate rangeStart, LocalDate rangeEnd) {}
+
+    private static final String ANALYSIS_SELECT = "SELECT r.run_id,r.request_id,q.utility_snapshot_id,r.status AS run_status,"
+            + "s.status AS snapshot_status,q.min_util_mode,q.min_util_value,r.completed_at,s.range_start,s.range_end "
+            + "FROM mining_run r JOIN mining_request q ON q.store_id=r.store_id AND q.request_id=r.request_id "
+            + "JOIN utility_snapshot s ON s.store_id=q.store_id AND s.snapshot_id=q.utility_snapshot_id";
+    private static final RowMapper<AnalysisRow> ANALYSIS = (rs, row) -> new AnalysisRow(rs.getLong("run_id"),
+            rs.getLong("request_id"), rs.getInt("utility_snapshot_id"), rs.getString("run_status"),
+            rs.getString("snapshot_status"), rs.getString("min_util_mode"), rs.getBigDecimal("min_util_value"),
+            instant(rs, "completed_at"), rs.getDate("range_start").toLocalDate(), rs.getDate("range_end").toLocalDate());
     private static final RowMapper<CampaignRow> CAMPAIGN = (rs, row) -> campaign(rs);
     private static final RowMapper<LayoutRow> LAYOUT = (rs, row) -> layout(rs);
     private static final RowMapper<ReportRow> REPORT = (rs, row) -> report(rs);
@@ -66,17 +77,18 @@ public class LayoutCampaignRepository {
         if (rows.isEmpty()) throw new ApiException(404, "Store not found");
     }
 
-    public long createCampaign(int storeId, int snapshotId, String name, int actorId) {
+    public long createCampaign(int storeId, int snapshotId, long sourceMiningRunId, String name, int actorId) {
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
-                    INSERT INTO campaign(store_id,utility_snapshot_id,name,created_by)
-                    VALUES (?,?,?,?)
+                    INSERT INTO campaign(store_id,utility_snapshot_id,source_mining_run_id,name,created_by)
+                    VALUES (?,?,?,?,?)
                     """, new String[] {"campaign_id"});
             statement.setInt(1, storeId);
             statement.setInt(2, snapshotId);
-            statement.setString(3, name);
-            statement.setInt(4, actorId);
+            statement.setLong(3, sourceMiningRunId);
+            statement.setString(4, name);
+            statement.setInt(5, actorId);
             return statement;
         }, key);
         return requiredKey(key.getKey(), "campaign_id");
@@ -87,6 +99,61 @@ public class LayoutCampaignRepository {
                 + (lock ? " FOR UPDATE" : ""), CAMPAIGN, storeId, campaignId);
         if (rows.isEmpty()) throw new ApiException(404, "Campaign not found");
         return rows.get(0);
+    }
+
+    /** Analysis (mining run) facts, or {@code null} when the run does not exist in this Store. */
+    public AnalysisRow analysis(int storeId, long runId) {
+        var rows = jdbc.query(ANALYSIS_SELECT + " WHERE r.store_id=? AND r.run_id=?", ANALYSIS, storeId, runId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** COMPLETED runs of the Store whose Snapshot is READY, newest run first. */
+    public List<AnalysisRow> completedAnalyses(int storeId, int page, int pageSize) {
+        return jdbc.query(ANALYSIS_SELECT + " WHERE r.store_id=? AND r.status='COMPLETED' AND s.status='READY' "
+                + "ORDER BY r.run_id DESC LIMIT ? OFFSET ?", ANALYSIS, storeId, pageSize, (long) page * pageSize);
+    }
+
+    public long countCompletedAnalyses(int storeId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM mining_run r JOIN mining_request q ON q.store_id=r.store_id AND q.request_id=r.request_id "
+                + "JOIN utility_snapshot s ON s.store_id=q.store_id AND s.snapshot_id=q.utility_snapshot_id "
+                + "WHERE r.store_id=? AND r.status='COMPLETED' AND s.status='READY'", Long.class, storeId);
+    }
+
+    public int approvedRecommendationCount(int storeId, long runId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation rec WHERE rec.store_id=? AND rec.review_status='APPROVED' "
+                + "AND EXISTS (SELECT 1 FROM recommendation_source rs WHERE rs.store_id=rec.store_id "
+                + "AND rs.recommendation_id=rec.recommendation_id AND rs.run_id=?)", Integer.class, storeId, runId);
+    }
+
+    /** APPROVED recommendation ids of the Store, optionally restricted to one Snapshot and/or one source run. */
+    public List<Long> approvedRecommendationIds(int storeId, Integer snapshotId, Long runId) {
+        var sql = new StringBuilder("SELECT rec.recommendation_id FROM recommendation rec WHERE rec.store_id=? AND rec.review_status='APPROVED'");
+        var args = new ArrayList<Object>(List.of(storeId));
+        if (snapshotId != null) { sql.append(" AND rec.utility_snapshot_id=?"); args.add(snapshotId); }
+        if (runId != null) {
+            sql.append(" AND EXISTS (SELECT 1 FROM recommendation_source rs WHERE rs.store_id=rec.store_id "
+                    + "AND rs.recommendation_id=rec.recommendation_id AND rs.run_id=?)");
+            args.add(runId);
+        }
+        return jdbc.query(sql.append(" ORDER BY rec.recommendation_id").toString(), (rs, row) -> rs.getLong(1), args.toArray());
+    }
+
+    /** The subset of {@code recommendationIds} that has a recommendation_source row for {@code runId}. */
+    public Set<Long> recommendationIdsSourcedByRun(int storeId, long runId, Collection<Long> recommendationIds) {
+        if (recommendationIds.isEmpty()) return Set.of();
+        String placeholders = String.join(",", java.util.Collections.nCopies(recommendationIds.size(), "?"));
+        var args = new ArrayList<Object>(List.of(storeId, runId));
+        args.addAll(recommendationIds);
+        return new java.util.HashSet<>(jdbc.query("SELECT DISTINCT recommendation_id FROM recommendation_source "
+                + "WHERE store_id=? AND run_id=? AND recommendation_id IN (" + placeholders + ")",
+                (rs, row) -> rs.getLong(1), args.toArray()));
+    }
+
+    /** The immutable source run of a campaign; {@code null} for a legacy campaign. */
+    public Long campaignSourceRun(int storeId, long campaignId) {
+        var rows = jdbc.query("SELECT source_mining_run_id FROM campaign WHERE store_id=? AND campaign_id=?",
+                (rs, row) -> nullableLong(rs, "source_mining_run_id"), storeId, campaignId);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     public CampaignRow activeCampaign(int storeId, boolean lock) {
@@ -452,7 +519,7 @@ public class LayoutCampaignRepository {
     }
 
     public ReportRow report(int storeId, long reportId) {
-        var rows = jdbc.query("SELECT r.*,c.utility_snapshot_id FROM comparison_report r "
+        var rows = jdbc.query("SELECT r.*,c.utility_snapshot_id,c.source_mining_run_id FROM comparison_report r "
                 + "JOIN campaign c ON c.store_id=r.store_id AND c.campaign_id=r.campaign_id "
                 + "WHERE r.store_id=? AND r.report_id=?", REPORT, storeId, reportId);
         if (rows.isEmpty()) throw new ApiException(404, "Campaign report not found");
@@ -475,7 +542,7 @@ public class LayoutCampaignRepository {
 
     public List<ReportRow> reports(int storeId, long campaignId, int page, int pageSize) {
         return jdbc.query("""
-                SELECT r.*,c.utility_snapshot_id FROM comparison_report r
+                SELECT r.*,c.utility_snapshot_id,c.source_mining_run_id FROM comparison_report r
                 JOIN campaign c ON c.store_id=r.store_id AND c.campaign_id=r.campaign_id
                 WHERE r.store_id=? AND r.campaign_id=?
                 ORDER BY r.created_at DESC,r.report_id DESC LIMIT ? OFFSET ?
@@ -559,6 +626,7 @@ public class LayoutCampaignRepository {
 
     private static CampaignRow campaign(ResultSet rs) throws SQLException {
         return new CampaignRow(rs.getLong("campaign_id"), rs.getInt("store_id"), rs.getInt("utility_snapshot_id"),
+                nullableLong(rs, "source_mining_run_id"),
                 rs.getString("name"), CampaignStatus.valueOf(rs.getString("status")), rs.getLong("version"),
                 nullableLong(rs, "layout_a_id"), nullableLong(rs, "layout_b_id"),
                 nullableLong(rs, "selected_layout_id"), rs.getString("decision") == null
@@ -577,7 +645,8 @@ public class LayoutCampaignRepository {
 
     private static ReportRow report(ResultSet rs) throws SQLException {
         return new ReportRow(rs.getLong("report_id"), rs.getLong("campaign_id"),
-                rs.getInt("utility_snapshot_id"), rs.getDate("test_range_start").toLocalDate(),
+                rs.getInt("utility_snapshot_id"), nullableLong(rs, "source_mining_run_id"),
+                rs.getDate("test_range_start").toLocalDate(),
                 rs.getDate("test_range_end").toLocalDate(), rs.getInt("created_by"), rs.getString("source_namespace"),
                 rs.getString("dataset_hash"), rs.getInt("evaluation_count"), rs.getBoolean("simulated"),
                 rs.getString("algorithm_version"), rs.getString("assumptions"), instant(rs, "created_at"));

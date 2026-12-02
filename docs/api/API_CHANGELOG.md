@@ -1,5 +1,26 @@
 # API Changelog
 
+## 2026-12-01 — F02 unique normalized Product names
+
+- Product names are unique per Store among non-deleted Products after Unicode NFC, whitespace and case normalization. Exact duplicates on create/update return `409 PRODUCT_NAME_ALREADY_EXISTS`; `confirmSimilarName` cannot override that conflict.
+- Non-exact near matches retain `409 PRODUCT_NAME_CONFIRMATION_REQUIRED`. Soft-deleted Products release their names; INACTIVE Products continue to reserve them. Different Stores may use the same name.
+- Product request/response shapes and API operation counts are unchanged. Migration V37 backfills a Store-scoped `name_key` and adds a unique index. The migration refuses to proceed if existing live Products collide and reports IDs for manual resolution. See [F02 API](F02_PRODUCT_INVENTORY_API.md), [F02 handoff](../frontend_handoff/F02_HANDOFF.md), and [DEC-20261201-03](../decisions/2026-12-01/DEC-20261201-03-unique-product-name.md).
+
+## 2026-12-01 — F06 optional review reason
+
+- `POST /api/recommendations/{id}/approve` and `/reject` now require only `expectedVersion`. `reason` may be omitted or null; when supplied, it must be nonblank and no longer than 1000 characters. Existing request bodies with a reason remain valid.
+- `RecView.reviewReason` and `reviewHistory[].reason` may be null for reviews made without a note. Reviewer, review time, status, version, append-only history and eligibility evidence remain recorded. Existing historical reasons are preserved.
+- Migration V36 relaxes the finalized-review reason check and permits null in history rows; it does not alter RBAC, optimistic locking, or current eligibility/F07 consumption rules. No operation count change. See [F06 API](F06_RECOMMENDATION_API.md), [F06 handoff](../frontend_handoff/F06_HANDOFF.md), and [DEC-20261201-02](../decisions/2026-12-01/DEC-20261201-02-f06-optional-review-reason.md).
+
+## 2026-11-30 — F07/F08 campaigns are created from a COMPLETED Analysis (breaking for creation)
+
+- **Breaking:** `POST /api/campaigns` now requires `miningRunId` (the COMPLETED mining run the campaign is based on). `snapshotId` becomes optional and, when sent, must equal the run's Snapshot. A body with only `snapshotId` returns `400` `{"error":"…","code":"MINING_RUN_REQUIRED"}`. The Snapshot is resolved from the run; Layout A is unchanged.
+- New error codes: `MINING_RUN_REQUIRED` (400), `ANALYSIS_SNAPSHOT_MISMATCH` (400), `RECOMMENDATION_NOT_FROM_ANALYSIS` (400), `ANALYSIS_OR_SNAPSHOT_REQUIRED` (400, options list), `ANALYSIS_NOT_COMPLETED` (409), `ANALYSIS_SNAPSHOT_NOT_READY` (409); an unknown or foreign-Store run is `404`.
+- Layout B recommendation sources must come from the campaign's Analysis: enforced on creation, every `PUT /api/layouts/{id}/placements`, and in the Layout B validation used by Mark Ready, publish, activate and rollback. Manual placements are unchanged.
+- Added `GET /api/layouts/analyses` (Analysis picker: COMPLETED runs with a READY Snapshot, newest first, with `approvedRecommendationCount`). `GET /api/layouts/recommendations` now takes `miningRunId` (optional matching `snapshotId`); `snapshotId` alone remains as the legacy listing; neither is `400`.
+- Additive response fields: `miningRunId` (nullable) on `CampaignView`, `CampaignSummary` and `CampaignReportView`; `analysis` (nullable) on `CampaignView`. Legacy campaigns return `null` for both and keep the snapshot-scoped behaviour.
+- Migration V35 (`campaign.source_mining_run_id`, nullable, no rewrite). OpenAPI export: **139 → 140 paths; 174 → 175 operations**. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md#analysis-based-campaigns-2026-11-30-dec-20261130-04), [handoff](../frontend_handoff/F07_F08_HANDOFF.md) and [DEC-20261130-04](../decisions/2026-11-30/DEC-20261130-04-f07-f08-analysis-based-campaign.md).
+
 ## 2026-11-30 — F09 cross-sell anchor product (additive, unreleased branch)
 
 - `GET /api/storefront/{storeSlug}/home`: every `HomePlacement` adds nullable `anchorProductId`. For a `CROSS_SELL` block it is the anchor product shared by all the block's source recommendations; manual, mixed-anchor and all other block types return `null`. See [F09 API](F09_STOREFRONT_API.md#cross-sell-anchor-product) and [DEC-20261130-05](../decisions/2026-11-30/DEC-20261130-05-f09-cross-sell-anchor-product.md).

@@ -40,12 +40,26 @@ public class LayoutCampaignController {
     }
 
     @GetMapping("/api/layouts/recommendations")
-    @Operation(summary = "List same-snapshot APPROVED recommendations currently ready for B")
+    @Operation(summary = "List APPROVED recommendations currently ready for Layout B",
+            description = "Pass miningRunId (an own-Store COMPLETED Analysis) to list only recommendations sourced from that run; "
+                    + "snapshotId may accompany it and must match the run's Snapshot (400 ANALYSIS_SNAPSHOT_MISMATCH). "
+                    + "snapshotId alone is the legacy snapshot-scoped listing for campaigns created before DEC-20261130-04. "
+                    + "Neither parameter is 400 ANALYSIS_OR_SNAPSHOT_REQUIRED.")
     public Page<RecommendationOption> recommendations(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam @Positive int snapshotId,
+            @RequestParam(required = false) @Positive Long miningRunId,
+            @RequestParam(required = false) @Positive Integer snapshotId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
-        return service.recommendationOptions(jwt, snapshotId, page, pageSize);
+        return service.recommendationOptions(jwt, miningRunId, snapshotId, page, pageSize);
+    }
+
+    @GetMapping("/api/layouts/analyses")
+    @Operation(operationId = "listLayoutAnalyses",
+            summary = "List the Store's COMPLETED Analyses (mining runs with a READY Snapshot) a campaign can be created from, newest first")
+    public Page<AnalysisOption> analyses(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
+        return service.analyses(jwt, page, pageSize);
     }
 
     @GetMapping("/api/layouts/products")

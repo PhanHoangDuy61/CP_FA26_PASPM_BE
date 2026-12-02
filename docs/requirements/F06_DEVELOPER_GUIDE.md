@@ -58,7 +58,7 @@ The supported candidate types are `BUNDLE`, `CROSS_SELL`, `FBT` and `BANNER`.
 
 The initial policy is bundle size 4, FBT support count 2 and ratio 0.05, cross-sell confidence 0.50, and minimum sellable quantity 1 per Product. Store Admin owns versioned policy updates; Merchandiser generates and reviews recommendations. Existing candidates retain the policy version captured at generation.
 
-F06 review is `PENDING_REVIEW` to either `APPROVED` or `REJECTED`. Review requires a reason and `expectedVersion`; approval is allowed only after a fresh eligible check. A decision is final. Approval does not publish, reserve stock, create a campaign or guarantee future availability.
+F06 review is `PENDING_REVIEW` to either `APPROVED` or `REJECTED`. Review requires `expectedVersion`; an optional reason may be supplied and must be nonblank and at most 1000 characters. Approval is allowed only after a fresh eligible check. A decision is final. Approval does not publish, reserve stock, create a campaign or guarantee future availability.
 
 ## API and authorization map
 

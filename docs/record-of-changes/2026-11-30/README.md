@@ -1,4 +1,4 @@
-# ROC-20261130 — F02 product image upload, F09 cold-start highlights and diagram update
+# ROC-20261130 — F02 product image upload, F09 cold-start highlights, diagram update, F12 and F07/F08 Analysis-based campaign
 
 2026-11-30 / Asia/Ho_Chi_Minh.
 
@@ -10,4 +10,6 @@
 
 [Record 004](04-f12-checkout-sepay.md) covers the F12 quote/order/reservation/payment/reconciliation implementation, V34 and SePay fail-closed readiness limitations.
 
-[Record 006](06-f09-cross-sell-anchor-product.md) adds the nullable `anchorProductId` to the F09 home placements (DEC-20261130-05). Record 005 is reserved by the open F07/F08 Analysis-based campaign branch (PR #62).
+[Record 005](05-f07-f08-analysis-based-campaign.md) covers the F07/F08 change that creates a new campaign from one COMPLETED Analysis (V35, `miningRunId`, Layout B sources limited to the run, `GET /api/layouts/analyses`).
+
+[Record 006](06-f09-cross-sell-anchor-product.md) adds the nullable `anchorProductId` to the F09 home placements (DEC-20261130-05).

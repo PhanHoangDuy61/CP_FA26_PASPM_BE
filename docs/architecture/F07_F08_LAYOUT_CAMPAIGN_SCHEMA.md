@@ -1,10 +1,10 @@
 # F07/F08 layout and campaign schema
 
-V23 owns the layout/campaign base schema. V32 adds `campaign_promotion` and the PROMOTION placement zone; V33 adds per-add bundle groups and component contributions. V1–V31 remain unchanged. Deploy environments apply V32/V33 through the normal Flyway process before using the promotion/cart pricing behavior.
+V23 owns the layout/campaign base schema. V32 adds `campaign_promotion` and the PROMOTION placement zone; V33 adds per-add bundle groups and component contributions; V35 adds `campaign.source_mining_run_id`. V1–V31 remain unchanged. Deploy environments apply V32/V33 through the normal Flyway process before using the promotion/cart pricing behavior.
 
 ## Tables and invariants
 
-- `campaign` is Store- and utility-snapshot-scoped. It stores A/B IDs, selected layout, decision/report link, lifecycle, optimistic version, actors and lifecycle timestamps.
+- `campaign` is Store- and utility-snapshot-scoped. V35 adds the nullable, code-immutable `source_mining_run_id` (Store-safe FK `(store_id, source_mining_run_id) → mining_run(store_id, run_id)`, index `ix_campaign_source_run`): the Analysis the campaign was created from, whose Snapshot equals `utility_snapshot_id`. It is NULL for legacy campaigns and never back-filled (DEC-20261130-04). It stores A/B IDs, selected layout, decision/report link, lifecycle, optimistic version, actors and lifecycle timestamps.
 - `storefront_layout` is unique per campaign role and bound to the same Store/snapshot as its campaign. A and B are distinct. A is immutable in service operations; B can be edited only while DRAFT.
 - `layout_placement` is Store/layout/snapshot/product-scoped, references a same-Store/snapshot recommendation when present, and has unique product and zone-position constraints.
 - `storefront_layout_revision` stores immutable placement JSON and SHA-256 per layout version. Simulation report-layout rows reference the exact revision version.

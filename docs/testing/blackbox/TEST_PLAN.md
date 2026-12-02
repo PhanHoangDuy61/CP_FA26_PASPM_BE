@@ -4,7 +4,7 @@
 |---|---|
 | Version / date | 0.6 — 2026-11-27 (Asia/Ho_Chi_Minh); 0.6 applied the smoke-test follow-ups (DEC-20261127-01 End Customer landing, benchmark routes 404, known issues KI-02, KI-03 and KI-04, data item DP-10); 0.5 — 2026-11-26; 0.2 applied DEC-20261126-02, 0.3 applied DEC-20261126-03, 0.4 its Q-05 addendum (Run mining screen) and known issue KI-01, 0.5 F10/F11 cases aligned with the implemented API after merging `dev` @ `114576d` |
 | Baseline | Backend `dev` @ `114576d` (merged into this branch; F10 PR #38/#44, F11 PR #45, TDP-01 PR #47); FE `dev` @ `7f298bc` (routes used to name screens); F05 mining screen checked at FE `dev` @ `0cd57a6` |
-| Deliverables | [TEST_CASES.md](TEST_CASES.md) / [TEST_CASES.csv](TEST_CASES.csv) (262 cases), [TRACEABILITY.md](TRACEABILITY.md), [PO_QUESTIONS.md](PO_QUESTIONS.md) |
+| Deliverables | [TEST_CASES.md](TEST_CASES.md) / [TEST_CASES.csv](TEST_CASES.csv) (273 cases), [TRACEABILITY.md](TRACEABILITY.md), [PO_QUESTIONS.md](PO_QUESTIONS.md) |
 | Execution status | **NOT RUN.** No case has been executed. This pack contains designs only |
 
 ## 1. Scope
@@ -19,7 +19,7 @@
 | F04 | CSV (sync and async) and Excel import, row and order validation, duplicates and conflicts |
 | F05 | minUtil policy, EFIM submission by System Admin (`/admin/mining/run`) and Merchandiser (`/mining?view=setup`, "Run Analysis"; Store Admin: history only), progress, input bounds and int32 / whole-đồng fallback, output limit. Scheduler: only "enabling a schedule returns 503" (TC-F05-022); schedule creation and history are `[OUT OF ROUND]` |
 | F06 | Generation, policy, review, live eligibility, ranking, expiry alerts |
-| F07/F08 | Baseline A, Layout B editor and caps, priority coverage, simulation, campaign lifecycle, single ACTIVE campaign, rollback |
+| F07/F08 | Baseline A, Analysis-based campaign creation and provenance (DEC-20261130-04), Layout B editor and caps, priority coverage, simulation, campaign lifecycle, single ACTIVE campaign, rollback |
 | F09 | Public storefront API by Store slug. Accepted on the API in this round; storefront UI checks come when the FE calls the real API |
 
 **In scope, implemented after the pack was first written:** F10 bundle cart (PR #38, #44) and F11 dashboard Backend (PR #45), following [DEC-20261125-06](../../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md) and the [F10](../../api/F10_BUNDLE_CART_API.md) and [F11](../../api/F11_DASHBOARD_API.md) API docs. Their API steps run in this round; storefront cart and dashboard UI steps run once the FE calls the real API.
@@ -92,6 +92,7 @@ Passwords come from the tester's local `scripts/seed/.env.seed` (git-ignored) or
 | DP-08 | Synthetic Store D for F05 bounds: snapshots with 1,600 / 1,601 products, 20,000 / 20,001 rows, an int32 lossless / whole-đồng / overflow trio, and a 2,000 / 2,001 pattern pair | Generated CSV imports; build once and keep the files outside the repository |
 | DP-09 | Import files `qa_valid.csv`, `qa_conflict.csv`, `qa_valid.xlsx/.xls`, boundary files (5 MiB, 10,000 / 10,001 rows), files with bad rows | Created by the tester from the F04 template |
 | DP-10 | **Matrix-row budget of the demo Store (Store A)** | On a fresh seed the full range 2026-10-01..04 holds **19,932 of the 20,000 mining matrix rows**. Any extra order dated 2026-10-01..04 in Store A (an F04 import case, a manual order) can push a snapshot over the limit, and F05 then answers 400 `Snapshot matrix exceeds mining row limit`. Therefore: F04 import cases run on the TDP-01 Stores B and C, or use dates outside 2026-10-01..04; and snapshots on Store A that use the full range (DP-02, DP-03, DP-04) are made on a **fresh seed only**, before any import case touches Store A (ROC-20261127-002) |
+| DP-11 | Second COMPLETED Analysis A2 on the same Snapshot S1, with its own approved candidates and one candidate X sourced from both A1 and A2; a legacy campaign L1 (`miningRunId` null) | A2: a second mining request on S1 with another threshold (System Admin or Merchandiser A) and F06 generation for it. L1 exists only on a database upgraded from before V35; it cannot be created through the UI, so TC-F07-024 and TC-F08-021 are run on an upgraded database or recorded NOT RUN |
 
 ### TDP-01 — test-data preparation script (implemented: `scripts/seed/seed_test_stores.py`, PR #47, ROC-20261126-013)
 

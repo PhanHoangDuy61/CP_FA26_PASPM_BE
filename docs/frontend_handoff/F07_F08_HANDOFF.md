@@ -15,9 +15,9 @@ This handoff is for frontend integration with the current backend contract; it d
 Suggested screens:
 
 1. **Layout list/detail/preview.** `GET /api/layouts` supports optional `campaignId`, `page`, and `pageSize`. Read a layout or preview through `GET /api/layouts/{id}` or `/preview`. Show A as read-only. Label its score and B's score **Weighted utility (snapshot)**, not revenue/profit.
-2. **Recommendation and product sources.** Call `GET /api/layouts/recommendations?snapshotId=…` for expandable approved F06 sources and `GET /api/layouts/products?snapshotId=…&q=…&page=…&pageSize=…` for searchable snapshot products. A sourced placement carries `sourceRecommendationId`; a manual placement uses `null`. One source recommendation may supply multiple independent placements, but a product may appear once in B. `PROMOTION` is a manually sourced zone; it has its own configurable capacity and is not an alias for `BANNER`.
+2. **Recommendation and product sources.** For a campaign with an Analysis call `GET /api/layouts/recommendations?miningRunId=…` (the campaign's `miningRunId`); `?snapshotId=…` alone is the legacy listing for campaigns whose `miningRunId` is `null`. They return expandable approved F06 sources and `GET /api/layouts/products?snapshotId=…&q=…&page=…&pageSize=…` for searchable snapshot products. A sourced placement carries `sourceRecommendationId`; a manual placement uses `null`. One source recommendation may supply multiple independent placements, but a product may appear once in B. `PROMOTION` is a manually sourced zone; it has its own configurable capacity and is not an alias for `BANNER`.
 3. **Edit B.** Send `{expectedVersion, placements:[{productId,zone,blockNo,position,sourceRecommendationId}]}` to `PUT /api/layouts/{id}/placements`. Replace local state with the returned layout/version. Re-fetch after a 409 and let the user resolve conflicts. `POST /api/layouts/{id}/ready` also requires the current layout version. Save visibly distinguishes F06 provenance from manual source and shows per-product validation errors.
-4. **Campaign setup.** `POST /api/campaigns` with `{name,snapshotId,recommendationIds}` returns campaign, A ID and B ID. A ranks products by distinct transaction frequency in the snapshot (descending, then product ID ascending); B can be edited while DRAFT. Read campaign/detail and paginate with server `totalElements`.
+4. **Campaign setup.** `POST /api/campaigns` with `{name,miningRunId,recommendationIds}` (`snapshotId` optional, must match the Analysis) returns campaign, A ID and B ID. Pick the Analysis first (see "2026-11-30 — campaigns are created from an Analysis" below). A ranks products by distinct transaction frequency in the snapshot (descending, then product ID ascending); B can be edited while DRAFT. Read campaign/detail and paginate with server `totalElements`.
 5. **Optional simulation.** Make A and B READY, then POST `/api/campaigns/{id}/simulations` with current campaign/A/B versions and an inclusive date range whose start is strictly after the snapshot's `rangeEnd`. Overlapping or earlier ranges return `400`. Keep a synchronous loading indicator until the response. Render `simulated:true`, both layout versions, assumptions, dataset hash, range, sample sizes and nullable metric rates. Do not show a fabricated progress bar. Show nullable rates as N/A and numeric zero as 0%.
 6. **Decision and publish.** A simulation is optional. Send `KEEP_A` or `CHOOSE_B` with expected campaign version; attach a report ID only if it matches the current layout versions. Publish with the updated version. Publish does not alter the storefront.
 7. **Store Admin activation.** Activate a published campaign after rechecking current state. Only activation changes `GET /api/storefront/active-layout`. Ending returns the default layout. Rollback restores the prior active campaign from history or default if none exists.
@@ -39,8 +39,8 @@ The simulator replays historical completed, F03-eligible transactions strictly a
 
 ## 2026-11-19 — zone caps, top-K baseline, equal-size comparison (all additive)
 
-- `GET /api/layouts/policy` now returns the configured caps (BANNER 3/3, BUNDLE 4/16, CROSS_SELL 2/8, FBT 2/8, BASELINE 35/35 blocks/products). Use them to limit the B editor; the server rejects over-cap placements with 400.
-- Baseline A of a new campaign holds at most 35 products (top-K by frequency). Old campaigns keep their A.
+- `GET /api/layouts/policy` returns configured caps (BANNER 5/5, BUNDLE 6/24, CROSS_SELL 3/12, FBT 3/12, PROMOTION 6/24, BASELINE 77/77 blocks/products). Use them to limit the editor; the server rejects over-cap placements with 400. B's editable zones sum to a maximum of 23 blocks and 77 product placements.
+- Baseline A of a new campaign holds at most 77 products (top-K by frequency), matching B's maximum product capacity for equal-size replay. Old campaigns keep their A.
 - New `LayoutView` fields on **layout B**: `equalSizeBaselineScore` (A's score over its first N products, N = distinct products in B) and `equalSizeProductCount`. Show "difference vs A" as `B.weightedUtilityScore − B.equalSizeBaselineScore`. Both fields are `null` on layout A, whose `weightedUtilityScore` stays the full-A score.
 - Reports from `OFFLINE_REPLAY_V2` onward use the top-N comparison. Show `assumptions.comparedProductCountN` and `assumptions.baselineProductCount` ("B: N products vs A's top N of |A|"). For `OFFLINE_REPLAY_V1` reports, A was measured in full; label them accordingly.
 
@@ -51,3 +51,31 @@ See [F07/F08 API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md) and [DEC-20261119-06](.
 - Render `priorityCoverage` as a share (`0.25` means 25%). Show `priorityCoverageDenominator` as the actual displayed product count. The backend reads frozen W > 1. The UI does not recalculate it.
 - Layout detail and preview show coverage for the full A or B. A in an `OFFLINE_REPLAY_V4` report uses the top-N products actually compared. If `nExceedsBaseline` is true, display that all of A was used and show each side's own count.
 - Display N/A for a null rate. An empty draft B has denominator 0. A positive denominator with null rate signals unavailable frozen W. Historical reports retain null coverage and denominator. Zero evaluation transactions can still have numeric coverage.
+
+## 2026-11-30 — campaigns are created from an Analysis (breaking for creation, otherwise additive)
+
+DEC-20261130-04. A new campaign is created from one **COMPLETED Analysis** (a mining run), not from a bare Snapshot. Layout B can then only contain recommendations sourced from that run.
+
+**What changes for the frontend**
+
+1. **Create-campaign screen: add an Analysis picker.** `GET /api/layouts/analyses?page=0&pageSize=20` returns the Store's COMPLETED Analyses (READY Snapshot), newest first. Show per row: run id (`miningRunId`), `completedAt`, `minUtilMode`/`minUtilValue`, the Snapshot range (`snapshotRangeStart`–`snapshotRangeEnd`) and `approvedRecommendationCount`. Disable or hint rows with `approvedRecommendationCount = 0` (a campaign can still be created with no recommendations and edited with manual products).
+2. **Send `miningRunId`.** `POST /api/campaigns` body: `{ "name", "miningRunId", "recommendationIds" }`. Do **not** send only `snapshotId`: that is now `400` with `code: "MINING_RUN_REQUIRED"`. `snapshotId` is optional; if you send it, it must be the Analysis's Snapshot (`400 ANALYSIS_SNAPSHOT_MISMATCH` otherwise), so the simplest client omits it. Strict JSON still rejects unknown fields.
+3. **Recommendation picker.** Load options with `GET /api/layouts/recommendations?miningRunId=<campaign.miningRunId>`; they are the only recommendations Layout B accepts. Sending another run's recommendation id returns `400 RECOMMENDATION_NOT_FROM_ANALYSIS`; if a source loses its link, the layout reports `valid:false` with the text "Source recommendation does not come from this campaign's Analysis N" and READY/publish/activate return the existing `409`. Manual products (`sourceRecommendationId:null`) are unaffected.
+4. **Show the provenance.** `CampaignView` (create, get, list) and `CampaignSummary` (active-layout projection) carry `miningRunId`; `CampaignView.analysis` carries `{miningRunId, requestId, snapshotId, minUtilMode, minUtilValue, completedAt, snapshotRangeStart, snapshotRangeEnd}`; `CampaignReportView` carries `miningRunId`. Render "Analysis #214 · completed 30/11/2026 · Snapshot 01/01–31/10".
+5. **Legacy label.** Campaigns created before this change have `miningRunId: null` and `analysis: null`. Label them "Legacy (no Analysis source)". Do not guess a run and never offer to set one: the field is immutable. They keep the old snapshot-scoped behaviour (any APPROVED recommendation of the same Snapshot), so for them use `GET /api/layouts/recommendations?snapshotId=<campaign.snapshotId>`.
+
+**Error codes (`{ "error": "...", "code": "..." }`)**
+
+| HTTP | `code` | When | Suggested UI |
+|---|---|---|---|
+| 400 | `MINING_RUN_REQUIRED` | Create without `miningRunId` | Block submit until an Analysis is chosen |
+| 400 | `ANALYSIS_SNAPSHOT_MISMATCH` | `snapshotId` differs from the Analysis's Snapshot | Drop `snapshotId` from the request |
+| 400 | `RECOMMENDATION_NOT_FROM_ANALYSIS` | Create/save with a recommendation not sourced from the campaign's Analysis | Refresh the options list; remove the item |
+| 400 | `ANALYSIS_OR_SNAPSHOT_REQUIRED` | Options list with neither `miningRunId` nor `snapshotId` | Programming error |
+| 404 | — | Analysis does not exist in the current Store | Reload the picker |
+| 409 | `ANALYSIS_NOT_COMPLETED` | Analysis is PENDING/RUNNING/FAILED/TIMED_OUT | Reload the picker; the Analysis may have finished since |
+| 409 | `ANALYSIS_SNAPSHOT_NOT_READY` | The Analysis's Snapshot is not READY | Choose another Analysis |
+
+**Migration notes.** Flyway V35 adds the nullable `campaign.source_mining_run_id`; no existing row is changed, so every pre-V35 campaign is a legacy campaign. A deployed frontend that still sends `{name, snapshotId, recommendationIds}` will get `400 MINING_RUN_REQUIRED` until it ships the picker; deploy backend and frontend together.
+
+Examples: request `{ "name": "Summer display comparison", "miningRunId": 214, "recommendationIds": [401, 405] }`; response and picker payloads are in the [F07/F08 API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md#analysis-based-campaigns-2026-11-30-dec-20261130-04). Regenerate the OpenAPI client: new operation `listLayoutAnalyses`, new schemas `AnalysisOption` and `AnalysisSummary`, `CreateCampaignRequest.miningRunId` (optional in the schema, required by the service), nullable `miningRunId` on `CampaignView`, `CampaignSummary` and `CampaignReportView`, nullable `analysis` on `CampaignView`.
