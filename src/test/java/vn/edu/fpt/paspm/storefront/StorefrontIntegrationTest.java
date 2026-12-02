@@ -576,6 +576,7 @@ class StorefrontIntegrationTest {
                 + "status='ACTIVE' WHERE store_id=? AND campaign_id=?",
                 layoutA, layoutB, layoutB, store, campaign);
 
+        var revision = new java.util.ArrayList<java.util.Map<String, Object>>();
         var nextPositionByZone = new java.util.HashMap<String, Integer>();
         int[] blockNumbers = new int[2];
         for (int i = 0; i < recommendationIds.size(); i++) {
@@ -584,6 +585,7 @@ class StorefrontIntegrationTest {
             int blockNo = ++blockNumbers[zoneIndex];
             for (Integer productId : productBlocks.get(i)) {
                 int position = nextPositionByZone.merge(zone, 1, Integer::sum);
+                revision.add(java.util.Map.of("zone", zone, "blockNo", blockNo, "productId", productId));
                 jdbc.update("""
                         INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,
                             product_id,zone,block_no,position)
@@ -592,6 +594,10 @@ class StorefrontIntegrationTest {
                         blockNo, position);
             }
         }
+        jdbc.update("""
+                INSERT INTO storefront_layout_revision(store_id,layout_id,version,placements_json,content_sha256,created_by)
+                VALUES (?,?,1,?,?,?)
+                """, store, layoutB, json.valueToTree(revision).toString(), "c".repeat(64), actor);
         return layoutB;
     }
 

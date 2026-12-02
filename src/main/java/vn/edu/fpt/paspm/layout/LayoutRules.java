@@ -30,6 +30,10 @@ public class LayoutRules {
         validateConfiguredCaps(properties.getMaxProductsByZone());
     }
 
+    public static boolean hasDistinctBundleProducts(List<Integer> products) {
+        return products.stream().distinct().limit(2).count() == 2;
+    }
+
     public String zone(RecType type) { return zones.get(type); }
 
     public boolean isEditableZone(String zone) {
