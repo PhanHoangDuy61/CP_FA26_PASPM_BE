@@ -15927,6 +15927,11 @@
           },
           "promotion": {
             "$ref": "#/components/schemas/PromotionOffer"
+          },
+          "anchorProductId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "CROSS_SELL only: the anchor product shared by every source recommendation of the block; null for manual or mixed-anchor blocks and other types"
           }
         }
       },

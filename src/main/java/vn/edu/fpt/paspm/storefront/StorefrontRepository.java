@@ -51,7 +51,8 @@ public class StorefrontRepository {
             String zone, int blockNo, int position, String name, String description, String imageUrl,
             String unit, BigDecimal sellingPrice, Integer categoryId, String categoryName,
             boolean requiresExpiry, String productStatus) {}
-    public record RecommendationRow(long id, int snapshotId, String type, String status, String policy) {}
+    public record RecommendationRow(long id, int snapshotId, String type, String status, String policy,
+            Integer anchorProductId) {}
 
     private static final String PRODUCT_SELECT = """
             SELECT p.product_id,p.name,p.description,p.image_url,p.unit,p.selling_price,
@@ -326,13 +327,13 @@ public class StorefrontRepository {
 
     List<RecommendationRow> approvedBundleCandidates(int storeId, int snapshotId, String canonicalKey) {
         return jdbc.query("""
-                SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot
+                SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot,anchor_product_id
                 FROM recommendation
                 WHERE store_id=? AND utility_snapshot_id=? AND type='BUNDLE'
                   AND review_status='APPROVED' AND canonical_key=?
                 """, (rs, row) -> new RecommendationRow(rs.getLong("recommendation_id"),
                         rs.getInt("utility_snapshot_id"), rs.getString("type"), rs.getString("review_status"),
-                        rs.getString("policy_snapshot")), storeId, snapshotId, canonicalKey);
+                        rs.getString("policy_snapshot"), rs.getObject("anchor_product_id", Integer.class)), storeId, snapshotId, canonicalKey);
     }
 
     public Map<Long, RecommendationRow> recommendations(int storeId, List<Long> recommendationIds) {
@@ -341,11 +342,11 @@ public class StorefrontRepository {
         List<Object> args = new ArrayList<>();
         args.add(storeId);
         args.addAll(recommendationIds);
-        var rows = jdbc.query("SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot "
+        var rows = jdbc.query("SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot,anchor_product_id "
                 + "FROM recommendation WHERE store_id=? AND recommendation_id IN (" + placeholders + ")",
                 (rs, row) -> new RecommendationRow(rs.getLong("recommendation_id"),
                         rs.getInt("utility_snapshot_id"), rs.getString("type"), rs.getString("review_status"),
-                        rs.getString("policy_snapshot")), args.toArray());
+                        rs.getString("policy_snapshot"), rs.getObject("anchor_product_id", Integer.class)), args.toArray());
         var result = new HashMap<Long, RecommendationRow>();
         rows.forEach(row -> result.put(row.id(), row));
         return Map.copyOf(result);

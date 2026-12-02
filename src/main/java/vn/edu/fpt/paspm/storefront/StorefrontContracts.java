@@ -36,7 +36,10 @@ public final class StorefrontContracts {
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Opaque F10 key, present only for a BUNDLE block on the active selected Layout B")
             String bundleKey,
-            @JsonInclude(JsonInclude.Include.NON_NULL) PromotionOffer promotion) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) PromotionOffer promotion,
+            @Schema(types = {"integer", "null"}, description = "CROSS_SELL only: the anchor product shared by every "
+                    + "source recommendation of the block; null for manual or mixed-anchor blocks and other types")
+            Integer anchorProductId) {}
     public record HomeZone(String name, List<HomePlacement> placements) {}
     public record Highlight(String key, List<ProductCard> products) {}
     public record HomeView(StoreSummary store, String campaignName,

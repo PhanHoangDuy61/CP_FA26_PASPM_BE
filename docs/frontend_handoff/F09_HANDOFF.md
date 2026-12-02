@@ -25,6 +25,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 - [ ] Render `BUNDLE`, `CROSS_SELL`, `FBT` and `BANNER` placement types. Only `fallbackType` identifies the catalog fallback.
 - [ ] Render `PROMOTION` as its own zone; do not map it to `BANNER`.
 - [ ] Treat omitted products or blocks as no longer eligible; do not infer why from private F06 evidence.
+- [ ] `anchorProductId` (2026-11-30, additive, always present, nullable): for a `CROSS_SELL` block it is the product the suggestions are for, e.g. show the block on that product's page ("Customers who buy X also like…"). `null` means the block has no single anchor (manual or mixed sources) or the block is not `CROSS_SELL`; keep the current behaviour then. The anchor may not be among the block's `products`. See [F09 API](../api/F09_STOREFRONT_API.md#cross-sell-anchor-product) and DEC-20261130-05.
 - [ ] If an active layout returns `503` because capacities are unconfigured, show a generic unavailable state and retry later. Do not show the internal configuration error to shoppers.
 
 ### Product list and Product Detail
@@ -81,6 +82,7 @@ export interface HomePlacement {
   bundleKey?: string;
   promotion?: { referencePrice: number; discountAmount: number; promotionalPrice: number;
     startsAt: string; endsAt: string };
+  anchorProductId: number | null; // CROSS_SELL anchor shared by every source recommendation; otherwise null (2026-11-30)
 }
 export interface HomeZone { name: string; placements: HomePlacement[] }
 ```
