@@ -101,6 +101,39 @@ class LayoutCampaignIntegrationTest {
     }
 
     @Test
+    void incompleteBundleSavesButCannotEnterLifecycleAndDoesNotBlockLayoutA() throws Exception {
+        JsonNode created = createCampaign(List.of());
+        long campaignId = created.path("campaignId").asLong();
+        long layoutB = created.path("layoutBId").asLong();
+        long layoutA = created.path("layoutAId").asLong();
+        String layout = "/api/layouts/" + layoutB;
+        String campaign = "/api/campaigns/" + campaignId;
+        String singleton = json.writeValueAsString(java.util.Map.of("expectedVersion", 1, "placements",
+                List.of(java.util.Map.of("productId", products.get(0), "zone", "BUNDLE", "blockNo", 1, "position", 1))));
+        String error = "BUNDLE block 1: A bundle must contain at least two different products.";
+        put(layout + "/placements", merchantToken, singleton).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.placements.length()").value(1));
+        get(layout + "/preview", merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.validationErrors[0]").value(error));
+        post(layout + "/ready", merchantToken, "{\"expectedVersion\":2}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Layout B validation failed: " + error));
+        jdbc.update("UPDATE storefront_layout SET status='READY' WHERE layout_id=?", layoutB);
+        jdbc.update("UPDATE campaign SET decision='CHOOSE_B',selected_layout_id=? WHERE campaign_id=?", layoutB, campaignId);
+        long version = campaign(campaignId).path("version").asLong();
+        String changes = "{\"expectedVersion\":" + version + "}";
+        post(campaign + "/publish", merchantToken, changes).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Layout B validation failed: " + error));
+        jdbc.update("UPDATE campaign SET status='PUBLISHED' WHERE campaign_id=?", campaignId);
+        post(campaign + "/activate", adminToken, changes).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Layout B validation failed: " + error));
+        jdbc.update("UPDATE campaign SET selected_layout_id=?,decision='KEEP_A' WHERE campaign_id=?", layoutA, campaignId);
+        post(campaign + "/activate", adminToken, changes).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
     void baselineUsesTransactionFrequencyThenProductIdForTies() throws Exception {
         JsonNode created = createCampaign(List.of());
         JsonNode baseline = read(get("/api/layouts/" + created.path("layoutAId").asLong(), merchantToken)
@@ -264,17 +297,29 @@ class LayoutCampaignIntegrationTest {
                 Integer.class, layoutB));
 
         post("/api/layouts/" + layoutB + "/ready", merchantToken, "{\"expectedVersion\":3}")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("READY"));
+                .andExpect(status().isConflict());
+        String incompleteRevision = jdbc.queryForObject(
+                "SELECT placements_json FROM storefront_layout_revision WHERE layout_id=? AND version=3",
+                String.class, layoutB);
+        put("/api/layouts/" + layoutB + "/placements", merchantToken,
+                placementRequest(3, new int[] {products.get(0), products.get(1), products.get(2)},
+                        new String[] {"BUNDLE", "BUNDLE", "BUNDLE"}, new int[] {1, 1, 1},
+                        new int[] {1, 2, 3}, new Long[] {bundle, bundle, null}))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true));
+        post("/api/layouts/" + layoutB + "/ready", merchantToken, "{\"expectedVersion\":4}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY"));
         JsonNode report = read(post("/api/campaigns/" + created.path("campaignId").asLong() + "/simulations",
-                merchantToken, simulationRequest(1, 1, 3, today.plusDays(1), today.plusDays(2)))
+                merchantToken, simulationRequest(1, 1, 4, today.plusDays(1), today.plusDays(2)))
                 .andExpect(status().isCreated()));
-        assertEquals(3, report.path("layouts").get(1).path("layoutVersion").asLong());
+        assertEquals(4, report.path("layouts").get(1).path("layoutVersion").asLong());
         assertEquals("OFFLINE_REPLAY_V4", report.path("algorithmVersion").asText());
-        assertEquals(3, jdbc.queryForObject("""
+        assertEquals(4, jdbc.queryForObject("""
                 SELECT layout_version FROM comparison_report_layout
                 WHERE report_id=? AND role='B'
                 """, Integer.class, report.path("reportId").asLong()));
+        assertEquals(incompleteRevision, jdbc.queryForObject(
+                "SELECT placements_json FROM storefront_layout_revision WHERE layout_id=? AND version=3",
+                String.class, layoutB));
     }
 
     @Test

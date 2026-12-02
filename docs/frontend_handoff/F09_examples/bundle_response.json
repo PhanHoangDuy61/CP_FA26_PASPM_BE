@@ -3,6 +3,7 @@
   "blockNo": 1,
   "startPosition": 1,
   "bundleKey": "example-only-opaque-key",
+  "anchorProductId": null,
   "products": [
     {
       "productId": 210,

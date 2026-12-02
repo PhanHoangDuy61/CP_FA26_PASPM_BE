@@ -1,5 +1,6 @@
 package vn.edu.fpt.paspm.storefront;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
@@ -15,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import vn.edu.fpt.paspm.catalog.store.StoreImageUrls;
+import vn.edu.fpt.paspm.utility.UtilitySettingsRepository;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.PublicStore;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.StoreSummary;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.PromotionOffer;
@@ -24,8 +26,11 @@ public class StorefrontRepository {
     private static final int ID_CHUNK_SIZE = 500;
     private final JdbcTemplate jdbc;
 
-    public StorefrontRepository(JdbcTemplate jdbc) {
+    private final UtilitySettingsRepository json;
+
+    public StorefrontRepository(JdbcTemplate jdbc, UtilitySettingsRepository json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     public record StoreRow(int id, String slug, String name, String iconKey, String bannerKey) {
@@ -51,7 +56,8 @@ public class StorefrontRepository {
             String zone, int blockNo, int position, String name, String description, String imageUrl,
             String unit, BigDecimal sellingPrice, Integer categoryId, String categoryName,
             boolean requiresExpiry, String productStatus) {}
-    public record RecommendationRow(long id, int snapshotId, String type, String status, String policy) {}
+    public record RecommendationRow(long id, int snapshotId, String type, String status, String policy,
+            Integer anchorProductId) {}
 
     private static final String PRODUCT_SELECT = """
             SELECT p.product_id,p.name,p.description,p.image_url,p.unit,p.selling_price,
@@ -315,24 +321,34 @@ public class StorefrontRepository {
         }, storeId, layoutId);
     }
 
-    List<Integer> bundleProducts(int storeId, long layoutId, long version, int blockNo) {
-        return jdbc.queryForList("""
-                SELECT p.product_id FROM layout_placement p
-                JOIN storefront_layout_revision r ON r.store_id=p.store_id AND r.layout_id=p.layout_id
-                WHERE p.store_id=? AND p.layout_id=? AND r.version=? AND p.zone='BUNDLE' AND p.block_no=?
-                ORDER BY p.position,p.product_id
-                """, Integer.class, storeId, layoutId, version, blockNo);
+    Map<Integer, List<Integer>> revisionBundles(int storeId, long layoutId, long version) {
+        var revisions = jdbc.queryForList("""
+                SELECT placements_json FROM storefront_layout_revision
+                WHERE store_id=? AND layout_id=? AND version=?
+                """, String.class, storeId, layoutId, version);
+        if (revisions.isEmpty()) return Map.of();
+        var blocks = new LinkedHashMap<Integer, List<Integer>>();
+        for (JsonNode row : json.read(revisions.get(0), JsonNode.class)) {
+            if ("BUNDLE".equals(row.path("zone").asText())) {
+                int productId = row.path("productId").asInt();
+                int blockNo = row.path("blockNo").asInt();
+                if (productId > 0 && blockNo > 0) {
+                    blocks.computeIfAbsent(blockNo, ignored -> new ArrayList<>()).add(productId);
+                }
+            }
+        }
+        return blocks;
     }
 
     List<RecommendationRow> approvedBundleCandidates(int storeId, int snapshotId, String canonicalKey) {
         return jdbc.query("""
-                SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot
+                SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot,anchor_product_id
                 FROM recommendation
                 WHERE store_id=? AND utility_snapshot_id=? AND type='BUNDLE'
                   AND review_status='APPROVED' AND canonical_key=?
                 """, (rs, row) -> new RecommendationRow(rs.getLong("recommendation_id"),
                         rs.getInt("utility_snapshot_id"), rs.getString("type"), rs.getString("review_status"),
-                        rs.getString("policy_snapshot")), storeId, snapshotId, canonicalKey);
+                        rs.getString("policy_snapshot"), rs.getObject("anchor_product_id", Integer.class)), storeId, snapshotId, canonicalKey);
     }
 
     public Map<Long, RecommendationRow> recommendations(int storeId, List<Long> recommendationIds) {
@@ -341,11 +357,11 @@ public class StorefrontRepository {
         List<Object> args = new ArrayList<>();
         args.add(storeId);
         args.addAll(recommendationIds);
-        var rows = jdbc.query("SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot "
+        var rows = jdbc.query("SELECT recommendation_id,utility_snapshot_id,type,review_status,policy_snapshot,anchor_product_id "
                 + "FROM recommendation WHERE store_id=? AND recommendation_id IN (" + placeholders + ")",
                 (rs, row) -> new RecommendationRow(rs.getLong("recommendation_id"),
                         rs.getInt("utility_snapshot_id"), rs.getString("type"), rs.getString("review_status"),
-                        rs.getString("policy_snapshot")), args.toArray());
+                        rs.getString("policy_snapshot"), rs.getObject("anchor_product_id", Integer.class)), args.toArray());
         var result = new HashMap<Long, RecommendationRow>();
         rows.forEach(row -> result.put(row.id(), row));
         return Map.copyOf(result);

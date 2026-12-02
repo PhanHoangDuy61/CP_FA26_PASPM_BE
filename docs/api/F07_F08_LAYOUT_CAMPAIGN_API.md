@@ -75,6 +75,8 @@ Each B placement requires positive `blockNo` and `position`. The allowed zones a
 
 `GET /api/layouts/products?snapshotId=...&q=...&page=0&pageSize=20` returns paginated snapshot products for the editor. Results include current product status, sellable quantity, snapshot weighted utility, deleted/eligible flags and per-product validation errors.
 
+Under [DEC-20261203-01](../decisions/2026-12-03/DEC-20261203-01-bundle-structural-validation.md), a one-Product BUNDLE can be saved in DRAFT. The layout and preview return `valid: false` and `BUNDLE block N: A bundle must contain at least two different products.` Mark Ready, selection, publish, activate and rollback reject an invalid selected B with 409. The rule leaves an eligible selected Layout A available.
+
 Move B to READY after editing:
 
 ```json

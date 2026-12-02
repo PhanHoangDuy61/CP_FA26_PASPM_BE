@@ -530,9 +530,14 @@ public class LayoutCampaignService {
         if (layout.role() == LayoutRole.B && rows.isEmpty()) {
             errors.add("Layout B must contain at least one product");
         }
-        List<String> capacityErrors = layout.role() == LayoutRole.B || baselineK(layout) != null
-                ? rules.capacityErrors(capacityBlocks(layout.role(), rows)) : List.of();
+        List<PlacementBlock> blocks = layout.role() == LayoutRole.B || baselineK(layout) != null
+                ? capacityBlocks(layout.role(), rows) : List.of();
+        List<String> capacityErrors = rules.capacityErrors(blocks);
         errors.addAll(capacityErrors);
+        blocks.stream().filter(block -> "BUNDLE".equals(block.zone()))
+                .filter(block -> !LayoutRules.hasDistinctBundleProducts(block.productIds()))
+                .forEach(block -> errors.add("BUNDLE block " + block.blockNo()
+                        + ": A bundle must contain at least two different products."));
         for (PlacementRow row : rows) {
             var rowErrors = new ArrayList<>(productErrors.getOrDefault(row.productId(), List.of()));
             if (!distinctProducts.add(row.productId())) rowErrors.add("Product is repeated in this layout");

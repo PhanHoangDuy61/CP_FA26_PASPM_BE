@@ -349,6 +349,63 @@ class StorefrontIntegrationTest {
     }
 
     @Test
+    void crossSellBlocksExposeTheSharedAnchorOfTheirSourceRecommendationsOnly() throws Exception {
+        int store = store("Anchor " + UUID.randomUUID(), true);
+        int actor = user("MERCHANDISER", store);
+        int snapshot = snapshot(store, actor);
+        List<Integer> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            int id = product(store, "Anchor product " + i, false, "ACTIVE", null, null);
+            batch(id, 4, "ACTIVE", null);
+            ids.add(id);
+        }
+        // CROSS_SELL anchors are the first product of each recommendation (see recommendation()).
+        long anchored = recommendation(store, snapshot, actor, "CROSS_SELL", List.of(ids.get(0), ids.get(1)), true);
+        long sameAnchorOther = recommendation(store, snapshot, actor, "CROSS_SELL", List.of(ids.get(0), ids.get(2)), true);
+        long otherAnchorA = recommendation(store, snapshot, actor, "CROSS_SELL", List.of(ids.get(3), ids.get(4)), true);
+        long otherAnchorB = recommendation(store, snapshot, actor, "CROSS_SELL", List.of(ids.get(5), ids.get(6)), true);
+        long mixedManual = recommendation(store, snapshot, actor, "CROSS_SELL", List.of(ids.get(7)), true);
+        long bundle = recommendation(store, snapshot, actor, "BUNDLE", List.of(ids.get(9), ids.get(10)), true);
+        long fbt = recommendation(store, snapshot, actor, "FBT", List.of(ids.get(11)), true);
+        long layout = activeBundleLayout(store, snapshot, actor, List.of("BUNDLE", "FBT"),
+                List.of(bundle, fbt), List.of(List.of(ids.get(9), ids.get(10)), List.of(ids.get(11))));
+        // Block 1: one source recommendation (shown products 0, 1). Block 2: two recommendations sharing anchor 0
+        // (product 2 only, since product 0 is already placed). Block 3: different anchors. Block 4: manual only.
+        // Block 5: a sourced product plus a manual product.
+        placement(store, layout, snapshot, anchored, ids.get(0), "CROSS_SELL", 1, 1);
+        placement(store, layout, snapshot, anchored, ids.get(1), "CROSS_SELL", 1, 2);
+        placement(store, layout, snapshot, sameAnchorOther, ids.get(2), "CROSS_SELL", 2, 3);
+        placement(store, layout, snapshot, otherAnchorA, ids.get(3), "CROSS_SELL", 3, 4);
+        placement(store, layout, snapshot, otherAnchorB, ids.get(5), "CROSS_SELL", 3, 5);
+        placement(store, layout, snapshot, null, ids.get(4), "CROSS_SELL", 4, 6);
+        placement(store, layout, snapshot, mixedManual, ids.get(7), "CROSS_SELL", 5, 7);
+        placement(store, layout, snapshot, null, ids.get(8), "CROSS_SELL", 5, 8);
+
+        JsonNode home = json.readTree(mvc.perform(get("/api/storefront/" + slug(store) + "/home"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var anchors = new java.util.LinkedHashMap<String, JsonNode>();
+        home.path("zones").forEach(zone -> zone.path("placements").forEach(placement -> {
+            assertTrue(placement.has("anchorProductId"), "anchorProductId is always present (nullable)");
+            anchors.put(placement.path("type").asText() + "#" + placement.path("blockNo").asInt(),
+                    placement.path("anchorProductId"));
+        }));
+        assertEquals(ids.get(0).intValue(), anchors.get("CROSS_SELL#1").asInt(), "single source recommendation");
+        assertTrue(anchors.get("CROSS_SELL#1").isInt());
+        assertEquals(ids.get(0).intValue(), anchors.get("CROSS_SELL#2").asInt(), "the anchor of the source recommendation");
+        assertTrue(anchors.get("CROSS_SELL#3").isNull(), "different anchors -> null");
+        assertTrue(anchors.get("CROSS_SELL#4").isNull(), "manual placements -> null");
+        assertTrue(anchors.get("CROSS_SELL#5").isNull(), "sourced plus manual -> null");
+        assertTrue(anchors.get("BUNDLE#1").isNull(), "BUNDLE -> null");
+        assertTrue(anchors.get("FBT#1").isNull(), "FBT -> null");
+        assertEquals(7, anchors.size());
+        String response = home.toString();
+        for (String forbidden : List.of("recommendationId", "sourceRecommendationId", "anchor_product_id",
+                "recommendationType", "reviewStatus", "policy", "evidence", "utility", "costPrice")) {
+            assertFalse(response.contains(forbidden), "public projection must not contain " + forbidden);
+        }
+    }
+
+    @Test
     void storeIconAndBannerAreExposedAsPublicImageUrlsInTheStoreListAndTheHomeView() throws Exception {
         int store = store("Branded " + UUID.randomUUID(), true);
         String slug = slug(store);
@@ -519,6 +576,7 @@ class StorefrontIntegrationTest {
                 + "status='ACTIVE' WHERE store_id=? AND campaign_id=?",
                 layoutA, layoutB, layoutB, store, campaign);
 
+        var revision = new java.util.ArrayList<java.util.Map<String, Object>>();
         var nextPositionByZone = new java.util.HashMap<String, Integer>();
         int[] blockNumbers = new int[2];
         for (int i = 0; i < recommendationIds.size(); i++) {
@@ -527,6 +585,7 @@ class StorefrontIntegrationTest {
             int blockNo = ++blockNumbers[zoneIndex];
             for (Integer productId : productBlocks.get(i)) {
                 int position = nextPositionByZone.merge(zone, 1, Integer::sum);
+                revision.add(java.util.Map.of("zone", zone, "blockNo", blockNo, "productId", productId));
                 jdbc.update("""
                         INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,
                             product_id,zone,block_no,position)
@@ -535,7 +594,20 @@ class StorefrontIntegrationTest {
                         blockNo, position);
             }
         }
+        jdbc.update("""
+                INSERT INTO storefront_layout_revision(store_id,layout_id,version,placements_json,content_sha256,created_by)
+                VALUES (?,?,1,?,?,?)
+                """, store, layoutB, json.valueToTree(revision).toString(), "c".repeat(64), actor);
         return layoutB;
+    }
+
+    private void placement(int store, long layout, int snapshot, Long recommendationId, int productId,
+            String zone, int blockNo, int position) {
+        jdbc.update("""
+                INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,
+                    product_id,zone,block_no,position)
+                VALUES (?,?,?,?,?,?,?,?)
+                """, store, layout, snapshot, recommendationId, productId, zone, blockNo, position);
     }
 
     private static List<String> propertyNames(JsonNode properties) {
