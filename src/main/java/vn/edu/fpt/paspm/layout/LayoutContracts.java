@@ -1,14 +1,20 @@
 package vn.edu.fpt.paspm.layout;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import vn.edu.fpt.paspm.common.StrictIntegerDeserializer;
+import vn.edu.fpt.paspm.common.StrictLongDeserializer;
 import vn.edu.fpt.paspm.recommendation.RecommendationContracts.RecType;
 
 public final class LayoutContracts {
@@ -23,7 +29,7 @@ public final class LayoutContracts {
     public record CreateCampaignRequest(
             @NotBlank @Size(max = 150) String name,
             @Schema(types = {"integer", "null"}, description = "The COMPLETED Analysis (mining run id, the id F06 generation uses) the campaign is created from. Required for every new campaign: a missing value is 400 MINING_RUN_REQUIRED. DEC-20261130-04.")
-            @Positive @JsonDeserialize(using = vn.edu.fpt.paspm.common.StrictLongDeserializer.class) Long miningRunId,
+            @Positive @JsonDeserialize(using = StrictLongDeserializer.class) Long miningRunId,
             @Schema(types = {"integer", "null"}, description = "Optional. The Snapshot is resolved from the Analysis; when sent it must equal it, otherwise 400 ANALYSIS_SNAPSHOT_MISMATCH.")
             @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer snapshotId,
             @NotNull @Size(max = 100) List<@NotNull @Positive Long> recommendationIds) {}
@@ -49,6 +55,23 @@ public final class LayoutContracts {
     public record TransitionRequest(@NotNull @Positive Long expectedVersion,
             @Schema(description = "Required as true by a Store Admin when activation would set a promotion below cost")
             Boolean confirmBelowCost) {}
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record RejectCampaignRequest(
+            @NotNull @Positive @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedVersion,
+            @NotNull @JsonDeserialize(using = FeedbackDeserializer.class)
+            @Schema(description = "Mandatory feedback of 5 to 1,000 characters after trimming")
+            String feedback) {}
+
+    public static class FeedbackDeserializer extends JsonDeserializer<String> {
+        @Override
+        public String deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+                return (String) context.handleUnexpectedToken(String.class, parser);
+            }
+            return parser.getText();
+        }
+    }
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record DecisionRequest(
@@ -128,6 +151,13 @@ public final class LayoutContracts {
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt, Instant activatedAt,
             Instant endedAt) {}
 
+    public record CampaignRejectionView(long historyId, long campaignId,
+            @Schema(description = "Campaign version at the time of rejection, before returning to DRAFT")
+            long campaignVersion, long layoutId,
+            @Schema(description = "Version of the immutable selected layout revision")
+            long layoutVersion, int actorId, @Schema(allowableValues = "STORE_ADMIN") String actorRole,
+            String feedback, CampaignStatus previousStatus, CampaignStatus newStatus, Instant occurredAt) {}
+
     public record CampaignView(long campaignId, int snapshotId,
             @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
             Long miningRunId,
@@ -135,7 +165,9 @@ public final class LayoutContracts {
             AnalysisSummary analysis, String name, CampaignStatus status,
             long version, long layoutAId, long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt, Instant activatedAt,
-            Instant endedAt, List<Long> reportIds) {}
+            Instant endedAt, List<Long> reportIds,
+            @Schema(types = {"object", "null"}, description = "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal.")
+            CampaignRejectionView unresolvedRejection) {}
 
     public record MetricView(int numerator, int denominator, BigDecimal rate) {}
 

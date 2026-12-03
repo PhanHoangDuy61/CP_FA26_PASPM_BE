@@ -10,7 +10,8 @@ This handoff is for frontend integration with the current backend contract; it d
 |---|---:|---:|
 | Read layouts, policy, recommendations, campaigns, reports and active layout | Yes | Yes |
 | Create campaign, edit B, mark B READY, simulate, record decision, publish, withdraw | Yes | No |
-| Activate, end, rollback | No | Yes |
+| Reject, activate, end, rollback | No | Yes |
+| Read campaign rejection history | Yes | Yes |
 
 Suggested screens:
 
@@ -29,9 +30,18 @@ Suggested screens:
 - Promotion updates use `expectedVersion`. Offers do not stack; overlapping offers for any shared Product are a publish/activation conflict.
 - Handle `401` through existing session logic; `403` as role denial; `404` as missing or outside the current Store; `400` as request validation; and `409` as stale version, invalid state, or live eligibility conflict.
 - Withdraw only applies to PUBLISHED and returns the campaign to DRAFT while clearing its decision/selection. Editing creates a new revision; a report can be attached to a new decision only when it matches the current layout versions.
-- Lifecycle statuses: `DRAFT -> PUBLISHED -> ACTIVE -> ENDED`; `PUBLISHED -> DRAFT` is the explicit withdrawal transition. Simulation/report reads are synchronous/persisted; no endpoint needs polling.
+- Lifecycle statuses: `DRAFT -> PUBLISHED -> ACTIVE -> ENDED`. Withdrawal and rejection return a PUBLISHED campaign to DRAFT. Simulation/report reads are synchronous/persisted; no endpoint needs polling.
 - Cancel stale GET requests on route/Store change. Clear Store-scoped caches when the authenticated identity changes.
 - Keep int64 IDs/versions and decimals losslessly if the frontend's numeric adapter requires it. JSON IDs/versions are numbers, not quoted strings.
+
+## Reject and republish a campaign
+
+- Show **Reject Campaign** only to STORE_ADMIN reviewing a PUBLISHED campaign. Let the reviewer inspect the selected layout and the attached Offline Simulation when available.
+- Confirm with a feedback field. Trim feedback and validate a length of 5–1,000 Unicode characters. Send `{expectedVersion,feedback}` to `POST /api/campaigns/{id}/reject` and disable duplicate submission while the request is pending. Show validation errors near the field and reload current campaign data on a stale-version `409`.
+- Use the returned DRAFT campaign and refresh `GET /api/campaigns/{id}/rejections`. Both Store staff roles can read the array on Campaign Detail and Campaign History. Use the first record for the latest feedback and show the history in server order. Render feedback as plain text and display `occurredAt`, `campaignVersion`, and the pair `layoutId` / `layoutVersion` as the historical layout reference.
+- The Merchandiser can correct a DRAFT layout, select it with a new decision, and republish using the current campaign version. Keep rejection history visible in later campaign states. [F07/F08 API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history)
+- Show **Changes requested** on a Merchandiser's DRAFT campaign option when `unresolvedRejection` is present. Place its feedback above the workspace tabs and link to the complete history. Render the original multiline feedback as plain text, with the actor role and ID, timestamp, rejected campaign version and layout ID/revision. Use the campaign summary field for list entries and fetch complete history from the selected campaign only.
+- Entry, selection, Refresh and successful writes load the latest server state. This screen has no realtime notifications.
 
 ## Duplicate recommendation groups
 

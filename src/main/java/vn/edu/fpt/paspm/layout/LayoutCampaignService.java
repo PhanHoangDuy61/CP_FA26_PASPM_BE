@@ -243,22 +243,24 @@ public class LayoutCampaignService {
         repository.setCampaignLayouts(store, campaignId, layoutAId, layoutBId);
         saveInitialRevision(store, layoutAId, actor);
         saveInitialRevision(store, layoutBId, actor);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional(readOnly = true)
     public Page<CampaignView> campaigns(Jwt jwt, int page, int pageSize) {
         pagination(page, pageSize);
         int store = access.currentStoreId(jwt);
-        List<CampaignView> rows = repository.campaigns(store, page, pageSize).stream()
-                .map(row -> campaignView(jwt, row)).toList();
+        List<CampaignRow> campaigns = repository.campaigns(store, page, pageSize);
+        Map<Long, CampaignRejectionView> unresolved = repository.unresolvedRejections(store, campaigns);
+        List<CampaignView> rows = campaigns.stream()
+                .map(row -> campaignView(row, unresolved.get(row.id()))).toList();
         return new Page<>(rows, page, pageSize, repository.countCampaigns(store));
     }
 
     @Transactional(readOnly = true)
     public CampaignView campaign(Jwt jwt, long campaignId) {
         int store = access.currentStoreId(jwt);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -404,7 +406,7 @@ public class LayoutCampaignService {
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.DRAFT,
                 actorId(jwt), null, Map.of("decision", request.decision().name(), "reportId",
                         request.reportId() == null ? "" : request.reportId()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -425,7 +427,7 @@ public class LayoutCampaignService {
                 CampaignStatus.PUBLISHED, actorId(jwt));
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.PUBLISHED,
                 actorId(jwt), null, Map.of("selectedLayoutId", selected.id()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -434,10 +436,42 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, campaignId, true);
         requireVersion(campaign.version(), request.expectedVersion(), "Campaign version is stale");
         if (campaign.status() != CampaignStatus.PUBLISHED) throw new ApiException(409, "Only PUBLISHED campaigns can be withdrawn");
-        repository.withdrawCampaign(store, campaignId, campaign.version());
+        repository.returnPublishedToDraft(store, campaignId, campaign.version());
         repository.history(store, campaignId, CampaignStatus.PUBLISHED.name(), CampaignStatus.DRAFT,
                 actorId(jwt), null, Map.of("withdrawn", true));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
+    }
+
+    @Transactional
+    public CampaignView reject(Jwt jwt, long campaignId, RejectCampaignRequest request) {
+        int store = access.currentStoreId(jwt);
+        String feedback = trimRejectionFeedback(request.feedback());
+        int length = feedback.codePointCount(0, feedback.length());
+        if (length < 5 || length > 1000) {
+            throw new ApiException(400, "Rejection feedback must contain 5 to 1,000 characters after trimming");
+        }
+
+        repository.lockStore(store);
+        CampaignRow campaign = repository.campaign(store, campaignId, true);
+        requireVersion(campaign.version(), request.expectedVersion(), "Campaign version is stale");
+        if (campaign.status() != CampaignStatus.PUBLISHED || campaign.selectedLayoutId() == null) {
+            throw new ApiException(409, "Only a published campaign with a selected layout can be rejected");
+        }
+        LayoutRow selected = repository.layout(store, campaign.selectedLayoutId(), true);
+        if (!repository.lockRevision(store, selected.id(), selected.version())) {
+            throw new ApiException(409, "The selected layout revision is missing");
+        }
+
+        repository.returnPublishedToDraft(store, campaignId, campaign.version());
+        repository.recordRejection(store, campaign, selected, actorId(jwt), feedback);
+        return campaignView(repository.campaign(store, campaignId, false));
+    }
+
+    @Transactional(readOnly = true)
+    public List<CampaignRejectionView> rejections(Jwt jwt, long campaignId) {
+        int store = access.currentStoreId(jwt);
+        repository.campaign(store, campaignId, false);
+        return repository.rejections(store, campaignId);
     }
 
     @Transactional
@@ -467,7 +501,7 @@ public class LayoutCampaignService {
                 CampaignStatus.ACTIVE, actor);
         repository.history(store, campaignId, CampaignStatus.PUBLISHED.name(), CampaignStatus.ACTIVE,
                 actor, previousId, Map.of("selectedLayoutId", selected.id()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -482,7 +516,7 @@ public class LayoutCampaignService {
                 CampaignStatus.ENDED, actor);
         repository.history(store, campaignId, CampaignStatus.ACTIVE.name(), CampaignStatus.ENDED,
                 actor, null, Map.of("ended", true));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -836,7 +870,11 @@ public class LayoutCampaignService {
         repository.saveRevision(store, layoutId, layout.version(), placements, actor, hash(placements));
     }
 
-    private CampaignView campaignView(Jwt jwt, CampaignRow row) {
+    private CampaignView campaignView(CampaignRow row) {
+        return campaignView(row, repository.unresolvedRejections(row.storeId(), List.of(row)).get(row.id()));
+    }
+
+    private CampaignView campaignView(CampaignRow row, CampaignRejectionView unresolvedRejection) {
         if (row.layoutAId() == null || row.layoutBId() == null) {
             throw new IllegalStateException("Campaign layout pair was not initialized");
         }
@@ -845,7 +883,7 @@ public class LayoutCampaignService {
                 analysis == null ? null : analysisSummary(analysis), row.name(), row.status(), row.version(),
                 row.layoutAId(), row.layoutBId(), row.selectedLayoutId(), row.decision(),
                 row.decisionReportId(), row.createdAt(), row.publishedAt(), row.activatedAt(), row.endedAt(),
-                repository.campaignReportIds(row.storeId(), row.id()));
+                repository.campaignReportIds(row.storeId(), row.id()), unresolvedRejection);
     }
 
     private static CampaignSummary summary(CampaignRow row) {
@@ -952,6 +990,18 @@ public class LayoutCampaignService {
 
     private static void requireB(LayoutRow layout) {
         if (layout.role() != LayoutRole.B) throw new ApiException(409, "Layout A is immutable and read-only");
+    }
+
+    private static String trimRejectionFeedback(String feedback) {
+        int start = 0;
+        int end = feedback.length();
+        while (start < end && isFeedbackWhitespace(feedback.charAt(start))) start++;
+        while (end > start && isFeedbackWhitespace(feedback.charAt(end - 1))) end--;
+        return feedback.substring(start, end);
+    }
+
+    private static boolean isFeedbackWhitespace(char value) {
+        return Character.isWhitespace(value) || Character.isSpaceChar(value) || value == '\uFEFF';
     }
 
     private static void requireDraft(CampaignRow campaign) {

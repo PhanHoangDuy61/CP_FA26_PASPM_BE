@@ -25,10 +25,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.edu.fpt.paspm.auth.AuthService;
@@ -56,6 +58,7 @@ class LayoutCampaignIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired LayoutPolicyProperties layoutPolicy;
     @MockitoBean RecommendationService recommendations;
+    @MockitoSpyBean LayoutCampaignRepository campaignRepository;
 
     int storeId;
     int foreignStoreId;
@@ -292,6 +295,258 @@ class LayoutCampaignIntegrationTest {
         post("/api/campaigns/" + campaignId + "/publish", merchantToken,
                 "{\"expectedVersion\":" + withdrawn.path("version").asLong() + "}")
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void storeAdminRejectsWithTrimmedFeedbackBoundToThePublishedVersionAndLayout() throws Exception {
+        JsonNode published = publishKeepA();
+        long campaignId = published.path("campaignId").asLong();
+        long version = published.path("version").asLong();
+        long selectedLayout = published.path("selectedLayoutId").asLong();
+        String path = "/api/campaigns/" + campaignId;
+
+        JsonNode draft = read(post(path + "/reject", adminToken,
+                rejectionRequest(version, "  Cần xem lại bố cục.  ")).andExpect(status().isOk()));
+        assertEquals("DRAFT", draft.path("status").asText());
+        assertEquals(version + 1, draft.path("version").asLong());
+        assertTrue(draft.path("decision").isNull());
+        assertTrue(draft.path("selectedLayoutId").isNull());
+        assertTrue(draft.path("decisionReportId").isNull());
+        post(path + "/activate", adminToken, "{\"expectedVersion\":" + (version + 1) + "}")
+                .andExpect(status().isConflict());
+
+        JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+        assertEquals(1, history.size());
+        JsonNode entry = history.get(0);
+        assertTrue(entry.path("historyId").asLong() > 0);
+        assertEquals(campaignId, entry.path("campaignId").asLong());
+        assertEquals(version, entry.path("campaignVersion").asLong());
+        assertEquals(selectedLayout, entry.path("layoutId").asLong());
+        assertEquals(1, entry.path("layoutVersion").asLong());
+        assertEquals(adminUserId, entry.path("actorId").asInt());
+        assertEquals("STORE_ADMIN", entry.path("actorRole").asText());
+        assertEquals("Cần xem lại bố cục.", entry.path("feedback").asText());
+        assertEquals("PUBLISHED", entry.path("previousStatus").asText());
+        assertEquals("DRAFT", entry.path("newStatus").asText());
+        assertNotNull(Instant.parse(entry.path("occurredAt").asText()));
+        assertEquals(history, read(get(path + "/rejections", adminToken).andExpect(status().isOk())));
+    }
+
+    @Test
+    void rejectionRequiresValidFeedbackAndLeavesCampaignAndHistoryIntactOnFailure() throws Exception {
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        long version = published.path("version").asLong();
+
+        String versionOnly = "{\"expectedVersion\":" + version + "}";
+        for (String body : List.of(versionOnly, "{\"expectedVersion\":" + version + ",\"feedback\":null}",
+                "{\"expectedVersion\":" + version + ",\"feedback\":12345}",
+                "{\"expectedVersion\":" + version + ",\"feedback\":\"Valid feedback\",\"storeId\":1}",
+                "{\"feedback\":\"Valid feedback\"}",
+                "{\"expectedVersion\":\"" + version + "\",\"feedback\":\"Valid feedback\"}",
+                rejectionRequest(version, ""), rejectionRequest(version, " \t\n\u00a0"),
+                rejectionRequest(version, "  abcd  "), rejectionRequest(version, "x".repeat(1001)))) {
+            post(path + "/reject", adminToken, body).andExpect(status().isBadRequest());
+        }
+
+        post(path + "/reject", adminToken, rejectionRequest(version - 1, "Valid feedback"))
+                .andExpect(status().isConflict());
+        assertEquals(published, read(get(path, adminToken).andExpect(status().isOk())));
+        assertEquals(0, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).size());
+
+        String maximum = "x".repeat(1000);
+        post(path + "/reject", adminToken, rejectionRequest(version, "  " + maximum + "  "))
+                .andExpect(status().isOk());
+        post(path + "/reject", adminToken, rejectionRequest(version, "Valid feedback"))
+                .andExpect(status().isConflict());
+        JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+        assertEquals(1, history.size());
+        assertEquals(maximum, history.get(0).path("feedback").asText());
+    }
+
+    @Test
+    void campaignRejectionAndHistoryEnforceRoleAndStoreScope() throws Exception {
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        String body = rejectionRequest(published.path("version").asLong(), "Valid feedback");
+        String customer = token("END_CUSTOMER", null);
+        String systemAdmin = token("SYSTEM_ADMIN", null);
+        String foreignAdmin = token("STORE_ADMIN", foreignStoreId);
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path + "/reject")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/rejections"))
+                .andExpect(status().isUnauthorized());
+        for (String forbidden : List.of(merchantToken, customer, systemAdmin)) {
+            post(path + "/reject", forbidden, body).andExpect(status().isForbidden());
+        }
+        for (String forbidden : List.of(customer, systemAdmin)) {
+            get(path + "/rejections", forbidden).andExpect(status().isForbidden());
+        }
+        post(path + "/reject", foreignAdmin, body).andExpect(status().isNotFound());
+        get(path + "/rejections", foreignAdmin).andExpect(status().isNotFound());
+        get(path + "/rejections", foreignToken).andExpect(status().isNotFound());
+        assertEquals(published, read(get(path, adminToken).andExpect(status().isOk())));
+        assertEquals(0, read(get(path + "/rejections", adminToken).andExpect(status().isOk())).size());
+    }
+
+    @Test
+    void onlyPublishedCampaignsCanBeRejectedAndWithdrawalIsNotRejection() throws Exception {
+        JsonNode draft = createCampaign(List.of());
+        String draftPath = "/api/campaigns/" + draft.path("campaignId").asLong();
+        post(draftPath + "/reject", adminToken, rejectionRequest(draft.path("version").asLong(), "Valid feedback"))
+                .andExpect(status().isConflict());
+
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        JsonNode active = read(post(path + "/activate", adminToken,
+                "{\"expectedVersion\":" + published.path("version").asLong() + "}").andExpect(status().isOk()));
+        long activeVersion = active.path("version").asLong();
+        post(path + "/reject", adminToken, rejectionRequest(activeVersion, "Valid feedback"))
+                .andExpect(status().isConflict());
+        JsonNode ended = read(post(path + "/end", adminToken,
+                "{\"expectedVersion\":" + activeVersion + "}").andExpect(status().isOk()));
+        post(path + "/reject", adminToken, rejectionRequest(ended.path("version").asLong(), "Valid feedback"))
+                .andExpect(status().isConflict());
+        assertEquals(0, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).size());
+
+        JsonNode toWithdraw = publishKeepA();
+        String withdrawPath = "/api/campaigns/" + toWithdraw.path("campaignId").asLong();
+        post(withdrawPath + "/withdraw", merchantToken,
+                "{\"expectedVersion\":" + toWithdraw.path("version").asLong() + "}").andExpect(status().isOk());
+        assertEquals(0, read(get(withdrawPath + "/rejections", merchantToken).andExpect(status().isOk())).size());
+    }
+
+    @Test
+    void rejectionHistoryFollowsPublishedVersionsThroughLayoutCorrectionsActivationAndRollback() throws Exception {
+        JsonNode other = publishKeepA();
+        long otherId = other.path("campaignId").asLong();
+        String otherPath = "/api/campaigns/" + otherId;
+        JsonNode otherActive = read(post(otherPath + "/activate", adminToken,
+                "{\"expectedVersion\":" + other.path("version").asLong() + "}").andExpect(status().isOk()));
+
+        JsonNode draft = createCampaign(List.of());
+        long campaignId = draft.path("campaignId").asLong();
+        long layoutB = draft.path("layoutBId").asLong();
+        String path = "/api/campaigns/" + campaignId;
+        JsonNode first = publishCorrectedLayout(draft, layoutB, 1, products.get(0));
+        JsonNode rejected = read(post(path + "/reject", adminToken,
+                rejectionRequest(first.path("version").asLong(), "First review")).andExpect(status().isOk()));
+        JsonNode firstHistory = read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).get(0);
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), draft.get("unresolvedRejection"));
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), first.get("unresolvedRejection"));
+        assertEquals(firstHistory, rejected.get("unresolvedRejection"));
+        get(path, merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unresolvedRejection.feedback").value("First review"));
+        JsonNode page = read(get("/api/campaigns", merchantToken).andExpect(status().isOk()));
+        assertTrue(java.util.stream.StreamSupport.stream(page.path("items").spliterator(), false)
+                .anyMatch(item -> item.path("campaignId").asLong() == campaignId
+                        && item.path("unresolvedRejection").equals(firstHistory)));
+        post(path + "/publish", merchantToken, "{\"expectedVersion\":" + rejected.path("version").asLong() + "}")
+                .andExpect(status().isConflict());
+        assertEquals(firstHistory, read(get(path, merchantToken).andExpect(status().isOk())).get("unresolvedRejection"));
+
+
+        JsonNode second = publishCorrectedLayout(rejected, layoutB, 2, products.get(1));
+        JsonNode rejectedAgain = read(post(path + "/reject", adminToken,
+                rejectionRequest(second.path("version").asLong(), "Second review")).andExpect(status().isOk()));
+        JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+        assertEquals(2, history.size());
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), second.get("unresolvedRejection"));
+        assertEquals(history.get(0), rejectedAgain.get("unresolvedRejection"));
+        assertEquals(firstHistory, history.get(1));
+        assertEquals("Second review", history.get(0).path("feedback").asText());
+        assertEquals(first.path("version").asLong(), history.get(1).path("campaignVersion").asLong());
+        assertEquals(second.path("version").asLong(), history.get(0).path("campaignVersion").asLong());
+        assertEquals(layoutB, history.get(1).path("layoutId").asLong());
+        assertEquals(layoutB, history.get(0).path("layoutId").asLong());
+        assertEquals(2, history.get(1).path("layoutVersion").asLong());
+        assertEquals(3, history.get(0).path("layoutVersion").asLong());
+        assertTrue(history.get(0).path("historyId").asLong() > history.get(1).path("historyId").asLong());
+        assertEquals(otherActive, read(get(otherPath, adminToken).andExpect(status().isOk())));
+        get("/api/storefront/active-layout", adminToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaign.campaignId").value(otherId));
+
+        JsonNode third = publishCorrectedLayout(rejectedAgain, layoutB, 3, products.get(2));
+        JsonNode active = read(post(path + "/activate", adminToken,
+                "{\"expectedVersion\":" + third.path("version").asLong() + "}").andExpect(status().isOk()));
+        assertEquals("ACTIVE", active.path("status").asText());
+        get("/api/storefront/active-layout", adminToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.layout.layoutId").value(layoutB))
+                .andExpect(jsonPath("$.layout.version").value(4));
+        assertEquals(history, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())));
+        post(path + "/rollback", adminToken, "{\"expectedVersion\":" + active.path("version").asLong() + "}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaign.campaignId").value(otherId));
+        assertEquals(history, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())));
+
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_layout_revision WHERE layout_id=?",
+                Integer.class, layoutB));
+    }
+
+    @Test
+    void historyWriteFailureRollsBackRejection() throws Exception {
+        JsonNode published = publishKeepA();
+        long campaignId = published.path("campaignId").asLong();
+        String path = "/api/campaigns/" + campaignId;
+        String feedback = "Audit write failure";
+        doThrow(new DataIntegrityViolationException("Simulated history write failure")).when(campaignRepository)
+                .recordRejection(eq(storeId), any(), any(), eq(adminUserId), eq(feedback));
+        String body = rejectionRequest(published.path("version").asLong(), feedback);
+
+        var failure = post(path + "/reject", adminToken, body).andExpect(status().isConflict()).andReturn();
+        assertInstanceOf(DataIntegrityViolationException.class, failure.getResolvedException());
+        assertEquals(published, read(get(path, adminToken).andExpect(status().isOk())));
+        assertEquals(0, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).size());
+    }
+
+    @Test
+    void competingRejectionAndActivationAllowExactlyOneTransition() throws Exception {
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        long version = published.path("version").asLong();
+        String rejection = rejectionRequest(version, "Concurrent review");
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var reject = executor.submit(() -> {
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                return post(path + "/reject", adminToken, rejection).andReturn().getResponse().getStatus();
+            });
+            var activate = executor.submit(() -> {
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                return post(path + "/activate", adminToken, "{\"expectedVersion\":" + version + "}")
+                        .andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+
+            int rejectionStatus = reject.get(15, TimeUnit.SECONDS);
+            int activationStatus = activate.get(15, TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(200, 409), java.util.Set.of(rejectionStatus, activationStatus));
+            JsonNode campaign = read(get(path, adminToken).andExpect(status().isOk()));
+            assertEquals(version + 1, campaign.path("version").asLong());
+            assertEquals(rejectionStatus == 200 ? "DRAFT" : "ACTIVE", campaign.path("status").asText());
+            JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+            assertEquals(rejectionStatus == 200 ? 1 : 0, history.size());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private JsonNode publishCorrectedLayout(JsonNode draft, long layoutB, long layoutVersion, int productId) throws Exception {
+        String layoutPath = "/api/layouts/" + layoutB;
+        put(layoutPath + "/placements", merchantToken, placementRequest(layoutVersion, new int[] {productId},
+                new String[] {"BANNER"}, new int[] {1}, new int[] {1}, new Long[] {null})).andExpect(status().isOk());
+        post(layoutPath + "/ready", merchantToken, "{\"expectedVersion\":" + (layoutVersion + 1) + "}")
+                .andExpect(status().isOk());
+        String path = "/api/campaigns/" + draft.path("campaignId").asLong();
+        JsonNode decision = read(put(path + "/decision", merchantToken,
+                "{\"expectedVersion\":" + draft.path("version").asLong() + ",\"decision\":\"CHOOSE_B\"}")
+                .andExpect(status().isOk()));
+        post(path + "/publish", merchantToken, "{\"expectedVersion\":" + draft.path("version").asLong() + "}")
+                .andExpect(status().isConflict());
+        return read(post(path + "/publish", merchantToken,
+                "{\"expectedVersion\":" + decision.path("version").asLong() + "}").andExpect(status().isOk()));
     }
 
     @Test
@@ -539,7 +794,8 @@ class LayoutCampaignIntegrationTest {
         JsonNode paths = openApi.path("paths");
         for (String path : List.of("/api/layouts", "/api/layouts/products", "/api/layouts/{id}/placements", "/api/campaigns",
                 "/api/campaigns/{id}/simulations", "/api/campaigns/{id}/activate",
-                "/api/campaigns/{id}/rollback", "/api/storefront/active-layout", "/api/layouts/analyses", "/api/layouts/recommendations")) {
+                "/api/campaigns/{id}/rollback", "/api/campaigns/{id}/reject", "/api/campaigns/{id}/rejections",
+                "/api/storefront/active-layout", "/api/layouts/analyses", "/api/layouts/recommendations")) {
             assertTrue(paths.has(path), "Missing OpenAPI path " + path);
         }
         assertTrue(paths.path("/api/campaigns").path("post").path("responses").has("201"));
@@ -561,6 +817,12 @@ class LayoutCampaignIntegrationTest {
         assertTrue(schemas.path("CampaignView").path("properties").path("miningRunId").path("type").toString().contains("null"));
         assertTrue(schemas.path("CampaignReportView").path("properties").has("miningRunId"));
         assertTrue(schemas.has("AnalysisOption") && schemas.has("AnalysisSummary"));
+        JsonNode rejectRequest = schemas.path("RejectCampaignRequest");
+        assertTrue(rejectRequest.path("required").toString().contains("\"expectedVersion\""));
+        assertTrue(rejectRequest.path("required").toString().contains("\"feedback\""));
+        assertFalse(rejectRequest.path("additionalProperties").asBoolean(true));
+        assertTrue(schemas.has("CampaignRejectionView"));
+
     }
 
     @Test
@@ -1557,6 +1819,10 @@ class LayoutCampaignIntegrationTest {
         return "{\"expectedCampaignVersion\":" + campaignVersion + ",\"expectedLayoutAVersion\":" + versionA
                 + ",\"expectedLayoutBVersion\":" + versionB + ",\"rangeStart\":\"" + start
                 + "\",\"rangeEnd\":\"" + end + "\"}";
+    }
+
+    private String rejectionRequest(long version, String feedback) throws Exception {
+        return json.writeValueAsString(java.util.Map.of("expectedVersion", version, "feedback", feedback));
     }
 
     private ResultActions get(String path, String token) throws Exception {

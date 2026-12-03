@@ -2,6 +2,7 @@ package vn.edu.fpt.paspm.layout;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -169,6 +170,23 @@ public class LayoutCampaignController {
     public CampaignView withdraw(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
             @Valid @RequestBody TransitionRequest request) {
         return service.withdraw(jwt, id, request);
+    }
+
+    @PostMapping("/api/campaigns/{id}/reject")
+    @PreAuthorize("hasRole('STORE_ADMIN')")
+    @Operation(operationId = "rejectCampaign", summary = "Reject a published campaign with feedback and return it to DRAFT",
+            description = "Store Admin only. Returns 400 for invalid input, 404 for an unknown or foreign campaign, "
+                    + "and 409 for stale versions or campaigns that are not PUBLISHED.")
+    public CampaignView reject(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+            @Valid @RequestBody RejectCampaignRequest request) {
+        return service.reject(jwt, id, request);
+    }
+
+    @GetMapping("/api/campaigns/{id}/rejections")
+    @Operation(operationId = "listCampaignRejections", summary = "List immutable rejection feedback for an own-Store campaign",
+            description = "Store Admin and Merchandiser only. Newest first. Returns 404 for an unknown or foreign campaign.")
+    public List<CampaignRejectionView> rejections(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id) {
+        return service.rejections(jwt, id);
     }
 
     @PostMapping("/api/campaigns/{id}/activate")

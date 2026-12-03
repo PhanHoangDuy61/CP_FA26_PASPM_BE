@@ -1,6 +1,7 @@
 package vn.edu.fpt.paspm.layout;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -25,6 +26,11 @@ import static vn.edu.fpt.paspm.layout.LayoutContracts.*;
 
 @Repository
 public class LayoutCampaignRepository {
+    private static final String REJECTION_ACTION = "CAMPAIGN_REJECTION";
+    private static final int REJECTION_HISTORY_VERSION = 1;
+
+    private record RejectionEvidence(String action, int schemaVersion, long campaignVersion,
+            long layoutId, long layoutVersion, String actorRole, String feedback) {}
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
@@ -360,6 +366,12 @@ public class LayoutCampaignRepository {
                 """, storeId, layoutId, version, payload, contentHash, actorId);
     }
 
+    public boolean lockRevision(int storeId, long layoutId, long layoutVersion) {
+        return jdbc.query("""
+                SELECT 1 FROM storefront_layout_revision WHERE store_id=? AND layout_id=? AND version=? FOR UPDATE
+                """, ResultSet::next, storeId, layoutId, layoutVersion);
+    }
+
     public List<Integer> baselineProducts(int storeId, int snapshotId) {
         return jdbc.query("""
                 SELECT m.product_id
@@ -428,7 +440,7 @@ public class LayoutCampaignRepository {
                 """, storeId, campaignId);
     }
 
-    public void withdrawCampaign(int storeId, long campaignId, long expectedVersion) {
+    public void returnPublishedToDraft(int storeId, long campaignId, long expectedVersion) {
         int changed = jdbc.update("""
                 UPDATE campaign
                 SET status='DRAFT',version=version+1,decision=NULL,selected_layout_id=NULL,decision_report_id=NULL
@@ -461,6 +473,86 @@ public class LayoutCampaignRepository {
                 VALUES (?,?,?,?,?,?,?)
                 """, storeId, campaignId, oldStatus, newStatus.name(), actorId, previousActiveId,
                 validation == null ? null : writeJson(validation));
+    }
+
+    public void recordRejection(int storeId, CampaignRow campaign, LayoutRow selected, int actorId, String feedback) {
+        var evidence = new RejectionEvidence(REJECTION_ACTION, REJECTION_HISTORY_VERSION, campaign.version(),
+                selected.id(), selected.version(), "STORE_ADMIN", feedback);
+        history(storeId, campaign.id(), CampaignStatus.PUBLISHED.name(), CampaignStatus.DRAFT, actorId, null, evidence);
+    }
+
+    public List<CampaignRejectionView> rejections(int storeId, long campaignId) {
+        return jdbc.query("""
+                SELECT history_id,campaign_id,old_status,new_status,actor_id,occurred_at,validation_result
+                FROM campaign_history
+                WHERE store_id=? AND campaign_id=? AND old_status='PUBLISHED' AND new_status='DRAFT'
+                    AND validation_result IS NOT NULL
+                ORDER BY occurred_at DESC,history_id DESC
+                """, rs -> {
+            List<CampaignRejectionView> result = new ArrayList<>();
+            while (rs.next()) {
+                RejectionEvidence evidence = readRejectionEvidence(rs.getString("validation_result"));
+                if (evidence != null) {
+                    result.add(rejectionView(rs, evidence));
+                }
+            }
+            return result;
+        }, storeId, campaignId);
+    }
+
+    Map<Long, CampaignRejectionView> unresolvedRejections(int storeId, List<CampaignRow> campaigns) {
+        List<Long> drafts = campaigns.stream()
+                .filter(campaign -> campaign.status() == CampaignStatus.DRAFT)
+                .map(CampaignRow::id).toList();
+        if (drafts.isEmpty()) return Map.of();
+
+        // Inspect the last return to draft, including ordinary withdrawal. A publish
+        // resolves the prior rejection even if the campaign is later withdrawn.
+        String placeholders = String.join(",", java.util.Collections.nCopies(drafts.size(), "?"));
+        List<Object> arguments = new ArrayList<>();
+        arguments.add(storeId);
+        arguments.addAll(drafts);
+        return jdbc.query("""
+                SELECT history_id,campaign_id,old_status,new_status,actor_id,occurred_at,validation_result
+                FROM (
+                    SELECT h.*, ROW_NUMBER() OVER (PARTITION BY campaign_id ORDER BY history_id DESC) AS row_no
+                    FROM campaign_history h
+                    WHERE store_id=? AND old_status='PUBLISHED' AND new_status='DRAFT'
+                        AND campaign_id IN (%s)
+                ) transitions
+                WHERE row_no=1
+                """.formatted(placeholders), rs -> {
+            Map<Long, CampaignRejectionView> result = new LinkedHashMap<>();
+            while (rs.next()) {
+                String payload = rs.getString("validation_result");
+                RejectionEvidence evidence = payload == null ? null : readRejectionEvidence(payload);
+                if (evidence != null) result.put(rs.getLong("campaign_id"), rejectionView(rs, evidence));
+            }
+            return result;
+        }, arguments.toArray());
+    }
+
+    private static CampaignRejectionView rejectionView(ResultSet rs, RejectionEvidence evidence) throws SQLException {
+        return new CampaignRejectionView(rs.getLong("history_id"), rs.getLong("campaign_id"),
+                evidence.campaignVersion(), evidence.layoutId(), evidence.layoutVersion(),
+                rs.getInt("actor_id"), evidence.actorRole(), evidence.feedback(),
+                CampaignStatus.valueOf(rs.getString("old_status")),
+                CampaignStatus.valueOf(rs.getString("new_status")), instant(rs, "occurred_at"));
+    }
+
+    private RejectionEvidence readRejectionEvidence(String payload) {
+        try {
+            JsonNode evidence = json.readTree(payload);
+            // MySQL binds a JSON object, while H2 stores the bound value as a JSON string.
+            if (evidence.isTextual()) evidence = json.readTree(evidence.asText());
+            if (!REJECTION_ACTION.equals(evidence.path("action").asText())) return null;
+            if (evidence.path("schemaVersion").asInt() != REJECTION_HISTORY_VERSION) {
+                throw new IllegalStateException("Unsupported campaign rejection history version");
+            }
+            return json.treeToValue(evidence, RejectionEvidence.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not read campaign rejection evidence", e);
+        }
     }
 
     public Long previousActiveCampaign(int storeId, long campaignId) {

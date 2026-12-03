@@ -246,6 +246,15 @@ All mutations require `If-Match` and reject a stale version for an in-scope reso
 
 An inactive staff Store returns 403 `STORE_INACTIVE`. F11 reuses the existing own-Store F08 campaign and simulation-report GET operations. [F11 contract](F11_DASHBOARD_API.md).
 
+## 2026-12-03 — F08 campaign rejection
+
+| Method / path | STORE_ADMIN | MERCHANDISER | SYSTEM_ADMIN / END_CUSTOMER | Anonymous |
+|---|---|---|---|---|
+| POST `/api/campaigns/{id}/reject` | Reject own-Store PUBLISHED campaign | 403 | 403 | 401 |
+| GET `/api/campaigns/{id}/rejections` | Read own Store | Read own Store | 403 | 401 |
+
+Authorized roles receive 404 for an absent or foreign-Store campaign. [F08 rejection contract](F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history)
+
 ## 2026-11-29 — F07/F08 campaign promotions
 
 | Method / path | STORE_ADMIN | MERCHANDISER | SYSTEM_ADMIN / END_CUSTOMER | Anonymous |

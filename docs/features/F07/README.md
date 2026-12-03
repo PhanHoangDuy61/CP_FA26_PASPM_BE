@@ -24,3 +24,7 @@ The five editable B zones total 23 blocks and 77 product placements. A product c
 - [F07/F08 API contract](../../api/F07_F08_LAYOUT_CAMPAIGN_API.md)
 - [Frontend handoff](../../frontend_handoff/F07_F08_HANDOFF.md)
 - [F07/F08 schema](../../architecture/F07_F08_LAYOUT_CAMPAIGN_SCHEMA.md)
+
+## Campaign review
+
+For a PUBLISHED campaign the Store Admin can review the selected layout and optional simulation before activation or rejection. Rejection returns the campaign to DRAFT with immutable feedback linked to the selected A or B revision. The Merchandiser can correct the campaign, select a layout with a new decision, and republish. Both Store staff roles can read past feedback. [DEC-20261203-04](../../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md)
