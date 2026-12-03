@@ -20,7 +20,7 @@ public class MiningInputBuilder {
     public static final String VERSION="F03_SCALE6_GCD_INT32_DENSE_V1";
     public static final String WHOLE_UNIT_VERSION="F03_WHOLE_UNIT_HALF_UP_INT32_DENSE_V1";
     public static final String MODE_LOSSLESS="LOSSLESS", MODE_WHOLE_UNIT="WHOLE_UNIT_HALF_UP";
-    static final String WHOLE_UNIT_SUFFIX=" even after "+MODE_WHOLE_UNIT+" rounding to 1 đồng";
+    static final String WHOLE_UNIT_SUFFIX=" even after "+MODE_WHOLE_UNIT+" rounding to 1 VND";
     /** Bounded by the measured FoodMart target (1,559 distinct products) with a small input headroom. */
     public static final int MAX_ROWS=20000, MAX_ITEMS=1600;
     /**

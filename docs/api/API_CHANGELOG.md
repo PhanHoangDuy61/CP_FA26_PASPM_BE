@@ -1,5 +1,15 @@
 # API Changelog
 
+## 2026-12-03 — F07 duplicate recommendation groups
+
+- Layout B validates complete duplicate groups by type and membership, including CROSS_SELL anchor semantics. Duplicate groups can be saved for correction in DRAFT and block lifecycle transitions for an invalid selected Layout B. Campaign creation returns `409` if its initial recommendations would insert an equivalent group.
+- Placement and recommendation option responses add nullable `anchorProductId`. Request shapes, operation counts and migrations are unchanged. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md) and [DEC-20261203-03](../decisions/2026-12-03/DEC-20261203-03-layout-duplicate-recommendation-groups.md).
+
+## 2026-12-03 — F07 Layout B Product Reuse
+
+- Layout placement responses expose `placementId`. Clients may supply it when retaining or moving the same occurrence in a replacement request. Layout responses expose `placementCount` and `distinctProductCount`.
+- Layout B allows the same Product across blocks and zones. Duplicate Products within a block remain invalid. Capacity still counts placements, while score and comparison metrics use distinct Products. Existing revisions and reports are preserved. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md) and [DEC-20261203-02](../decisions/2026-12-03/DEC-20261203-02-layout-product-reuse.md).
+
 ## 2026-12-01 — F02 unique normalized Product names
 
 - Product names are unique per Store among non-deleted Products after Unicode NFC, whitespace and case normalization. Exact duplicates on create/update return `409 PRODUCT_NAME_ALREADY_EXISTS`; `confirmSimilarName` cannot override that conflict.

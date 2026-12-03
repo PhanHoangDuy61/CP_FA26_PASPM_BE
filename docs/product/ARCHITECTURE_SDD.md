@@ -156,6 +156,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V35 | F07/F08 `campaign.source_mining_run_id` (nullable, immutable by code) with the Store-safe FK `(store_id, source_mining_run_id) → mining_run(store_id, run_id)` and `ix_campaign_source_run`; legacy campaigns stay NULL — DEC-20261130-04 |
 | V36 *(Java)* | F06 allows nullable review reason on finalized recommendations and review history; reviewer, time, status, version and eligibility evidence remain required/preserved |
 | V37 *(Java)* | F02 persists a normalized Product name key, backfills live Products, and adds unique `(store_id, name_key)`; soft-deleted Products have a NULL key and release the name — DEC-20261201-03 |
+| V38 | F07 replaces layout-wide Product uniqueness with scope Store, layout, zone, block and Product. The existing placement primary key and position uniqueness are retained. Historical revisions are untouched. |
 
 ### 5.2 Tables
 
@@ -243,6 +244,7 @@ flowchart LR
 - **Baseline A** is the top-K snapshot products by transaction frequency (`F07_BASELINE_V2`, K = BASELINE capacity 77 by default; existing layouts keep their stored products).
 - **Layout B** is built per product with optional F06 provenance, within the configured zone capacities. One source recommendation may be split across placements, and manual placement source is null. F06 evidence and Layout A are immutable.
 - **Zones** are `BASELINE`, `BUNDLE`, `CROSS_SELL`, `FBT`, `BANNER` and `PROMOTION`. Capacities are configured and environment-overridable: BANNER 5/5, BUNDLE 6/24, CROSS_SELL 3/12, FBT 3/12, PROMOTION 6/24, BASELINE 77/77 blocks/products (DEC-20261201-01).
+- **Group validation.** F07 compares canonical recommendation groups within one revision in the application layer. The key contains the block type and sorted distinct members. For CROSS_SELL it contains the consensus source anchor and sorted distinct targets, or a null anchor and the full Product set when source anchors disagree or are missing. Lifecycle guards use the same validation before READY, selection, publication, activation or restoration. The group key adds no storage fields and existing revisions and reports are read as stored.
 - **Score** = Σ weighted utility of the distinct products shown.
 - **Simulation** runs only on a DRAFT campaign. It replays later eligible transactions that are not in the snapshot, and stores the dataset hash, the transaction ids and the assumptions. Since PR #22 (`OFFLINE_REPLAY_V2`), B is compared with the top-N prefix of A, where N = products in B.
 - **Activation** locks the Store row, rechecks validity, ends the previously active campaign and records history.

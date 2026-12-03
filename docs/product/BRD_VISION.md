@@ -152,6 +152,7 @@ flowchart LR
 | 2026-11-16 | Legacy product score fields and columns removed (V26). The two obsolete routes deleted | Breaking API change, communicated to frontend |
 | 2026-11-16 | **EFIM-only** mining. HUI-Miner, compare mode and benchmarks removed | Research RQ changed |
 | 2026-11-17 | Lossless EFIM-aware int32 guard (no rounding of utilities), DEC-20261117-01 | A global utility total above int32 is now accepted. A request still fails with 400 when a transaction utility, a product TWU or the converted minUtil exceeds int32: superseded in part by DEC-20261119-05 (whole-đồng fallback), with which the realistic 4,100-order fixture is now accepted |
+| 2026-12-03 | Allow Product Reuse across Layout B blocks and detect equivalent complete groups of the same recommendation type | Invalid drafts stay editable. READY, publish, activate and historical rollback recheck the selected Layout B. [DEC-20261203-03](../decisions/2026-12-03/DEC-20261203-03-layout-duplicate-recommendation-groups.md) |
 | 2026-11-17 | `priorityCoverage` = products with W > 1 on the layout ÷ products on the layout | Retail must sometimes push single priority items ("daily deal"), not only bundles. Recorded as DEC-20261117-02. Merged in PR #32 (`516183d`) |
 | 2026-11-12 | A/B compares **2** layouts. F07 only opens layouts created by F08. A is read-only | DEC-20261112-01 |
 | 2026-11-01 | Scheduled mining dispatch stays disabled (503) pending tests and owner policy | Safety gate |

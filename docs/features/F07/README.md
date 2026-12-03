@@ -17,7 +17,7 @@ Under [DEC-20261201-01](../../decisions/2026-12-01/DEC-20261201-01-layout-capaci
 | PROMOTION | 6 | 24 |
 | BASELINE | 77 | 77 |
 
-The five editable B zones total 23 blocks and 77 product placements. A product can appear only once in the layout. New Layout A baselines use the existing top-K frequency rule with K equal to the BASELINE product capacity (77 by default). Existing layouts and revisions are not rewritten. All capacities remain environment-overridable.
+The five editable B zones total 23 blocks and 77 product placements. A product can appear in multiple blocks and zones, once per block. Saved placements have stable IDs. Equivalent complete BUNDLE, FBT and CROSS_SELL groups make the revision invalid for Mark Ready and campaign selection. CROSS_SELL equivalence preserves the anchor and targets. Duplicate groups can be saved for correction in DRAFT. See [DEC-20261203-03](../../decisions/2026-12-03/DEC-20261203-03-layout-duplicate-recommendation-groups.md). Capacity counts placements; utility counts distinct products. New Layout A baselines use the existing top-K frequency rule with K equal to the BASELINE product capacity (77 by default). Existing layouts and revisions are not rewritten. All capacities remain environment-overridable.
 
 ## Contracts
 

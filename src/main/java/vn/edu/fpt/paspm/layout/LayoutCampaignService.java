@@ -146,7 +146,7 @@ public class LayoutCampaignService {
             if (current.snapshotId() == scopeSnapshot && current.reviewStatus() == ReviewStatus.APPROVED
                     && current.readyForConsumption()) {
                 eligible.add(new RecommendationOption(current.recommendationId(), current.snapshotId(),
-                        current.type(), current.productIds(), current.utility(), current.version()));
+                        current.type(), current.productIds(), current.utility(), current.version(), crossSellSourceAnchor(current)));
             }
         }
         eligible.sort(Comparator.comparingLong(RecommendationOption::recommendationId));
@@ -215,7 +215,11 @@ public class LayoutCampaignService {
         List<PlacementBlock> baselineBlocks = baselineBlocks(baseline);
         rules.requireCapacity(baselineBlocks);
         List<PlacementBlock> blocks = recommendationBlocks(jwt, store, snapshotId, analysis.runId(), request.recommendationIds());
-        requireUniqueProducts(blocks);
+        for (PlacementBlock block : blocks) {
+            if (new HashSet<>(block.productIds()).size() != block.productIds().size()) {
+                throw new ApiException(400, "A product may appear only once in a block");
+            }
+        }
         rules.requireCapacity(blocks);
 
         repository.lockStore(store);
@@ -270,9 +274,10 @@ public class LayoutCampaignService {
         List<String> capacityErrors = rules.capacityErrorsForPlacements(request.placements());
         if (!capacityErrors.isEmpty()) throw new ApiException(400, String.join("; ", capacityErrors));
 
+        List<Long> placementIds = retainedPlacementIds(repository.placements(store, layoutId), request.placements());
         repository.updateLayoutVersion(store, layoutId, layout.version());
         repository.updateLayoutState(store, layoutId, LayoutStatus.DRAFT);
-        repository.replaceIndividualPlacements(store, layoutId, layout.snapshotId(), request.placements());
+        repository.replaceIndividualPlacements(store, layoutId, layout.snapshotId(), request.placements(), placementIds);
         List<PlacementRow> saved = repository.placements(store, layoutId);
         repository.saveRevision(store, layoutId, layout.version() + 1, saved, actorId(jwt), hash(saved));
         repository.clearCampaignDecision(store, campaign.id());
@@ -365,6 +370,8 @@ public class LayoutCampaignService {
         assumptions.put("bundleConversion", "A transaction converts when it contains every product in at least one BUNDLE zone block (products with the same blockNo) in the saved B layout revision; source recommendation provenance does not define the simulated block, and FBT is not counted as BUNDLE.");
         assumptions.put("priorityCoverage", "Distinct displayed products with frozen snapshot W > 1 divided by the actual distinct displayed product count on each comparison side. Zero products or an unavailable frozen weight result in null.");
         assumptions.putAll(LayoutRules.equalSizeAssumptions(productsB.size(), orderedA.size(), baselineK(layoutA)));
+        assumptions.put("layoutBPlacementCount", placementsB.size());
+        assumptions.put("layoutBDistinctProductCount", productsB.size());
 
         long reportId = repository.createReport(store, campaignId, request.rangeStart(), request.rangeEnd(),
                 outcome.datasetHash(), SOURCE_NAMESPACE, outcome.evaluationCount(), SIMULATION_VERSION,
@@ -520,27 +527,38 @@ public class LayoutCampaignService {
         return new ActiveLayoutView(false, summary(campaign), layoutView(jwt, layout));
     }
 
+    private record PlacementCheck(List<String> errors, Integer crossSellSourceAnchor) {}
+
+    private record BlockKey(String zone, int number) {}
+
     private LayoutView layoutView(Jwt jwt, LayoutRow layout) {
         List<PlacementRow> rows = repository.placements(layout.storeId(), layout.id());
         Map<Integer, BigDecimal> utilities = repository.weightedUtilityByProduct(layout.snapshotId());
-        Map<Integer, List<String>> productErrors = placementErrors(jwt, layout, rows);
+        Map<Long, PlacementCheck> placementChecks = checkPlacements(jwt, layout, rows);
+        Map<BlockKey, List<PlacementRow>> grouped = layout.role() == LayoutRole.B ? groupPlacements(rows) : Map.of();
         var errors = new LinkedHashSet<String>();
         var views = new ArrayList<PlacementView>();
         var distinctProducts = new HashSet<Integer>();
         if (layout.role() == LayoutRole.B && rows.isEmpty()) {
             errors.add("Layout B must contain at least one product");
         }
-        List<PlacementBlock> blocks = layout.role() == LayoutRole.B || baselineK(layout) != null
-                ? capacityBlocks(layout.role(), rows) : List.of();
+        List<PlacementBlock> blocks = layout.role() == LayoutRole.B
+                ? grouped.entrySet().stream().map(entry -> new PlacementBlock(null, null,
+                        entry.getValue().stream().map(PlacementRow::productId).toList(),
+                        entry.getKey().zone(), entry.getKey().number(), entry.getValue().get(0).position())).toList()
+                : baselineK(layout) == null ? List.of() : baselineBlocks(rows.stream().map(PlacementRow::productId).toList());
         List<String> capacityErrors = rules.capacityErrors(blocks);
         errors.addAll(capacityErrors);
         blocks.stream().filter(block -> "BUNDLE".equals(block.zone()))
                 .filter(block -> !LayoutRules.hasDistinctBundleProducts(block.productIds()))
                 .forEach(block -> errors.add("BUNDLE block " + block.blockNo()
                         + ": A bundle must contain at least two different products."));
+        errors.addAll(duplicateGroupErrors(blocks, grouped, placementChecks));
         for (PlacementRow row : rows) {
-            var rowErrors = new ArrayList<>(productErrors.getOrDefault(row.productId(), List.of()));
-            if (!distinctProducts.add(row.productId())) rowErrors.add("Product is repeated in this layout");
+            PlacementCheck check = placementChecks.get(row.placementId());
+            var rowErrors = new ArrayList<String>();
+            if (check != null) rowErrors.addAll(check.errors());
+            distinctProducts.add(row.productId());
             BigDecimal utility = utilities.get(row.productId());
             if (utility == null) rowErrors.add("Product is not present in the selected utility snapshot");
             for (String capacityError : capacityErrors) {
@@ -549,7 +567,8 @@ public class LayoutCampaignService {
             errors.addAll(rowErrors);
             views.add(new PlacementView(row.productId(), row.recommendationId(), row.recommendationId(),
                     row.type() == null ? null : RecType.valueOf(row.type()), row.sku(), row.productName(),
-                    row.zone(), row.blockNo(), row.position(), utility, rowErrors.isEmpty(), List.copyOf(rowErrors)));
+                    row.zone(), row.blockNo(), row.position(), utility, rowErrors.isEmpty(), List.copyOf(rowErrors),
+                    row.placementId(), check == null ? null : check.crossSellSourceAnchor()));
         }
         BigDecimal score = BigDecimal.ZERO;
         for (Integer product : distinctProducts) {
@@ -577,10 +596,24 @@ public class LayoutCampaignService {
                 errors.isEmpty(), List.copyOf(errors), List.copyOf(views), layout.createdAt(), layout.updatedAt(),
                 equalSizeScore, equalSizeCount,
                 priorityCoverage(distinctProducts, repository.snapshotPriorityByProduct(layout.storeId(), layout.snapshotId())),
-                distinctProducts.size());
+                distinctProducts.size(), rows.size(), distinctProducts.size());
     }
 
-    private Map<Integer, List<String>> placementErrors(Jwt jwt, LayoutRow layout, List<PlacementRow> rows) {
+    private static List<String> duplicateGroupErrors(List<PlacementBlock> blocks,
+            Map<BlockKey, List<PlacementRow>> grouped, Map<Long, PlacementCheck> placementChecks) {
+        var errors = new ArrayList<String>();
+        var groups = new LayoutRules.RecommendationGroupIndex();
+        for (PlacementBlock block : blocks) {
+            var key = new BlockKey(block.zone(), block.blockNo());
+            Integer anchor = "CROSS_SELL".equals(block.zone()) ? LayoutRules.sharedCrossSellAnchor(grouped.get(key)
+                    .stream().map(row -> placementChecks.get(row.placementId()).crossSellSourceAnchor()).toList()) : null;
+            String error = groups.findConflict(block.zone(), block.blockNo(), block.productIds(), anchor);
+            if (error != null) errors.add(error);
+        }
+        return errors;
+    }
+
+    private Map<Long, PlacementCheck> checkPlacements(Jwt jwt, LayoutRow layout, List<PlacementRow> rows) {
         if (layout.role() != LayoutRole.B || rows.isEmpty()) return Map.of();
         List<Integer> productIds = rows.stream().map(PlacementRow::productId).distinct().toList();
         Map<Integer, ProductEligibilityV2> currentEligibility = productEligibility
@@ -588,13 +621,14 @@ public class LayoutCampaignService {
                 .collect(java.util.stream.Collectors.toMap(ProductEligibilityV2::productId, item -> item));
         var sourceRecommendations = new HashMap<Long, RecView>();
         var missingRecommendations = new HashSet<Long>();
-        var result = new HashMap<Integer, List<String>>();
+        var result = new HashMap<Long, PlacementCheck>();
         Long sourceRunId = repository.campaignSourceRun(layout.storeId(), layout.campaignId());
         Set<Long> sourcedByRun = sourceRunId == null ? Set.of() : repository.recommendationIdsSourcedByRun(layout.storeId(),
                 sourceRunId, rows.stream().map(PlacementRow::recommendationId).filter(java.util.Objects::nonNull)
                         .collect(java.util.stream.Collectors.toSet()));
         for (PlacementRow row : rows) {
             var rowErrors = new LinkedHashSet<String>();
+            Integer anchor = null;
             ProductEligibilityV2 live = currentEligibility.get(row.productId());
             if (live == null || live.status() != EligibilityStatus.ELIGIBLE) {
                 if (live == null || live.warnings().isEmpty()) {
@@ -618,6 +652,7 @@ public class LayoutCampaignService {
                 if (source == null) {
                     rowErrors.add("Source recommendation is no longer available");
                 } else {
+                    anchor = crossSellSourceAnchor(source);
                     if (source.snapshotId() != layout.snapshotId()) {
                         rowErrors.add("Source recommendation belongs to another snapshot");
                     }
@@ -632,16 +667,14 @@ public class LayoutCampaignService {
                     }
                 }
             }
-            result.put(row.productId(), List.copyOf(rowErrors));
+            result.put(row.placementId(), new PlacementCheck(List.copyOf(rowErrors), anchor));
         }
         return result;
     }
 
     private void validatePlacements(Jwt jwt, int store, int snapshotId, Long sourceRunId, List<PlacementRequest> placements) {
-        var productIds = placements.stream().map(PlacementRequest::productId).toList();
-        if (new HashSet<>(productIds).size() != productIds.size()) {
-            throw new ApiException(400, "A product may appear only once in a layout");
-        }
+        var productIds = placements.stream().map(PlacementRequest::productId).distinct().toList();
+        var blockProducts = new HashSet<String>();
         repository.requireProductsInStore(store, productIds);
         var utilities = repository.weightedUtilityByProduct(snapshotId);
         var positions = new HashSet<String>();
@@ -655,6 +688,9 @@ public class LayoutCampaignService {
             }
             if ("PROMOTION".equals(placement.zone()) && placement.sourceRecommendationId() != null) {
                 throw new ApiException(400, "PROMOTION placements cannot have a source recommendation");
+            }
+            if (!blockProducts.add(placement.zone() + ":" + placement.blockNo() + ":" + placement.productId())) {
+                throw new ApiException(400, "A product may appear only once in a block");
             }
             if (!positions.add(placement.zone() + ":" + placement.position())) {
                 throw new ApiException(400, "A position may contain only one product in each zone");
@@ -716,17 +752,24 @@ public class LayoutCampaignService {
         var result = new ArrayList<PlacementBlock>();
         var blockNumbers = new HashMap<String, Integer>();
         var positions = new HashMap<String, Integer>();
+        var groups = new LayoutRules.RecommendationGroupIndex();
         for (Long recommendationId : recommendationIds) {
             RecView recommendation = requireConsumableRecommendation(jwt, recommendationId, snapshotId);
             if (!sourcedByRun.contains(recommendationId)) throw notFromAnalysis(recommendationId, sourceRunId);
             String zone = rules.zone(recommendation.type());
             int blockNo = blockNumbers.merge(zone, 1, Integer::sum);
+            String error = groups.findConflict(zone, blockNo, recommendation.productIds(), crossSellSourceAnchor(recommendation));
+            if (error != null) throw new ApiException(409, error);
             int startPosition = positions.getOrDefault(zone, 0) + 1;
             positions.put(zone, startPosition + recommendation.productIds().size() - 1);
             result.add(new PlacementBlock(recommendationId, recommendation.type(), recommendation.productIds(),
                     zone, blockNo, startPosition));
         }
         return List.copyOf(result);
+    }
+
+    private static Integer crossSellSourceAnchor(RecView source) {
+        return source.type() == RecType.CROSS_SELL ? source.anchorProductId() : null;
     }
 
     private RecView requireConsumableRecommendation(Jwt jwt, long recommendationId, int snapshotId) {
@@ -816,27 +859,12 @@ public class LayoutCampaignService {
                 row.version(), row.name(), row.createdAt(), row.updatedAt());
     }
 
-    private List<PlacementBlock> capacityBlocks(LayoutRole role, List<PlacementRow> rows) {
-        if (role == LayoutRole.A) {
-            var blocks = new ArrayList<PlacementBlock>();
-            int position = 1;
-            for (PlacementRow row : rows) {
-                blocks.add(new PlacementBlock(1L, RecType.BANNER, List.of(row.productId()),
-                        "BASELINE", position, position));
-                position++;
-            }
-            return blocks;
-        }
-        var grouped = new LinkedHashMap<String, Map<Integer, List<PlacementRow>>>();
+    private static Map<BlockKey, List<PlacementRow>> groupPlacements(List<PlacementRow> rows) {
+        var grouped = new LinkedHashMap<BlockKey, List<PlacementRow>>();
         for (PlacementRow row : rows) {
-            grouped.computeIfAbsent(row.zone(), ignored -> new LinkedHashMap<>())
-                    .computeIfAbsent(row.blockNo(), ignored -> new ArrayList<>()).add(row);
+            grouped.computeIfAbsent(new BlockKey(row.zone(), row.blockNo()), ignored -> new ArrayList<>()).add(row);
         }
-        var blocks = new ArrayList<PlacementBlock>();
-        grouped.forEach((zone, zoneBlocks) -> zoneBlocks.forEach((blockNo, block) ->
-                blocks.add(new PlacementBlock(null, null, block.stream().map(PlacementRow::productId).toList(),
-                        zone, blockNo, block.get(0).position()))));
-        return blocks;
+        return grouped;
     }
 
     private static List<PlacementBlock> baselineBlocks(List<Integer> productIds) {
@@ -891,13 +919,35 @@ public class LayoutCampaignService {
         return Set.copyOf(result);
     }
 
-    private static void requireUniqueProducts(List<PlacementBlock> blocks) {
-        var products = new HashSet<Integer>();
-        for (PlacementBlock block : blocks) {
-            for (Integer product : block.productIds()) {
-                if (!products.add(product)) throw new ApiException(400, "A product may appear only once in a layout");
+    private static List<Long> retainedPlacementIds(List<PlacementRow> current, List<PlacementRequest> requested) {
+        var byId = new HashMap<Long, PlacementRow>();
+        current.forEach(row -> byId.put(row.placementId(), row));
+        var claimed = new HashSet<Long>();
+        boolean legacyPayload = requested.stream().noneMatch(row -> row.placementId() != null);
+        var result = new ArrayList<Long>(requested.size());
+        for (PlacementRequest placement : requested) {
+            Long id = placement.placementId();
+            if (id != null) {
+                PlacementRow old = byId.get(id);
+                if (old == null) throw new ApiException(404, "Placement not found");
+                if (!old.productId().equals(placement.productId()) || !claimed.add(id)) {
+                    throw new ApiException(400, "Placement IDs must be unique and retain their product");
+                }
+            } else if (legacyPayload) {
+                var matching = current.stream().filter(row -> row.productId().equals(placement.productId())
+                        && !claimed.contains(row.placementId())).toList();
+                id = matching.stream()
+                        .filter(row -> row.zone().equals(placement.zone()) && row.blockNo() == placement.blockNo())
+                        .map(PlacementRow::placementId).findFirst().orElse(null);
+                if (id == null && matching.size() == 1
+                        && requested.stream().filter(row -> row.productId().equals(placement.productId())).count() == 1) {
+                    id = matching.get(0).placementId();
+                }
+                if (id != null) claimed.add(id);
             }
+            result.add(id);
         }
+        return result;
     }
 
     private static void requireB(LayoutRow layout) {
