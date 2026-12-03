@@ -40,6 +40,8 @@ Suggested screens:
 - Confirm with a feedback field. Trim feedback and validate a length of 5–1,000 Unicode characters. Send `{expectedVersion,feedback}` to `POST /api/campaigns/{id}/reject` and disable duplicate submission while the request is pending. Show validation errors near the field and reload current campaign data on a stale-version `409`.
 - Use the returned DRAFT campaign and refresh `GET /api/campaigns/{id}/rejections`. Both Store staff roles can read the array on Campaign Detail and Campaign History. Use the first record for the latest feedback and show the history in server order. Render feedback as plain text and display `occurredAt`, `campaignVersion`, and the pair `layoutId` / `layoutVersion` as the historical layout reference.
 - The Merchandiser can correct a DRAFT layout, select it with a new decision, and republish using the current campaign version. Keep rejection history visible in later campaign states. [F07/F08 API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history)
+- Show **Changes requested** on a Merchandiser's DRAFT campaign option when `unresolvedRejection` is present. Place its feedback above the workspace tabs and link to the complete history. Render the original multiline feedback as plain text, with the actor role and ID, timestamp, rejected campaign version and layout ID/revision. Use the campaign summary field for list entries and fetch complete history from the selected campaign only.
+- Entry, selection, Refresh and successful writes load the latest server state. This screen has no realtime notifications.
 
 ## Duplicate recommendation groups
 

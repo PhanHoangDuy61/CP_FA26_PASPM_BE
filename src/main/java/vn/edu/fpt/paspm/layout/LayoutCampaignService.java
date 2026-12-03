@@ -243,22 +243,24 @@ public class LayoutCampaignService {
         repository.setCampaignLayouts(store, campaignId, layoutAId, layoutBId);
         saveInitialRevision(store, layoutAId, actor);
         saveInitialRevision(store, layoutBId, actor);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional(readOnly = true)
     public Page<CampaignView> campaigns(Jwt jwt, int page, int pageSize) {
         pagination(page, pageSize);
         int store = access.currentStoreId(jwt);
-        List<CampaignView> rows = repository.campaigns(store, page, pageSize).stream()
-                .map(row -> campaignView(jwt, row)).toList();
+        List<CampaignRow> campaigns = repository.campaigns(store, page, pageSize);
+        Map<Long, CampaignRejectionView> unresolved = repository.unresolvedRejections(store, campaigns);
+        List<CampaignView> rows = campaigns.stream()
+                .map(row -> campaignView(row, unresolved.get(row.id()))).toList();
         return new Page<>(rows, page, pageSize, repository.countCampaigns(store));
     }
 
     @Transactional(readOnly = true)
     public CampaignView campaign(Jwt jwt, long campaignId) {
         int store = access.currentStoreId(jwt);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -404,7 +406,7 @@ public class LayoutCampaignService {
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.DRAFT,
                 actorId(jwt), null, Map.of("decision", request.decision().name(), "reportId",
                         request.reportId() == null ? "" : request.reportId()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -425,7 +427,7 @@ public class LayoutCampaignService {
                 CampaignStatus.PUBLISHED, actorId(jwt));
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.PUBLISHED,
                 actorId(jwt), null, Map.of("selectedLayoutId", selected.id()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -437,7 +439,7 @@ public class LayoutCampaignService {
         repository.returnPublishedToDraft(store, campaignId, campaign.version());
         repository.history(store, campaignId, CampaignStatus.PUBLISHED.name(), CampaignStatus.DRAFT,
                 actorId(jwt), null, Map.of("withdrawn", true));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -462,7 +464,7 @@ public class LayoutCampaignService {
 
         repository.returnPublishedToDraft(store, campaignId, campaign.version());
         repository.recordRejection(store, campaign, selected, actorId(jwt), feedback);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional(readOnly = true)
@@ -499,7 +501,7 @@ public class LayoutCampaignService {
                 CampaignStatus.ACTIVE, actor);
         repository.history(store, campaignId, CampaignStatus.PUBLISHED.name(), CampaignStatus.ACTIVE,
                 actor, previousId, Map.of("selectedLayoutId", selected.id()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -514,7 +516,7 @@ public class LayoutCampaignService {
                 CampaignStatus.ENDED, actor);
         repository.history(store, campaignId, CampaignStatus.ACTIVE.name(), CampaignStatus.ENDED,
                 actor, null, Map.of("ended", true));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -868,7 +870,11 @@ public class LayoutCampaignService {
         repository.saveRevision(store, layoutId, layout.version(), placements, actor, hash(placements));
     }
 
-    private CampaignView campaignView(Jwt jwt, CampaignRow row) {
+    private CampaignView campaignView(CampaignRow row) {
+        return campaignView(row, repository.unresolvedRejections(row.storeId(), List.of(row)).get(row.id()));
+    }
+
+    private CampaignView campaignView(CampaignRow row, CampaignRejectionView unresolvedRejection) {
         if (row.layoutAId() == null || row.layoutBId() == null) {
             throw new IllegalStateException("Campaign layout pair was not initialized");
         }
@@ -877,7 +883,7 @@ public class LayoutCampaignService {
                 analysis == null ? null : analysisSummary(analysis), row.name(), row.status(), row.version(),
                 row.layoutAId(), row.layoutBId(), row.selectedLayoutId(), row.decision(),
                 row.decisionReportId(), row.createdAt(), row.publishedAt(), row.activatedAt(), row.endedAt(),
-                repository.campaignReportIds(row.storeId(), row.id()));
+                repository.campaignReportIds(row.storeId(), row.id()), unresolvedRejection);
     }
 
     private static CampaignSummary summary(CampaignRow row) {

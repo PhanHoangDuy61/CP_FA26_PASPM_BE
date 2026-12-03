@@ -1,5 +1,9 @@
 # API Changelog
 
+## 2026-12-03 — F08 unresolved rejection projection
+
+- Add nullable `CampaignView.unresolvedRejection` to campaign list, detail and lifecycle responses. Existing roles, endpoints, statuses and history remain the same. OpenAPI remains 142 paths and 177 operations.
+
 ## 2026-12-03 — F08 campaign rejection and feedback history
 
 - Store Admins can reject own-Store PUBLISHED campaigns using `POST /api/campaigns/{id}/reject` with `expectedVersion` and 5–1,000 trimmed feedback characters. Success returns the DRAFT `CampaignView` and writes immutable feedback in the same transaction.

@@ -493,15 +493,51 @@ public class LayoutCampaignRepository {
             while (rs.next()) {
                 RejectionEvidence evidence = readRejectionEvidence(rs.getString("validation_result"));
                 if (evidence != null) {
-                    result.add(new CampaignRejectionView(rs.getLong("history_id"), rs.getLong("campaign_id"),
-                            evidence.campaignVersion(), evidence.layoutId(), evidence.layoutVersion(),
-                            rs.getInt("actor_id"), evidence.actorRole(), evidence.feedback(),
-                            CampaignStatus.valueOf(rs.getString("old_status")),
-                            CampaignStatus.valueOf(rs.getString("new_status")), instant(rs, "occurred_at")));
+                    result.add(rejectionView(rs, evidence));
                 }
             }
             return result;
         }, storeId, campaignId);
+    }
+
+    Map<Long, CampaignRejectionView> unresolvedRejections(int storeId, List<CampaignRow> campaigns) {
+        List<Long> drafts = campaigns.stream()
+                .filter(campaign -> campaign.status() == CampaignStatus.DRAFT)
+                .map(CampaignRow::id).toList();
+        if (drafts.isEmpty()) return Map.of();
+
+        // Inspect the last return to draft, including ordinary withdrawal. A publish
+        // resolves the prior rejection even if the campaign is later withdrawn.
+        String placeholders = String.join(",", java.util.Collections.nCopies(drafts.size(), "?"));
+        List<Object> arguments = new ArrayList<>();
+        arguments.add(storeId);
+        arguments.addAll(drafts);
+        return jdbc.query("""
+                SELECT history_id,campaign_id,old_status,new_status,actor_id,occurred_at,validation_result
+                FROM (
+                    SELECT h.*, ROW_NUMBER() OVER (PARTITION BY campaign_id ORDER BY history_id DESC) AS row_no
+                    FROM campaign_history h
+                    WHERE store_id=? AND old_status='PUBLISHED' AND new_status='DRAFT'
+                        AND campaign_id IN (%s)
+                ) transitions
+                WHERE row_no=1
+                """.formatted(placeholders), rs -> {
+            Map<Long, CampaignRejectionView> result = new LinkedHashMap<>();
+            while (rs.next()) {
+                String payload = rs.getString("validation_result");
+                RejectionEvidence evidence = payload == null ? null : readRejectionEvidence(payload);
+                if (evidence != null) result.put(rs.getLong("campaign_id"), rejectionView(rs, evidence));
+            }
+            return result;
+        }, arguments.toArray());
+    }
+
+    private static CampaignRejectionView rejectionView(ResultSet rs, RejectionEvidence evidence) throws SQLException {
+        return new CampaignRejectionView(rs.getLong("history_id"), rs.getLong("campaign_id"),
+                evidence.campaignVersion(), evidence.layoutId(), evidence.layoutVersion(),
+                rs.getInt("actor_id"), evidence.actorRole(), evidence.feedback(),
+                CampaignStatus.valueOf(rs.getString("old_status")),
+                CampaignStatus.valueOf(rs.getString("new_status")), instant(rs, "occurred_at"));
     }
 
     private RejectionEvidence readRejectionEvidence(String payload) {

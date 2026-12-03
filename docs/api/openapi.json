@@ -12210,6 +12210,14 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          "unresolvedRejection": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "$ref": "#/components/schemas/CampaignRejectionView",
+            "description": "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal."
           }
         }
       },

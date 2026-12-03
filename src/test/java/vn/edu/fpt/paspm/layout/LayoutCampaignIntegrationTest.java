@@ -433,12 +433,27 @@ class LayoutCampaignIntegrationTest {
         JsonNode rejected = read(post(path + "/reject", adminToken,
                 rejectionRequest(first.path("version").asLong(), "First review")).andExpect(status().isOk()));
         JsonNode firstHistory = read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).get(0);
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), draft.get("unresolvedRejection"));
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), first.get("unresolvedRejection"));
+        assertEquals(firstHistory, rejected.get("unresolvedRejection"));
+        get(path, merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unresolvedRejection.feedback").value("First review"));
+        JsonNode page = read(get("/api/campaigns", merchantToken).andExpect(status().isOk()));
+        assertTrue(java.util.stream.StreamSupport.stream(page.path("items").spliterator(), false)
+                .anyMatch(item -> item.path("campaignId").asLong() == campaignId
+                        && item.path("unresolvedRejection").equals(firstHistory)));
+        post(path + "/publish", merchantToken, "{\"expectedVersion\":" + rejected.path("version").asLong() + "}")
+                .andExpect(status().isConflict());
+        assertEquals(firstHistory, read(get(path, merchantToken).andExpect(status().isOk())).get("unresolvedRejection"));
+
 
         JsonNode second = publishCorrectedLayout(rejected, layoutB, 2, products.get(1));
         JsonNode rejectedAgain = read(post(path + "/reject", adminToken,
                 rejectionRequest(second.path("version").asLong(), "Second review")).andExpect(status().isOk()));
         JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
         assertEquals(2, history.size());
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), second.get("unresolvedRejection"));
+        assertEquals(history.get(0), rejectedAgain.get("unresolvedRejection"));
         assertEquals(firstHistory, history.get(1));
         assertEquals("Second review", history.get(0).path("feedback").asText());
         assertEquals(first.path("version").asLong(), history.get(1).path("campaignVersion").asLong());

@@ -165,7 +165,9 @@ public final class LayoutContracts {
             AnalysisSummary analysis, String name, CampaignStatus status,
             long version, long layoutAId, long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt, Instant activatedAt,
-            Instant endedAt, List<Long> reportIds) {}
+            Instant endedAt, List<Long> reportIds,
+            @Schema(types = {"object", "null"}, description = "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal.")
+            CampaignRejectionView unresolvedRejection) {}
 
     public record MetricView(int numerator, int denominator, BigDecimal rate) {}
 

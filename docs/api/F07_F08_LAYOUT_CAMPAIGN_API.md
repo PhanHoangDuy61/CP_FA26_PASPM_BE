@@ -298,6 +298,8 @@ Only a DRAFT campaign can be edited, simulated, and decided. Simulation is optio
 
 ## Campaign rejection and feedback history
 
+Campaign list, detail and lifecycle responses include nullable `unresolvedRejection` on `CampaignView`. The value has the same fields as one rejection history record. It is populated only for a DRAFT campaign whose latest return from PUBLISHED was a rejection. A failed publish or saving an edit leaves it visible. A successful publish clears it. An ordinary withdrawal after a successful republish leaves it null. List reads resolve this field for the page in one Store-scoped query. The separate history API continues to return every rejection.
+
 Send the current campaign version and mandatory feedback to `POST /api/campaigns/{id}/reject` as Store Admin.
 
 ```json
