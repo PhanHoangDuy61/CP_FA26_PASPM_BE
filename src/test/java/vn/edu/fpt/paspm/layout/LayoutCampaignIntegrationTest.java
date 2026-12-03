@@ -225,15 +225,17 @@ class LayoutCampaignIntegrationTest {
         put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(1, bundle))
                 .andExpect(status().isConflict());
         put("/api/layouts/" + layoutB + "/placements", merchantToken,
-                placements(2, bundle, overlapping)).andExpect(status().isBadRequest());
+                placements(2, bundle, overlapping)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.placementCount").value(3))
+                .andExpect(jsonPath("$.distinctProductCount").value(2));
 
         long pending = recommendation(RecType.FBT, List.of(products.get(1), products.get(2)),
                 ReviewStatus.PENDING_REVIEW, false);
-        put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(2, pending))
+        put("/api/layouts/" + layoutB + "/placements", merchantToken, placements(3, pending))
                 .andExpect(status().isConflict());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/layouts/{id}/ready", layoutB)
                         .header("Authorization", bearer(merchantToken)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"expectedVersion\":2}"))
+                        .content("{\"expectedVersion\":3}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("READY"));
 
@@ -247,14 +249,69 @@ class LayoutCampaignIntegrationTest {
         get("/api/layouts/" + layoutB, merchantToken).andExpect(status().isOk())
                 .andExpect(jsonPath("$.valid").value(false))
                 .andExpect(jsonPath("$.placements[0].valid").value(false))
-                .andExpect(jsonPath("$.placements[1].valid").value(true));
+                .andExpect(jsonPath("$.placements[1].valid").value(false))
+                .andExpect(jsonPath("$.placements[2].valid").value(true));
         post("/api/campaigns/" + campaignId + "/publish", merchantToken,
                 "{\"expectedVersion\":" + decision.path("version").asLong() + "}")
                 .andExpect(status().isConflict());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/layouts/{id}/ready", layoutB)
                         .header("Authorization", bearer(merchantToken)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"expectedVersion\":2}"))
+                        .content("{\"expectedVersion\":3}"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void productReusePreservesIndependentPlacementsAndDistinctUtility() throws Exception {
+        int a = products.get(0), b = products.get(1), c = products.get(2);
+        long layout = createCampaign(List.of()).path("layoutBId").asLong();
+        String path = "/api/layouts/" + layout + "/placements";
+        var draft = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(placementRequest(1,
+                new int[] {a, b, a, c, a}, new String[] {"BUNDLE", "BUNDLE", "BUNDLE", "BUNDLE", "BANNER"},
+                new int[] {1, 1, 2, 2, 1}, new int[] {1, 2, 3, 4, 1},
+                new Long[] {null, null, null, null, null}));
+        JsonNode saved = read(put(path, merchantToken, draft.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.placementCount").value(5))
+                .andExpect(jsonPath("$.distinctProductCount").value(3)));
+        assertDecimal(snapshotProductScore(List.of(a, b, c)), saved.path("weightedUtilityScore").decimalValue());
+        var ids = new java.util.HashSet<Long>();
+        for (var row : saved.path("placements")) assertTrue(ids.add(row.path("placementId").asLong()));
+        assertTrue(ids.stream().allMatch(id -> id > 0));
+        var next = json.createObjectNode();
+        next.put("expectedVersion", saved.path("version").asLong());
+        var rows = next.putArray("placements");
+        long movedId = 0;
+        for (var row : saved.path("placements")) {
+            if (row.path("zone").asText().equals("BANNER")) continue;
+            var item = rows.addObject();
+            for (var field : List.of("placementId", "productId", "zone", "blockNo", "position", "sourceRecommendationId")) {
+                item.set(field, row.path(field));
+            }
+            if (item.path("blockNo").asInt() == 1 && item.path("productId").asInt() == a) {
+                item.put("position", 5);
+                movedId = item.path("placementId").asLong();
+            }
+        }
+        JsonNode updated = read(put(path, merchantToken, next.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.placementCount").value(4)));
+        long verifiedId = movedId;
+        assertTrue(java.util.stream.StreamSupport.stream(updated.path("placements").spliterator(), false)
+                .anyMatch(row -> row.path("placementId").asLong() == verifiedId && row.path("position").asInt() == 5));
+        assertEquals(updated.path("placements"), read(get("/api/layouts/" + layout, merchantToken)
+                .andExpect(status().isOk())).path("placements"));
+        put(path, merchantToken, next.toString()).andExpect(status().isConflict());
+        next.put("expectedVersion", updated.path("version").asLong());
+        var extra = rows.addObject();
+        extra.put("productId", a).put("zone", "BUNDLE").put("blockNo", 1).put("position", 8);
+        put(path, merchantToken, next.toString()).andExpect(status().isBadRequest());
+        rows.remove(rows.size() - 1);
+        var duplicateId = ((com.fasterxml.jackson.databind.node.ObjectNode) rows.get(0)).deepCopy();
+        duplicateId.put("zone", "BANNER").put("blockNo", 1).put("position", 1);
+        rows.add(duplicateId);
+        put(path, merchantToken, next.toString()).andExpect(status().isBadRequest());
+        duplicateId.put("placementId", Long.MAX_VALUE);
+        put(path, merchantToken, next.toString()).andExpect(status().isNotFound());
+        assertEquals(updated.path("placements"), read(get("/api/layouts/" + layout, merchantToken)
+                .andExpect(status().isOk())).path("placements"));
     }
 
     @Test
@@ -814,10 +871,13 @@ class LayoutCampaignIntegrationTest {
             assertCoverage(report.path("layouts").get(0), "1", 1);
             assertCoverage(report.path("layouts").get(1), "0.5", 2);
             // Simulate inconsistent historical fixture data and verify the saved report stays frozen.
+            long firstTransaction = jdbc.queryForObject("""
+                    SELECT MIN(transaction_id) FROM utility_matrix_item WHERE snapshot_id=? AND product_id=?
+                    """, Long.class, snapshotId, products.get(1));
             jdbc.update("""
                     UPDATE utility_matrix_item SET weight_value=1
-                    WHERE snapshot_id=? AND product_id=? AND transaction_id=(SELECT MIN(transaction_id) FROM utility_matrix_item WHERE snapshot_id=? AND product_id=?)
-                    """, snapshotId, products.get(1), snapshotId, products.get(1));
+                    WHERE snapshot_id=? AND product_id=? AND transaction_id=?
+                    """, snapshotId, products.get(1), firstTransaction);
             var unavailable = read(get("/api/layouts/" + layoutB, merchantToken).andExpect(status().isOk()));
             assertTrue(unavailable.path("priorityCoverage").isNull());
             assertEquals(2, unavailable.path("priorityCoverageDenominator").asInt(-1));

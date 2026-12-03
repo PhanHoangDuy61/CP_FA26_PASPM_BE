@@ -62,12 +62,16 @@ Replace all placements in B with individual product placements and provenance us
 {
   "expectedVersion": 2,
   "placements": [
-    {"productId": 1001, "zone": "BUNDLE", "blockNo": 1, "position": 1, "sourceRecommendationId": 401},
+    {"placementId": 801, "productId": 1001, "zone": "BUNDLE", "blockNo": 1, "position": 1, "sourceRecommendationId": 401},
     {"productId": 1002, "zone": "BUNDLE", "blockNo": 1, "position": 2, "sourceRecommendationId": 401},
-    {"productId": 1003, "zone": "CROSS_SELL", "blockNo": 1, "position": 1, "sourceRecommendationId": null}
+    {"productId": 1001, "zone": "CROSS_SELL", "blockNo": 1, "position": 1, "sourceRecommendationId": null}
   ]
 }
 ```
+
+A saved row returns its positive `placementId`. Re-send that ID when retaining or moving the row. Omit it for a new occurrence. Omitting a row from the replacement removes that occurrence. An ID outside this layout returns 404. Reusing an ID in the same payload or changing its product returns 400. Legacy clients may omit IDs; unambiguous same-block or single-product matches can retain the saved ID. Clients editing repeated layouts should provide the saved IDs.
+
+`LayoutView.placementCount` counts rows, while `distinctProductCount` counts unique Product IDs. New offline reports record `layoutBPlacementCount` and `layoutBDistinctProductCount` in `assumptions`. Existing reports can omit both. Utility, hit rate, priority coverage and A's comparison prefix still use distinct products. Bundle conversion still evaluates each saved BUNDLE block as a set.
 
 Each B placement requires positive `blockNo` and `position`. The allowed zones are `BANNER`, `BUNDLE`, `CROSS_SELL`, `FBT` and `PROMOTION`. `PROMOTION` placements are manually sourced (`sourceRecommendationId:null`) and only accept PRODUCT promotions; a BUNDLE promotion targets one concrete `BUNDLE + blockNo`. OpenAPI declares the zone set, positive coordinates and nullable `sourceRecommendationId` on the request and response. The legacy response alias `recommendationId` is also nullable. The snapshot product search operation ID is `layoutSnapshotProducts`.
 
@@ -216,7 +220,7 @@ A **new** campaign is created from exactly one **COMPLETED Analysis** (a mining 
 
 - Baseline A is generated deterministically from the campaign snapshot by the number of distinct snapshot transactions containing each product, descending; ties are ordered by `product_id` ascending. A is read-only; placement or READY requests on A return 409. This is the frequency baseline defined for the F08 comparison, not a weighted-utility ranking.
 - B placements contain individual products. A sourced placement's recommendation must be in the same Store and snapshot, `reviewStatus=APPROVED`, and (for a campaign created from an Analysis) have a `recommendation_source` row for the campaign's `miningRunId`; the placed product must belong to that recommendation. The aggregate F06 `readyForConsumption` flag is not used to invalidate every placement in that recommendation; at save/READY, each placed product is evaluated independently for eligibility. Manual placements use `sourceRecommendationId:null`, must be in the snapshot and active, and must have at least 1 sellable unit.
-- A product may appear only once in a layout. A block that later loses eligibility remains visible and is marked invalid; preview exposes validation errors and READY/publish/activate are blocked until corrected. Eligibility is rechecked at these actions.
+- A product may appear once per `zone + blockNo` and in any number of distinct blocks within configured placement capacity. A block that later loses eligibility remains visible and is marked invalid; preview exposes validation errors and READY/publish/activate are blocked until corrected. Eligibility is rechecked at these actions.
 - Zone names map to recommendation types. Capacities are shared policy, exposed by `GET /api/layouts/policy`, and configured with `paspm.layout.max-blocks-by-zone` / `paspm.layout.max-products-by-zone`. An absent cap is unbounded; this implementation invents no default capacity.
 - A layout utility score is the sum of `utility_matrix_item.weighted_utility` for distinct displayed products in the same snapshot. Itemset/recommendation utility is not added. The label is “Weighted utility (snapshot)”; it is not revenue or actual profit.
 - A and B comparisons use the same snapshot and formula. The report pins the exact layout revisions used.

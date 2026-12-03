@@ -42,7 +42,7 @@ public class LayoutCampaignRepository {
             LayoutStatus status, long version, String name, String baselineParams, Instant createdAt, Instant updatedAt) {}
 
     public record PlacementRow(Integer productId, Long recommendationId, String type, String sku,
-            String productName, String zone, int blockNo, int position) {}
+            String productName, String zone, int blockNo, int position, long placementId) {}
 
     public record SnapshotProductRow(int productId, String sku, String productName, String productStatus,
             boolean deleted, BigDecimal snapshotWeightedUtility) {}
@@ -217,7 +217,7 @@ public class LayoutCampaignRepository {
 
     public List<PlacementRow> placements(int storeId, long layoutId) {
         return jdbc.query("""
-                SELECT p.product_id,p.recommendation_id,r.type,p.zone,p.block_no,p.position,
+                SELECT p.placement_id,p.product_id,p.recommendation_id,r.type,p.zone,p.block_no,p.position,
                        c.sku,c.name AS product_name
                 FROM layout_placement p
                 JOIN product c ON c.store_id=p.store_id AND c.product_id=p.product_id
@@ -227,7 +227,7 @@ public class LayoutCampaignRepository {
                 """, (rs, row) -> new PlacementRow(rs.getInt("product_id"),
                 nullableLong(rs, "recommendation_id"), rs.getString("type"), rs.getString("sku"),
                 rs.getString("product_name"), rs.getString("zone"), rs.getInt("block_no"),
-                rs.getInt("position")), storeId, layoutId);
+                rs.getInt("position"), rs.getLong("placement_id")), storeId, layoutId);
     }
 
     public List<SnapshotProductRow> snapshotProducts(int storeId, int snapshotId, String query,
@@ -304,19 +304,34 @@ public class LayoutCampaignRepository {
     }
 
     public void replaceIndividualPlacements(int storeId, long layoutId, int snapshotId,
-            List<PlacementRequest> placements) {
+            List<PlacementRequest> placements, List<Long> placementIds) {
         jdbc.update("DELETE FROM layout_placement WHERE store_id=? AND layout_id=?", storeId, layoutId);
-        var rows = new ArrayList<Object[]>();
-        for (PlacementRequest placement : placements) {
-            rows.add(new Object[] {storeId, layoutId, snapshotId, placement.sourceRecommendationId(),
-                    placement.productId(), placement.zone(), placement.blockNo(), placement.position()});
+        var retained = new ArrayList<Object[]>();
+        var added = new ArrayList<Object[]>();
+        for (int i = 0; i < placements.size(); i++) {
+            PlacementRequest placement = placements.get(i);
+            Long id = placementIds.get(i);
+            if (id == null) {
+                added.add(new Object[] {storeId, layoutId, snapshotId, placement.sourceRecommendationId(),
+                        placement.productId(), placement.zone(), placement.blockNo(), placement.position()});
+            } else {
+                retained.add(new Object[] {storeId, layoutId, snapshotId, placement.sourceRecommendationId(),
+                        placement.productId(), placement.zone(), placement.blockNo(), placement.position(), id});
+            }
         }
-        if (!rows.isEmpty()) {
+        if (!retained.isEmpty()) {
+            jdbc.batchUpdate("""
+                    INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,
+                        product_id,zone,block_no,position,placement_id)
+                    VALUES (?,?,?,?,?,?,?,?,?)
+                    """, retained);
+        }
+        if (!added.isEmpty()) {
             jdbc.batchUpdate("""
                     INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,
                         product_id,zone,block_no,position)
                     VALUES (?,?,?,?,?,?,?,?)
-                    """, rows);
+                    """, added);
         }
     }
 

@@ -17,7 +17,7 @@ Under [DEC-20261201-01](../../decisions/2026-12-01/DEC-20261201-01-layout-capaci
 | PROMOTION | 6 | 24 |
 | BASELINE | 77 | 77 |
 
-The five editable B zones total 23 blocks and 77 product placements. A product can appear only once in the layout. New Layout A baselines use the existing top-K frequency rule with K equal to the BASELINE product capacity (77 by default). Existing layouts and revisions are not rewritten. All capacities remain environment-overridable.
+The five editable B zones total 23 blocks and 77 product placements. A product can appear in multiple blocks and zones, once per block. Saved placements have stable IDs. Capacity counts placements; utility counts distinct products. New Layout A baselines use the existing top-K frequency rule with K equal to the BASELINE product capacity (77 by default). Existing layouts and revisions are not rewritten. All capacities remain environment-overridable.
 
 ## Contracts
 

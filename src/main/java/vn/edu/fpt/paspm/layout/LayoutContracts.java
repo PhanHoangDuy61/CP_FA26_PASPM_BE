@@ -41,7 +41,9 @@ public final class LayoutContracts {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int blockNo,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int position,
             @Schema(types = {"integer", "null"}, description = "F06 source recommendation; null means manually added")
-            @Positive Long sourceRecommendationId) {}
+            @Positive Long sourceRecommendationId,
+            @Schema(types = {"integer", "null"}, description = "Existing occurrence from this layout; omit when adding a placement")
+            @Positive Long placementId) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record TransitionRequest(@NotNull @Positive Long expectedVersion,
@@ -74,7 +76,8 @@ public final class LayoutContracts {
             @Schema(types = {"integer", "null"}, description = "F06 source recommendation; null means manually added")
             Long sourceRecommendationId, RecType recommendationType,
             String sku, String productName, String zone, int blockNo, int position,
-            BigDecimal snapshotWeightedUtility, boolean valid, List<String> validationErrors) {}
+            BigDecimal snapshotWeightedUtility, boolean valid, List<String> validationErrors,
+            @Schema(description = "Stable saved placement occurrence ID") long placementId) {}
 
     public record LayoutView(long layoutId, long campaignId, int snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, BigDecimal weightedUtilityScore,
@@ -87,7 +90,8 @@ public final class LayoutContracts {
             @Schema(types = {"number", "null"}, description = "Share of distinct displayed products with frozen snapshot W > 1, rounded to six decimals. Null for an empty layout or unavailable frozen weight.")
             BigDecimal priorityCoverage,
             @Schema(description = "Number of distinct displayed products, including zero for an empty layout")
-            int priorityCoverageDenominator) {}
+            int priorityCoverageDenominator,
+            int placementCount, int distinctProductCount) {}
 
     public record RecommendationOption(long recommendationId, int snapshotId, RecType type,
             List<Integer> productIds, BigDecimal utility, long version) {}

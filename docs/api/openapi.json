@@ -11649,7 +11649,15 @@
           "zone": {"type": "string", "minLength": 1, "enum": ["BANNER","BUNDLE","CROSS_SELL","FBT","PROMOTION"]},
           "blockNo": {"type": "integer", "format": "int32", "minimum": 1},
           "position": {"type": "integer", "format": "int32", "minimum": 1},
-          "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"}
+          "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"},
+          "placementId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Existing occurrence from this layout; omit when adding a placement"
+          }
         },
         "required": ["blockNo", "position", "productId", "zone"]
       },
@@ -11765,6 +11773,14 @@
             "type": "integer",
             "format": "int32",
             "description": "Number of distinct displayed products, including zero for an empty layout"
+          },
+          "placementCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distinctProductCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -11823,6 +11839,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "placementId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stable saved placement occurrence ID"
           }
         }
       },
