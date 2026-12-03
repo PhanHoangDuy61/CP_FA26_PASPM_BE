@@ -77,7 +77,9 @@ public final class LayoutContracts {
             Long sourceRecommendationId, RecType recommendationType,
             String sku, String productName, String zone, int blockNo, int position,
             BigDecimal snapshotWeightedUtility, boolean valid, List<String> validationErrors,
-            @Schema(description = "Stable saved placement occurrence ID") long placementId) {}
+            @Schema(description = "Stable saved placement occurrence ID") long placementId,
+            @Schema(types = {"integer", "null"}, description = "Anchor of this placement's CROSS_SELL source recommendation; null for manual or other source types.")
+            Integer anchorProductId) {}
 
     public record LayoutView(long layoutId, long campaignId, int snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, BigDecimal weightedUtilityScore,
@@ -94,7 +96,9 @@ public final class LayoutContracts {
             int placementCount, int distinctProductCount) {}
 
     public record RecommendationOption(long recommendationId, int snapshotId, RecType type,
-            List<Integer> productIds, BigDecimal utility, long version) {}
+            List<Integer> productIds, BigDecimal utility, long version,
+            @Schema(types = {"integer", "null"}, description = "Frozen F06 anchor for a CROSS_SELL recommendation; null for other types.")
+            Integer anchorProductId) {}
 
     public record SnapshotProductOption(int productId, String sku, String productName, String productStatus,
             boolean deleted, long sellableQuantity, BigDecimal snapshotWeightedUtility,

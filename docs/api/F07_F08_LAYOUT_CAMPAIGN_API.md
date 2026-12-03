@@ -81,6 +81,12 @@ Each B placement requires positive `blockNo` and `position`. The allowed zones a
 
 Under [DEC-20261203-01](../decisions/2026-12-03/DEC-20261203-01-bundle-structural-validation.md), a one-Product BUNDLE can be saved in DRAFT. The layout and preview return `valid: false` and `BUNDLE block N: A bundle must contain at least two different products.` Mark Ready, selection, publish, activate and rollback reject an invalid selected B with 409. The rule leaves an eligible selected Layout A available.
 
+Under [DEC-20261203-03](../decisions/2026-12-03/DEC-20261203-03-layout-duplicate-recommendation-groups.md), Layout B validates equivalent complete groups within a revision. BUNDLE and FBT compare the full set of distinct Product IDs within their own zone, starting at two Products. CROSS_SELL compares the shared source anchor and distinct target IDs, excluding the anchor from the target set. Blocks with manual, missing or mixed source anchors compare their full Product set with other unanchored CROSS_SELL blocks. Position and recommendation, placement and mining-run identities do not affect equality. BANNER and PROMOTION are outside this rule.
+
+A duplicate group saved in DRAFT returns `200` with `valid: false` and an error identifying both blocks, for example `FBT Block 2: A group with the same products already exists in FBT Block 1.` The group error appears in `LayoutView.validationErrors`. Placement-level validity still describes the individual product and source, so the editor can correct and resave the group. Creating a campaign with equivalent complete recommendation groups returns `409` without creating the campaign. Mark Ready, simulation, selecting the invalid B, publishing, activating and rolling back to an invalid selected B return `409`. This rule does not affect an eligible selected Layout A. If a previous active campaign has an invalid selected Layout B, rollback returns `409` and the current campaign stays active. Stored layouts and replay reports remain intact.
+
+`PlacementView.anchorProductId` is the nullable anchor of that placement's own CROSS_SELL source recommendation. `RecommendationOption.anchorProductId` is the nullable frozen F06 anchor for that recommendation. Both are response-only. The public F09 block anchor still requires all placements to agree on the source anchor.
+
 Move B to READY after editing:
 
 ```json

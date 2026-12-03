@@ -33,6 +33,12 @@ Suggested screens:
 - Cancel stale GET requests on route/Store change. Clear Store-scoped caches when the authenticated identity changes.
 - Keep int64 IDs/versions and decimals losslessly if the frontend's numeric adapter requires it. JSON IDs/versions are numbers, not quoted strings.
 
+## Duplicate recommendation groups
+
+Show duplicate messages against the later block and identify the earlier conflicting block. Keep drafts editable and allow invalid draft saves. Block recommendation insertion when the whole group already exists, and use the validation on the save/preview response and the backend's lifecycle errors as the final check. Compare distinct, order-independent Product IDs per BUNDLE or FBT zone for groups with at least two Products. For CROSS_SELL, compare the shared anchor and distinct targets, dropping the anchor from the target list. All placements must have the same non-null CROSS_SELL source anchor to establish that shared anchor. Use the full set for a block without consensus and compare it with other unanchored blocks only. Leave BANNER and PROMOTION under their existing rules.
+
+Use nullable `anchorProductId` from the recommendation option for new sourced placements and from each placement on reload. Placement requests use the existing fields. On rollback `409`, show the target layout's validation error and keep the current active campaign visible.
+
 ## Simulation interpretation
 
 The simulator replays historical completed, F03-eligible transactions strictly after the selected snapshot's training date range and excludes training transaction IDs. It retains equal-content baskets with distinct transaction IDs. Hit rate, saved-layout `BUNDLE + blockNo` conversion, and captured utility use the formulas and sample sizes in the [API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md). F06 provenance does not define a simulation block. This is not a real-user A/B test and does not establish causal impact or forecast revenue/profit.

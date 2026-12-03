@@ -11844,6 +11844,14 @@
             "type": "integer",
             "format": "int64",
             "description": "Stable saved placement occurrence ID"
+          },
+          "anchorProductId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Anchor of this placement's CROSS_SELL source recommendation; null for manual or other source types."
           }
         }
       },
@@ -15375,6 +15383,14 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "anchorProductId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Frozen F06 anchor for a CROSS_SELL recommendation; null for other types."
           }
         }
       },

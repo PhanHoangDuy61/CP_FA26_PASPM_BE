@@ -200,14 +200,12 @@ public class StorefrontService {
      */
     static Integer crossSellAnchor(String zone, List<PlacementRow> block, Map<Long, RecommendationRow> recommendations) {
         if (!"CROSS_SELL".equals(zone)) return null;
-        Integer anchor = null;
+        List<Integer> sourceAnchors = new ArrayList<>();
         for (PlacementRow row : block) {
             RecommendationRow source = row.recommendationId() == null ? null : recommendations.get(row.recommendationId());
-            if (source == null || !"CROSS_SELL".equals(source.type()) || source.anchorProductId() == null) return null;
-            if (anchor != null && !anchor.equals(source.anchorProductId())) return null;
-            anchor = source.anchorProductId();
+            sourceAnchors.add(source != null && "CROSS_SELL".equals(source.type()) ? source.anchorProductId() : null);
         }
-        return anchor;
+        return LayoutRules.sharedCrossSellAnchor(sourceAnchors);
     }
 
     private boolean validPlacement(ActiveLayout active, PlacementRow row, RecommendationRow recommendation,

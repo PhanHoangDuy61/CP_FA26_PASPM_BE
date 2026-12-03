@@ -24,6 +24,8 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 - [ ] When `fallbackType=DEFAULT_CATALOG`, render category groups and their name-then-productId sorted products.
 - [ ] Render `BUNDLE`, `CROSS_SELL`, `FBT` and `BANNER` placement types. Only `fallbackType` identifies the catalog fallback.
 - [ ] Render `PROMOTION` as its own zone; do not map it to `BANNER`.
+- [ ] Use the shared Recommended Bundles card on Homepage and Store. Display the Products, current VND prices and availability from the active layout. Use the existing public Product links and image fallback. When no separate Bundle name is supplied, derive a title from its Product names. The signed-in add action uses the F10 versioned cart contract and displays per-component results. Keep a valid Bundle visible when a component is unavailable.
+- [ ] Use English for application labels and controls. Display Store names, Product names and descriptions exactly as returned by the API.
 - [ ] Treat omitted products or blocks as no longer eligible; do not infer why from private F06 evidence.
 - [ ] `anchorProductId` (2026-11-30, additive, always present, nullable): for a `CROSS_SELL` block it is the product the suggestions are for, e.g. show the block on that product's page ("Customers who buy X also like…"). `null` means the block has no single anchor (manual or mixed sources) or the block is not `CROSS_SELL`; keep the current behaviour then. The anchor may not be among the block's `products`. See [F09 API](../api/F09_STOREFRONT_API.md#cross-sell-anchor-product) and DEC-20261130-05.
 - [ ] If an active layout returns `503` because capacities are unconfigured, show a generic unavailable state and retry later. Do not show the internal configuration error to shoppers.
@@ -31,7 +33,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 ### Product list and Product Detail
 
 - [ ] Use `search`, `categoryId`, `page`, `pageSize`, `sortBy=name|sellingPrice`, and `sortDirection=asc|desc`.
-- [ ] Render only `AVAILABLE` / `OUT_OF_STOCK` (show "Hết hàng" for `OUT_OF_STOCK`); never estimate or display stock quantities.
+- [ ] Render only `AVAILABLE` / `OUT_OF_STOCK` (show "Out of Stock" for `OUT_OF_STOCK`); never estimate or display stock quantities.
 - [ ] Display `sellingPrice` in VND as whole đồng rounded HALF_UP (`15000.50` → `15.001 ₫`, `15000.49` → `15.000 ₫`); the API value keeps 2 decimals ([DEC-20261126-02](../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md)).
 - [ ] Render `imageUrl` as an external HTTP(S) URL or resolve the uploaded relative path against the API origin. Upload and deletion are Store Admin actions in [F02](F02_HANDOFF.md#upload-replace-or-clear-a-product-image).
 - [ ] Use `productId` for detail navigation. Cross-Store, INACTIVE and soft-deleted Products return 404.

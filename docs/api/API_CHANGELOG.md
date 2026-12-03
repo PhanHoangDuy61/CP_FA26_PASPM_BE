@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-12-03 — F07 duplicate recommendation groups
+
+- Layout B validates complete duplicate groups by type and membership, including CROSS_SELL anchor semantics. Duplicate groups can be saved for correction in DRAFT and block lifecycle transitions for an invalid selected Layout B. Campaign creation returns `409` if its initial recommendations would insert an equivalent group.
+- Placement and recommendation option responses add nullable `anchorProductId`. Request shapes, operation counts and migrations are unchanged. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md) and [DEC-20261203-03](../decisions/2026-12-03/DEC-20261203-03-layout-duplicate-recommendation-groups.md).
+
 ## 2026-12-03 — F07 Layout B Product Reuse
 
 - Layout placement responses expose `placementId`. Clients may supply it when retaining or moving the same occurrence in a replacement request. Layout responses expose `placementCount` and `distinctProductCount`.

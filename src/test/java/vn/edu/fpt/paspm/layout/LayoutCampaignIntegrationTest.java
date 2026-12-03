@@ -134,6 +134,99 @@ class LayoutCampaignIntegrationTest {
     }
 
     @Test
+    void duplicateBundlesSaveForCorrectionButBlockReadinessPublicationAndActivation() throws Exception {
+        int a = products.get(0), b = products.get(1);
+        JsonNode created = createCampaign(List.of());
+        long layoutId = created.path("layoutBId").asLong();
+        long campaignId = created.path("campaignId").asLong();
+        String layout = "/api/layouts/" + layoutId;
+        String campaign = "/api/campaigns/" + campaignId;
+        String error = "Bundle Block 2: A bundle with the same products already exists in Bundle Block 1.";
+        JsonNode saved = read(put(layout + "/placements", merchantToken, placementRequest(1,
+                new int[] {a, b, b, a}, new String[] {"BUNDLE", "BUNDLE", "BUNDLE", "BUNDLE"},
+                new int[] {1, 1, 2, 2}, new int[] {1, 2, 3, 4}, new Long[4]))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.validationErrors[0]").value(error)));
+        for (JsonNode row : saved.path("placements")) {
+            assertTrue(row.path("valid").asBoolean(), "group conflicts do not invalidate individual placements");
+        }
+        assertEquals(saved.path("placements"), read(get(layout, merchantToken)
+                .andExpect(status().isOk())).path("placements"));
+        get(layout + "/preview", merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.validationErrors[0]").value(error));
+        get(layout + "/preview", foreignToken).andExpect(status().isNotFound());
+        post(layout + "/ready", adminToken, "{\"expectedVersion\":2}").andExpect(status().isForbidden());
+        post(layout + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Layout B validation failed: " + error));
+
+        // A legacy selected revision can already be READY or PUBLISHED under the previous rules.
+        jdbc.update("UPDATE storefront_layout SET status='READY' WHERE layout_id=?", layoutId);
+        jdbc.update("UPDATE campaign SET decision='CHOOSE_B',selected_layout_id=? WHERE campaign_id=?", layoutId, campaignId);
+        long version = campaign(campaignId).path("version").asLong();
+        String transition = "{\"expectedVersion\":" + version + "}";
+        post(campaign + "/publish", merchantToken, transition).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Layout B validation failed: " + error));
+        jdbc.update("UPDATE campaign SET status='PUBLISHED' WHERE campaign_id=?", campaignId);
+        post(campaign + "/activate", adminToken, transition).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Layout B validation failed: " + error));
+    }
+
+    @Test
+    void duplicateFbtUsesCompleteSavedMembershipAcrossDifferentSourcesAndRejectsAutomaticInsertion() throws Exception {
+        int a = products.get(0), b = products.get(1), c = products.get(2);
+        long first = recommendation(RecType.FBT, List.of(a, b), ReviewStatus.APPROVED, true);
+        long otherSource = recommendation(RecType.FBT, List.of(a, b), ReviewStatus.APPROVED, true);
+        long bundle = recommendation(RecType.BUNDLE, List.of(a, b), ReviewStatus.APPROVED, true);
+        String error = "FBT Block 2: A group with the same products already exists in FBT Block 1.";
+        post("/api/campaigns", merchantToken, json.writeValueAsString(java.util.Map.of(
+                "name", "Duplicate FBT", "miningRunId", runId, "recommendationIds", List.of(first, otherSource))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(error));
+        JsonNode created = createCampaign(List.of(bundle, first));
+        String layout = "/api/layouts/" + created.path("layoutBId").asLong();
+        get(layout + "/preview", merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true));
+        put(layout + "/placements", merchantToken, placements(1, bundle, first, otherSource))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors[0]").value(error));
+        post(layout + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isConflict());
+        put(layout + "/placements", merchantToken, placementRequest(2,
+                new int[] {a, b, a, b, a, c, a, a},
+                new String[] {"BUNDLE", "BUNDLE", "FBT", "FBT", "FBT", "FBT", "PROMOTION", "PROMOTION"},
+                new int[] {1, 1, 1, 1, 2, 2, 1, 2}, new int[] {1, 2, 1, 2, 3, 4, 1, 2},
+                new Long[] {bundle, bundle, first, first, otherSource, null, null, null}))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true));
+        post(layout + "/ready", merchantToken, "{\"expectedVersion\":3}").andExpect(status().isOk());
+    }
+
+    @Test
+    void crossSellDistinguishesAnchorsAndChecksTargetsIndependentlyOfAnchorsAsPlacements() throws Exception {
+        int a = products.get(0), b = products.get(1);
+        long aToB = recommendation(RecType.CROSS_SELL, List.of(a, b), ReviewStatus.APPROVED, true);
+        long bToA = recommendation(RecType.CROSS_SELL, List.of(b, a), ReviewStatus.APPROVED, true);
+        long otherAToB = recommendation(RecType.CROSS_SELL, List.of(a, b), ReviewStatus.APPROVED, true);
+        JsonNode created = createCampaign(List.of(aToB, bToA));
+        String layout = "/api/layouts/" + created.path("layoutBId").asLong();
+        get(layout + "/preview", merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.placements[0].anchorProductId").value(a))
+                .andExpect(jsonPath("$.placements[2].anchorProductId").value(b));
+        get("/api/layouts/recommendations?miningRunId=" + runId, merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].anchorProductId").value(a))
+                .andExpect(jsonPath("$.items[1].anchorProductId").value(b));
+        put(layout + "/placements", merchantToken, placementRequest(1,
+                new int[] {a, b, b}, new String[] {"CROSS_SELL", "CROSS_SELL", "CROSS_SELL"},
+                new int[] {1, 1, 2}, new int[] {1, 2, 3}, new Long[] {aToB, aToB, otherAToB}))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors[0]").value(
+                        "Cross-sell Block 2: A group with the same products already exists in Cross-sell Block 1."));
+        put(layout + "/placements", merchantToken, placementRequest(2,
+                new int[] {a, b, b, a, a, b},
+                new String[] {"CROSS_SELL", "CROSS_SELL", "CROSS_SELL", "CROSS_SELL", "CROSS_SELL", "CROSS_SELL"},
+                new int[] {1, 1, 2, 2, 3, 3}, new int[] {1, 2, 3, 4, 5, 6},
+                new Long[] {aToB, aToB, null, null, aToB, bToA}))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors[0]").value(
+                        "Cross-sell Block 3: A group with the same products already exists in Cross-sell Block 2."));
+    }
+
+    @Test
     void baselineUsesTransactionFrequencyThenProductIdForTies() throws Exception {
         JsonNode created = createCampaign(List.of());
         JsonNode baseline = read(get("/api/layouts/" + created.path("layoutAId").asLong(), merchantToken)
@@ -655,6 +748,56 @@ class LayoutCampaignIntegrationTest {
                 Integer.class, storeId));
         assertEquals("ENDED", jdbc.queryForObject("SELECT status FROM campaign WHERE campaign_id=?",
                 String.class, currentCampaign));
+    }
+
+    @Test
+    void rollbackRefusesLegacyDuplicateGroupsWithoutChangingRevisionsOrReplay() throws Exception {
+        int a = products.get(0), b = products.get(1), c = products.get(2);
+        JsonNode created = createCampaign(List.of());
+        long priorId = created.path("campaignId").asLong();
+        long layoutId = created.path("layoutBId").asLong();
+        String layout = "/api/layouts/" + layoutId;
+        String[] zones = {"BUNDLE", "BUNDLE", "BUNDLE", "BUNDLE"};
+        int[] blocks = {1, 1, 2, 2}, positions = {1, 2, 3, 4};
+        put(layout + "/placements", merchantToken, placementRequest(1,
+                new int[] {a, b, a, c}, zones, blocks, positions, new Long[4]))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true));
+        post(layout + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isOk());
+        JsonNode report = read(post("/api/campaigns/" + priorId + "/simulations", merchantToken,
+                simulationRequest(campaign(priorId).path("version").asLong(), 1, 2, today, today))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assumptions.layoutBPlacementCount").value(4))
+                .andExpect(jsonPath("$.assumptions.layoutBDistinctProductCount").value(3)));
+
+        String revisionSql = """
+                SELECT placements_json FROM storefront_layout_revision
+                WHERE layout_id=? ORDER BY version
+                """;
+        var originalRevisions = jdbc.queryForList(revisionSql, String.class, layoutId);
+        put(layout + "/placements", merchantToken, placementRequest(2,
+                new int[] {a, b, a, b}, zones, blocks, positions, new Long[4]))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(false));
+        var beforeRollback = jdbc.queryForList(revisionSql, String.class, layoutId);
+        assertEquals(originalRevisions, beforeRollback.subList(0, originalRevisions.size()));
+
+        // Model an ACTIVE revision accepted before duplicate group validation existed.
+        jdbc.update("UPDATE storefront_layout SET status='READY' WHERE layout_id=?", layoutId);
+        jdbc.update("UPDATE campaign SET status='ACTIVE',decision='CHOOSE_B',selected_layout_id=? WHERE campaign_id=?",
+                layoutId, priorId);
+        JsonNode published = publishKeepA();
+        long currentId = published.path("campaignId").asLong();
+        String current = "/api/campaigns/" + currentId;
+        JsonNode active = read(post(current + "/activate", adminToken,
+                "{\"expectedVersion\":" + published.path("version").asLong() + "}").andExpect(status().isOk()));
+        post(current + "/rollback", adminToken, "{\"expectedVersion\":" + active.path("version").asLong() + "}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(
+                        "Layout B validation failed: Bundle Block 2: A bundle with the same products already exists in Bundle Block 1."));
+        assertEquals("ENDED", campaign(priorId).path("status").asText());
+        assertEquals(active, campaign(currentId));
+        assertEquals(beforeRollback, jdbc.queryForList(revisionSql, String.class, layoutId));
+        assertEquals(report, read(get("/api/campaign-reports/" + report.path("reportId").asLong(), adminToken)
+                .andExpect(status().isOk())));
     }
 
     // ---- DEC-20261119-06: owner zone caps, top-K baseline and equal-size simulation; F08 saved-block semantics started in OFFLINE_REPLAY_V3.
