@@ -197,7 +197,7 @@ There are **51 tables** on this branch: the 45-table documented V1–V30 baselin
 | Recommendation | `PENDING_REVIEW → APPROVED / REJECTED`. Ready is derived at read time |
 | Store | `ACTIVE ⇄ INACTIVE` (System Admin, `expectedVersion`); no final state (never deleted) — DEC-20261123-01 |
 | Layout B | Draft revision → `READY`. Any edit makes a new revision and clears the decision. `ARCHIVED` is allowed by the schema but never written |
-| Campaign | `DRAFT → PUBLISHED → ACTIVE → ENDED`, plus withdraw (PUBLISHED → DRAFT) and rollback (the ACTIVE campaign → ENDED, and the previously active campaign ENDED → ACTIVE, or the default layout if there is none) |
+| Campaign | `DRAFT → PUBLISHED → ACTIVE → ENDED`, plus withdraw or reject (PUBLISHED → DRAFT) and rollback (the ACTIVE campaign → ENDED, and the previously active campaign ENDED → ACTIVE, or the default layout if there is none) |
 
 ## 6. Key designs
 
@@ -248,6 +248,7 @@ flowchart LR
 - **Score** = Σ weighted utility of the distinct products shown.
 - **Simulation** runs only on a DRAFT campaign. It replays later eligible transactions that are not in the snapshot, and stores the dataset hash, the transaction ids and the assumptions. Since PR #22 (`OFFLINE_REPLAY_V2`), B is compared with the top-N prefix of A, where N = products in B.
 - **Activation** locks the Store row, rechecks validity, ends the previously active campaign and records history.
+- **Rejection** locks the Store, campaign and selected layout/revision in that order and checks `expectedVersion`. The transaction clears the selection and appends a `campaign_history` entry. Its versioned JSON records the rejected campaign version, selected layout ID/version, actor role and feedback. The history row records the campaign, actor, timestamp and status transition. The reader recognizes the rejection action and schema version. [DEC-20261203-04](../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md)
 - **Campaign promotions** use a separate `campaign_promotion` row. A Product offer points to one product in PROMOTION; a bundle offer points to BUNDLE + blockNo. Store Admin activation freezes all prices and records below-cost approval when explicitly confirmed.
 - **Priority coverage (OFFLINE_REPLAY_V4):** distinct displayed products with W > 1 divided by the distinct products displayed. The service reads W from the frozen campaign snapshot and saves the rate and denominator in `comparison_report_layout`. Layout views use their complete placement list, and reports use the actual A prefix and full B. Historical reports are read as stored.
 

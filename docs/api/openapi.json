@@ -4025,6 +4025,71 @@
         }
       }
     },
+    "/api/campaigns/{id}/reject": {
+      "post": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Reject a published campaign with feedback and return it to DRAFT",
+        "description": "Store Admin only. Returns 400 for invalid input, 404 for an unknown or foreign campaign, and 409 for stale versions or campaigns that are not PUBLISHED.",
+        "operationId": "rejectCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectCampaignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          }
+        }
+      }
+    },
     "/api/campaigns/{id}/publish": {
       "post": {
         "tags": [
@@ -8669,6 +8734,64 @@
         }
       }
     },
+    "/api/campaigns/{id}/rejections": {
+      "get": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "List immutable rejection feedback for an own-Store campaign",
+        "description": "Store Admin and Merchandiser only. Newest first. Returns 404 for an unknown or foreign campaign.",
+        "operationId": "listCampaignRejections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CampaignRejectionView"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          }
+        }
+      }
+    },
     "/api/campaign-reports/{reportId}": {
       "get": {
         "tags": [
@@ -11941,6 +12064,68 @@
           }
         }
       },
+      "CampaignRejectionView": {
+        "type": "object",
+        "properties": {
+          "historyId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Campaign version at the time of rejection, before returning to DRAFT"
+          },
+          "layoutId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "layoutVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version of the immutable selected layout revision"
+          },
+          "actorId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actorRole": {
+            "type": "string",
+            "enum": [
+              "STORE_ADMIN"
+            ]
+          },
+          "feedback": {
+            "type": "string"
+          },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "newStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CampaignView": {
         "type": "object",
         "properties": {
@@ -13411,6 +13596,24 @@
         "required": [
           "requestKey",
           "snapshotId"
+        ]
+      },
+      "RejectCampaignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "feedback": {
+            "type": "string",
+            "description": "Mandatory feedback of 5 to 1,000 characters after trimming"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "feedback"
         ]
       },
       "TransitionRequest": {

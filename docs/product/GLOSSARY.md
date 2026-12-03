@@ -24,7 +24,7 @@
 | **MediaStorage** | Shared storage abstraction for uploaded images (`common.media`); local filesystem under `PASPM_MEDIA_ROOT` today, replaceable by object storage. Avatars use it too. |
 | **Store isolation** | Users only see their own Store's data. A record that belongs to another Store answers **404** (not 403), so its existence is not revealed. In the database, composite foreign keys `(store_id, id)` stop a record from referencing another Store's record. |
 | **SYSTEM_ADMIN** (System Administrator) | Platform-level role with no Store. Manages accounts and roles, sets **λmax**, owns the mining configuration (minUtil) and schedules, and can submit mining for a selected Store. It can read a Store's snapshots, requests and runs, but not raw patterns. |
-| **STORE_ADMIN** (Store Admin / Operations Manager) | Store role. Manages categories, products, prices, costs, inventory batches and **push days**, and imports transactions. **Activates, ends and rolls back** campaigns. |
+| **STORE_ADMIN** (Store Admin / Operations Manager) | Store role. Manages categories, products, prices, costs, inventory batches and **push days**, and imports transactions. **Rejects, activates, ends and rolls back** campaigns. |
 | **MERCHANDISER** (Retail Planner) | Store role. Sets λ, α, β and N, manages seasons, creates utility snapshots and submits mining for its own Store. Generates and reviews recommendations, edits layout B, simulates, decides on and publishes campaigns. |
 | **END_CUSTOMER** | Shopper account with no Store, created by email OTP or Google sign-in. F10 needs it for the cart. F09 viewing is planned to be anonymous. |
 | **SYSTEM_SCHEDULER** | Internal machine principal used by the scheduled-mining dispatcher. Nobody can log in as it. |
@@ -129,7 +129,7 @@
 | **Layout revision** | Every edit creates a new revision. Reports pin exact revisions. |
 | **Layout utility score** | "Weighted utility (snapshot)": the sum of `weighted_utility` of the distinct displayed products in the same snapshot. It is not revenue. |
 | **Analysis (campaign source)** | A COMPLETED mining run (`miningRunId`). A new campaign is created from exactly one Analysis (DEC-20261130-04); its Snapshot is the run's Snapshot, and Layout B accepts only recommendations sourced from that run. Legacy campaigns have no source (`miningRunId: null`). |
-| **Campaign** | A pairing of A and B for one snapshot (and, since 2026-11-30, for one source Analysis), with lifecycle `DRAFT → PUBLISHED → ACTIVE → ENDED`. *Withdraw* moves PUBLISHED back to DRAFT. **Only an activated campaign changes the storefront.** A Store has at most one ACTIVE campaign. |
+| **Campaign** | A pairing of A and B for one snapshot (and, since 2026-11-30, for one source Analysis), with lifecycle `DRAFT → PUBLISHED → ACTIVE → ENDED`. *Withdraw* and *Reject* move PUBLISHED back to DRAFT. Rejection records Store Admin feedback tied to the rejected campaign version and the selected immutable layout revision. **Only an activated campaign changes the storefront.** A Store has at most one ACTIVE campaign. |
 | **Decision** | The Merchandiser's choice of A or B, optionally backed by a report that matches the current revisions. |
 | **Simulation report (offline replay)** | Immutable, `simulated:true`, `OFFLINE_REPLAY_V1`. It replays eligible transactions dated after the snapshot range and outside the snapshot. It is not a real-user A/B test and not a forecast. |
 | **hitRate** | Evaluation transactions with ≥ 1 displayed product ÷ evaluation transactions. |

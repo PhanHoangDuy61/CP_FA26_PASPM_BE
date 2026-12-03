@@ -4,7 +4,7 @@ Source-derived contract for the current working tree. This adds Store-scoped lay
 
 ## Authorization and common behavior
 
-Every endpoint derives Store scope from the authenticated JWT; clients must not send a `storeId`. `MERCHANDISER` and `STORE_ADMIN` may read layouts, recommendations, campaigns, reports, policy, and the active-layout projection. A `MERCHANDISER` creates/edits layouts, creates campaigns, simulates, decides, publishes, and withdraws. A `STORE_ADMIN` activates, ends, and rolls back. Other roles are denied.
+Every endpoint derives Store scope from the authenticated JWT; clients must not send a `storeId`. `MERCHANDISER` and `STORE_ADMIN` may read layouts, recommendations, campaigns, reports, rejection history, policy, and the active-layout projection. A `MERCHANDISER` creates/edits layouts, creates campaigns, simulates, decides, publishes, and withdraws. A `STORE_ADMIN` rejects, activates, ends, and rolls back. Other roles are denied.
 
 An own-Store resource that does not exist or belongs to another Store returns `404`. Role denial returns `403`; missing/invalid authentication returns `401`. Invalid input returns `400` with `{"error":"Invalid request fields"}`; stale versions, invalid transitions, or live eligibility conflicts return `409` with `{"error":"..."}`. Writing to Layout A is an invalid transition, not invalid input: `PUT /api/layouts/{id}/placements` or `POST /api/layouts/{id}/ready` on an A layout returns `409 {"error":"Layout A is immutable and read-only"}` (DEC-20261126-03). Validation errors and constraint conflicts use the shared API error contract. No endpoint in this feature is asynchronous and no progress percentage or polling endpoint is needed.
 
@@ -31,6 +31,8 @@ Paged reads use `page` (default `0`, minimum `0`) and `pageSize` (default `20`, 
 | `GET /api/campaign-reports/{reportId}` | Both | Immutable report |
 | `POST /api/campaigns/{id}/publish` | Merchandiser | Published campaign; storefront is unchanged |
 | `POST /api/campaigns/{id}/withdraw` | Merchandiser | Withdrawn campaign in DRAFT |
+| `POST /api/campaigns/{id}/reject` | Store Admin | `200`, rejected campaign in DRAFT |
+| `GET /api/campaigns/{id}/rejections` | Both | `200`, immutable rejection history, newest first |
 | `POST /api/campaigns/{id}/activate` | Store Admin | Active campaign |
 | `POST /api/campaigns/{id}/end` | Store Admin | Ended campaign; active-layout API returns default |
 | `POST /api/campaigns/{id}/rollback` | Store Admin | Restored active-layout projection |
@@ -289,10 +291,42 @@ Example report excerpt (Layout A row, illustrative IDs and values):
 ```text
 DRAFT -> PUBLISHED -> ACTIVE -> ENDED
   ^          |
-  +----------+  withdraw
+  +----------+  withdraw or reject
 ```
 
-Only a DRAFT campaign can be edited, simulated, and decided. Simulation is optional for publish. Publish requires a decision and a currently valid selected READY layout, but does not change the storefront. Withdrawal returns a published campaign to DRAFT and clears the decision/selection; a new decision is required before republishing. Layout edits create a new revision and clear any prior decision, and a report can be attached to a new decision only while it matches the current layout versions. Activation rechecks validity and atomically ends the current active campaign, if any. Store-row locking serializes activate/rollback and enforces at most one active campaign per Store. End returns F09 to the default layout. Rollback restores the previously active campaign from history, or ends the current campaign and returns to default if no prior active campaign exists; an ENDED campaign is never silently exposed as active.
+Only a DRAFT campaign can be edited, simulated, and decided. Simulation is optional for publish. Publish requires a decision and a currently valid selected READY layout, but does not change the storefront. Withdrawal and rejection return a published campaign to DRAFT and clear the decision, selected layout and decision report. A new decision is required before republishing. Layout edits create a new revision and clear any prior decision, and a report can be attached to a new decision only while it matches the current layout versions. Activation rechecks validity and atomically ends the current active campaign, if any. Store-row locking serializes publish, reject, activate and rollback and enforces at most one active campaign per Store. End returns F09 to the default layout. Rollback restores the previously active campaign from history, or ends the current campaign and returns to default if no prior active campaign exists; an ENDED campaign is never silently exposed as active.
+
+## Campaign rejection and feedback history
+
+Send the current campaign version and mandatory feedback to `POST /api/campaigns/{id}/reject` as Store Admin.
+
+```json
+{"expectedVersion": 7, "feedback": "Reduce the number of products in the first bundle."}
+```
+
+The request rejects missing or invalid fields with `400`. Feedback must contain 5–1,000 Unicode characters after trimming surrounding whitespace. A stale version or a campaign outside PUBLISHED returns `409`. A successful response is the updated `CampaignView` in DRAFT with the next version, and the active storefront is unchanged.
+
+Both Store staff roles may read `GET /api/campaigns/{id}/rejections`. The response is an array ordered by action time descending, then history ID descending. It is empty until the campaign has been rejected. Each entry references the rejected version before its transition and the frozen selected layout revision.
+
+```json
+[
+  {
+    "historyId": 34,
+    "campaignId": 8,
+    "campaignVersion": 7,
+    "layoutId": 12,
+    "layoutVersion": 3,
+    "actorId": 6,
+    "actorRole": "STORE_ADMIN",
+    "feedback": "Reduce the number of products in the first bundle.",
+    "previousStatus": "PUBLISHED",
+    "newStatus": "DRAFT",
+    "occurredAt": "2026-12-03T08:00:00Z"
+  }
+]
+```
+
+Ordinary withdrawal creates its existing lifecycle entry and leaves the rejection history unchanged. Feedback records survive later edits, publish, activation and rollback. [DEC-20261203-04](../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md)
 
 ## Loading and polling
 

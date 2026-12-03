@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-03 — F08 campaign rejection and feedback history
+
+- Store Admins can reject own-Store PUBLISHED campaigns using `POST /api/campaigns/{id}/reject` with `expectedVersion` and 5–1,000 trimmed feedback characters. Success returns the DRAFT `CampaignView` and writes immutable feedback in the same transaction.
+- Same-Store Store Admins and Merchandisers can read `GET /api/campaigns/{id}/rejections`, an array ordered newest first. Entries pin the rejected campaign version and immutable selected layout revision.
+- Both additions use the existing schema. OpenAPI grows from **140 paths / 175 operations** to **142 paths / 177 operations**. [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history) · [DEC-20261203-04](../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md).
+
 ## 2026-12-03 — F07 duplicate recommendation groups
 
 - Layout B validates complete duplicate groups by type and membership, including CROSS_SELL anchor semantics. Duplicate groups can be saved for correction in DRAFT and block lifecycle transitions for an invalid selected Layout B. Campaign creation returns `409` if its initial recommendations would insert an equivalent group.
