@@ -25,6 +25,10 @@ See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130
 - [ ] Allow cancellation only for an unpaid `PENDING_PAYMENT` order. Do not offer cancel after payment or while a transfer is under review.
 - [ ] Use the order list/detail APIs scoped to the logged-in user and current `storeSlug`.
 
+The Phase 3 customer account menu opens **My Orders** at `/orders?store=<slug>`. An order detail adds `&order=<orderId>`. Selecting history from a multi-Store page prompts the customer to select a Store. The list uses the API's bare array and zero-based `page` with `pageSize=20`. A full page checks the next page before offering Next. Detail renders the order's recorded lines, separate fulfillment and payment statuses, and VND total.
+
+The Phase 3 FE baseline has no checkout form or payment/cancellation controls to reuse. Quote, order creation, instructions and cancellation have been exercised through the actual authenticated APIs. The existing SePay callback returns 503 when its adapter is unavailable, so this local handoff does not establish payment settlement.
+
 ### Store operations
 
 - [ ] Store Admin configures only that Store's receiving account. Never place webhook credentials in a browser request or frontend config.

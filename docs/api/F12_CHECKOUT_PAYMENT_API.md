@@ -17,11 +17,13 @@ Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout
 |---|---|---|---|
 | `POST /api/storefront/{storeSlug}/checkout/quotes` | END_CUSTOMER | No body | 201 `CheckoutQuote` |
 | `POST /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `Idempotency-Key`; `{"quoteId":123}` | 201 `OrderView`; same key and payload replays the original order |
-| `GET /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `page` (0), `pageSize` (20, 1–100) | 200 `Page<OrderSummary>` |
+| `GET /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `page` (0), `pageSize` (20, 1–100) | 200 `OrderSummary[]` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}` | END_CUSTOMER | — | 200 `OrderView` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` | END_CUSTOMER | — | 200 `PaymentView` |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 201 `PaymentView`; retries with the same key replay the same attempt |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/cancel` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `OrderView`; only an unpaid `PENDING_PAYMENT` order can be cancelled |
+
+Customer order history returns a bare array sorted newest first. It contains `orderId`, `createdAt`, `expiresAt`, `fulfillmentStatus`, `paymentStatus`, `totalAmount` and `version`. An empty page is `[]`. For recorded Product names, quantities, prices and discounts, read the scoped order detail. Unknown, foreign-customer and foreign-Store orders return 404.
 
 `CheckoutQuote` includes `quoteId`, `cartVersion`, `currency`, `quotedAt`, `expiresAt`, `items`, `subtotal`, `savings`, and `totalAmount`. Each item carries `productId`, display name, quantity, standard `unitPrice`, total `discountAmount`, and discounted `lineTotal`. Cost, batch IDs, stock quantities and internal promotion evidence are not exposed.
 
