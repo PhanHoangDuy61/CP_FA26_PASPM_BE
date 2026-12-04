@@ -680,6 +680,63 @@ class CartIntegrationTest {
         assertEquals(0, count("customer_order"));
     }
 
+    @Test
+    void checkoutRequiresReconfirmationWhenLinePricesChangeAtTheSameTotal() throws Exception {
+        int first = product(storeId, false);
+        int second = product(storeId, false);
+        batch(first, 5, "ACTIVE", null);
+        batch(second, 5, "ACTIVE", null);
+        add(first, 1, 0).andExpect(status().isOk());
+        add(second, 1, 1).andExpect(status().isOk());
+
+        String checkoutUrl = base.substring(0, base.length() - "/cart".length()) + "/checkout";
+        String quoteBody = mvc.perform(post(checkoutUrl + "/quotes").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(20))
+                .andReturn().getResponse().getContentAsString();
+        long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
+        jdbc.update("UPDATE product SET selling_price=11 WHERE store_id=? AND product_id=?", storeId, first);
+        jdbc.update("UPDATE product SET selling_price=9 WHERE store_id=? AND product_id=?", storeId, second);
+
+        mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", "changed-line-prices").contentType("application/json")
+                        .content(json.writeValueAsString(java.util.Map.of("quoteId", quoteId))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_QUOTE_STALE"));
+        assertEquals(0, count("customer_order"));
+    }
+
+    @Test
+    void expiredReservationCannotCreatePaymentAttemptAndCommitsExpiry() throws Exception {
+        int product = product(storeId, false);
+        batch(product, 5, "ACTIVE", null);
+        add(product, 2, 0).andExpect(status().isOk());
+        String checkoutUrl = base.substring(0, base.length() - "/cart".length()) + "/checkout";
+        String quoteBody = mvc.perform(post(checkoutUrl + "/quotes").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
+        String orderBody = mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", "expires-order").contentType("application/json")
+                        .content(json.writeValueAsString(java.util.Map.of("quoteId", quoteId))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = json.readTree(orderBody).path("orderId").asLong();
+        var past = java.sql.Timestamp.from(Instant.now().minusSeconds(60));
+        jdbc.update("UPDATE customer_order SET expires_at=? WHERE order_id=?", past, orderId);
+        jdbc.update("UPDATE inventory_reservation SET expires_at=? WHERE order_id=?", past, orderId);
+        mvc.perform(put("/api/store/payments/sepay/account").header("Authorization", "Bearer " + token("STORE_ADMIN", storeId))
+                        .contentType("application/json")
+                        .content("{\"bankCode\":\"TESTBANK\",\"accountNumber\":\"987654321\",\"accountName\":\"PASPM TEST\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(post(checkoutUrl + "/orders/" + orderId + "/payment-attempts")
+                        .header("Authorization", "Bearer " + customer).header("Idempotency-Key", "expired-attempt"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYMENT_REVIEW_REQUIRED"));
+        mvc.perform(get(checkoutUrl + "/orders/" + orderId).header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("EXPIRED"));
+        assertEquals("EXPIRED", jdbc.queryForObject(
+                "SELECT status FROM inventory_reservation WHERE order_id=?", String.class, orderId));
+        assertEquals(0, count("payment_attempt"));
+        assertEquals(0, count("sales_transaction"));
+    }
+
     private String bundleKey() throws Exception {
         return json.readTree(mvc.perform(get(base.substring(0, base.length() - "/cart".length()) + "/home")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.zones[0].placements[0].bundleKey").isString())

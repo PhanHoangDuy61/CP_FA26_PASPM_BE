@@ -21,7 +21,7 @@ GROUPS = {
                 "StoreMigrationV27Test", "StoreInactiveGuardHttpTest", "StoreAdministrationHttpTest", "StoreProfileHttpTest",
                 "StoreImageHttpTest", "ProductImageHttpTest", "LocalMediaStorageTest", "MediaFileMissingHttpTest",
                 "LayoutCampaignIntegrationTest", "LayoutCapacityPolicyTest", "FrozenHuimUtilityTest", "OfflineLayoutSimulationTest",
-                "PromotionPricingTest", "CampaignPromotionServiceTest", "CartIntegrationTest", "DashboardIntegrationTest",
+                "PromotionPricingTest", "CampaignPromotionServiceTest", "CartIntegrationTest", "CheckoutDemoSettlementGuardTest", "DashboardIntegrationTest",
                 "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest", "CampaignSourceRunV35MigrationTest",
                 "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
     "mysql": ["SessionMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
