@@ -95,3 +95,11 @@ DEC-20261130-04. A new campaign is created from one **COMPLETED Analysis** (a mi
 **Migration notes.** Flyway V35 adds the nullable `campaign.source_mining_run_id`; no existing row is changed, so every pre-V35 campaign is a legacy campaign. A deployed frontend that still sends `{name, snapshotId, recommendationIds}` will get `400 MINING_RUN_REQUIRED` until it ships the picker; deploy backend and frontend together.
 
 Examples: request `{ "name": "Summer display comparison", "miningRunId": 214, "recommendationIds": [401, 405] }`; response and picker payloads are in the [F07/F08 API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md#analysis-based-campaigns-2026-11-30-dec-20261130-04). Regenerate the OpenAPI client: new operation `listLayoutAnalyses`, new schemas `AnalysisOption` and `AnalysisSummary`, `CreateCampaignRequest.miningRunId` (optional in the schema, required by the service), nullable `miningRunId` on `CampaignView`, `CampaignSummary` and `CampaignReportView`, nullable `analysis` on `CampaignView`.
+
+## Phase 3 integration
+
+Load the layout policy and use `phase3Capacity` for the current shared caps. Create operational or analysis campaigns with `POST /api/campaigns/priority`. An operational campaign supplies only Layout A, with no Analysis and no replay. Show editable A and B for analysis campaigns, and retain `placementId` when saving existing priority occurrences. Display server validation results on the selected layout.
+
+Use the per-layout promotions endpoints with `layoutId` and target `blockNo`. Only Store Admin can confirm a below-cost activation. For `OFFLINE_REPLAY_V5`, render actual placement and distinct Product counts on each side, and show `weightedUtilityScore` with `evaluatedHuimProductCount` for B. Render zero for a completed comparison with no HUIM Products. Keep the existing renderer for historical reports.
+
+System Admin owns the capacity policy endpoint. A failed capacity validation at publish, activate or rollback leaves the storefront serving the current active layout.

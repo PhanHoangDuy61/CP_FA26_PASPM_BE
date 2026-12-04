@@ -39,12 +39,13 @@ public class LayoutCampaignRepository {
         this.json = json;
     }
 
-    public record CampaignRow(long id, int storeId, int snapshotId, Long sourceMiningRunId, String name, CampaignStatus status,
+    public record CampaignRow(long id, int storeId, Integer snapshotId, Long sourceMiningRunId, String name, CampaignStatus status,
             long version, Long layoutAId, Long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt,
-            Instant activatedAt, Instant endedAt) {}
+            Instant activatedAt, Instant endedAt, CampaignSource source,
+            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate) {}
 
-    public record LayoutRow(long id, int storeId, long campaignId, int snapshotId, LayoutRole role,
+    public record LayoutRow(long id, int storeId, long campaignId, Integer snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, String baselineParams, Instant createdAt, Instant updatedAt) {}
 
     public record PlacementRow(Integer productId, Long recommendationId, String type, String sku,
@@ -95,6 +96,28 @@ public class LayoutCampaignRepository {
             statement.setLong(3, sourceMiningRunId);
             statement.setString(4, name);
             statement.setInt(5, actorId);
+            return statement;
+        }, key);
+        return requiredKey(key.getKey(), "campaign_id");
+    }
+
+    public long createPriorityCampaign(int storeId, Integer snapshotId, Long miningRunId,
+            CreatePriorityCampaignRequest request, LocalDate date, int actorId) {
+        var key = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            var statement = connection.prepareStatement("""
+                    INSERT INTO campaign(store_id,utility_snapshot_id,source_mining_run_id,name,created_by,
+                                         campaign_source,priority_mode,priority_reference_date)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    """, new String[] {"campaign_id"});
+            statement.setInt(1, storeId);
+            statement.setObject(2, snapshotId);
+            statement.setObject(3, miningRunId);
+            statement.setString(4, request.name());
+            statement.setInt(5, actorId);
+            statement.setString(6, request.source().name());
+            statement.setString(7, request.priorityMode().name());
+            statement.setObject(8, date);
             return statement;
         }, key);
         return requiredKey(key.getKey(), "campaign_id");
@@ -169,7 +192,7 @@ public class LayoutCampaignRepository {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    public long insertLayout(int storeId, long campaignId, int snapshotId, LayoutRole role,
+    public long insertLayout(int storeId, long campaignId, Integer snapshotId, LayoutRole role,
             LayoutStatus status, String name, String baselineParams, int actorId) {
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
@@ -179,7 +202,7 @@ public class LayoutCampaignRepository {
                     """, new String[] {"layout_id"});
             statement.setInt(1, storeId);
             statement.setLong(2, campaignId);
-            statement.setInt(3, snapshotId);
+            statement.setObject(3, snapshotId);
             statement.setString(4, role.name());
             statement.setString(5, status.name());
             statement.setString(6, name);
@@ -190,7 +213,7 @@ public class LayoutCampaignRepository {
         return requiredKey(key.getKey(), "layout_id");
     }
 
-    public void setCampaignLayouts(int storeId, long campaignId, long layoutAId, long layoutBId) {
+    public void setCampaignLayouts(int storeId, long campaignId, long layoutAId, Long layoutBId) {
         int changed = jdbc.update("""
                 UPDATE campaign SET layout_a_id=?,layout_b_id=?
                 WHERE store_id=? AND campaign_id=? AND layout_a_id IS NULL AND layout_b_id IS NULL
@@ -309,7 +332,7 @@ public class LayoutCampaignRepository {
         }
     }
 
-    public void replaceIndividualPlacements(int storeId, long layoutId, int snapshotId,
+    public void replaceIndividualPlacements(int storeId, long layoutId, Integer snapshotId,
             List<PlacementRequest> placements, List<Long> placementIds) {
         jdbc.update("DELETE FROM layout_placement WHERE store_id=? AND layout_id=?", storeId, layoutId);
         var retained = new ArrayList<Object[]>();
@@ -358,12 +381,34 @@ public class LayoutCampaignRepository {
 
     public void saveRevision(int storeId, long layoutId, long version,
             List<PlacementRow> placements, int actorId, String contentHash) {
-        String payload = writeJson(placements);
+        saveRevision(storeId, layoutId, version, placements, actorId, contentHash, null);
+    }
+
+    public void saveRevision(int storeId, long layoutId, long version,
+            List<PlacementRow> placements, int actorId, String contentHash,
+            Map<Long, PriorityPlacementEvidence> priorityEvidence) {
         jdbc.update("""
                 INSERT INTO storefront_layout_revision(store_id,layout_id,version,placements_json,
-                    content_sha256,created_by)
-                VALUES (?,?,?,?,?,?)
-                """, storeId, layoutId, version, payload, contentHash, actorId);
+                    content_sha256,created_by,priority_evidence)
+                VALUES (?,?,?,?,?,?,?)
+                """, storeId, layoutId, version, writeJson(placements), contentHash, actorId,
+                priorityEvidence == null ? null : writeJson(priorityEvidence));
+    }
+
+    Map<Long, PriorityPlacementEvidence> priorityEvidence(LayoutRow layout) {
+        String payload = jdbc.query("""
+                SELECT priority_evidence FROM storefront_layout_revision
+                WHERE store_id=? AND layout_id=? AND version=?
+                """, rs -> rs.next() ? rs.getString(1) : null, layout.storeId(), layout.id(), layout.version());
+        if (payload == null) return Map.of();
+        try {
+            JsonNode node = json.readTree(payload);
+            if (node.isTextual()) node = json.readTree(node.asText());
+            return json.convertValue(node,
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<Long, PriorityPlacementEvidence>>() {});
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not read frozen priority placement evidence", e);
+        }
     }
 
     public boolean lockRevision(int storeId, long layoutId, long layoutVersion) {
@@ -732,7 +777,7 @@ public class LayoutCampaignRepository {
     }
 
     private static CampaignRow campaign(ResultSet rs) throws SQLException {
-        return new CampaignRow(rs.getLong("campaign_id"), rs.getInt("store_id"), rs.getInt("utility_snapshot_id"),
+        return new CampaignRow(rs.getLong("campaign_id"), rs.getInt("store_id"), rs.getObject("utility_snapshot_id", Integer.class),
                 nullableLong(rs, "source_mining_run_id"),
                 rs.getString("name"), CampaignStatus.valueOf(rs.getString("status")), rs.getLong("version"),
                 nullableLong(rs, "layout_a_id"), nullableLong(rs, "layout_b_id"),
@@ -740,12 +785,16 @@ public class LayoutCampaignRepository {
                         ? null : CampaignDecision.valueOf(rs.getString("decision")),
                 nullableLong(rs, "decision_report_id"),
                 instant(rs, "created_at"), instant(rs, "published_at"), instant(rs, "activated_at"),
-                instant(rs, "ended_at"));
+                instant(rs, "ended_at"),
+                rs.getString("campaign_source") == null ? null : CampaignSource.valueOf(rs.getString("campaign_source")),
+                rs.getString("priority_mode") == null ? null
+                        : PrioritySectionRanking.Mode.valueOf(rs.getString("priority_mode")),
+                rs.getObject("priority_reference_date", LocalDate.class));
     }
 
     private static LayoutRow layout(ResultSet rs) throws SQLException {
         return new LayoutRow(rs.getLong("layout_id"), rs.getInt("store_id"), rs.getLong("campaign_id"),
-                rs.getInt("utility_snapshot_id"), LayoutRole.valueOf(rs.getString("role")),
+                rs.getObject("utility_snapshot_id", Integer.class), LayoutRole.valueOf(rs.getString("role")),
                 LayoutStatus.valueOf(rs.getString("status")), rs.getLong("version"), rs.getString("name"),
                 rs.getString("baseline_params"), instant(rs, "created_at"), instant(rs, "updated_at"));
     }

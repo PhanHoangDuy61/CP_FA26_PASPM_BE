@@ -118,6 +118,22 @@ public class LayoutCampaignController {
         return service.createCampaign(jwt, request);
     }
 
+    @PostMapping("/api/campaigns/priority")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('MERCHANDISER')")
+    @Operation(operationId = "createPriorityCampaign", summary = "Create a campaign with editable priority Layout A")
+    public CampaignView createPriorityCampaign(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody CreatePriorityCampaignRequest request) {
+        return service.createPriorityCampaign(jwt, request);
+    }
+
+    @GetMapping("/api/layouts/{id}/priority-suggestions")
+    @Operation(operationId = "layoutPrioritySuggestions", summary = "Rank own-Store priority products for this layout")
+    public PrioritySectionRanking.Ranking prioritySuggestions(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long id, @RequestParam(required = false) PrioritySectionRanking.Mode mode) {
+        return service.prioritySuggestions(jwt, id, mode);
+    }
+
     @GetMapping("/api/campaigns/{id}")
     @Operation(summary = "Read an own-Store campaign and its lifecycle/version")
     public CampaignView campaign(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id) {

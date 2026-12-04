@@ -11,19 +11,41 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
+import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.utility.UtilityMath;
 
 @Service
 public class OfflineLayoutSimulation {
+    static final String SAVED_LAYOUTS_VERSION = "OFFLINE_REPLAY_V5";
+
     public record Metrics(int hitCount, int denominator, int bundleConversionCount,
             BigDecimal capturedUtilityNumerator, BigDecimal capturedUtilityDenominator) {}
 
     public record Outcome(String datasetHash, int evaluationCount, Metrics layoutA, Metrics layoutB) {}
 
+    record SavedLayoutsOutcome(Outcome outcome, int placementCountA, int distinctProductCountA,
+            int placementCountB, int distinctProductCountB) {}
+
     private final LayoutCampaignRepository repository;
 
     public OfflineLayoutSimulation(LayoutCampaignRepository repository) {
         this.repository = repository;
+    }
+
+    /** Phase 3 uses both complete saved layouts. Shared transaction evidence and metrics remain unchanged. */
+    SavedLayoutsOutcome evaluateSavedLayouts(int storeId, int snapshotId, Timestamp from, Timestamp to,
+            List<Integer> placementsA, List<Integer> placementsB, List<Set<Integer>> bundleBlocksB,
+            String splitDescription) {
+        Set<Integer> productsA = Set.copyOf(placementsA);
+        Set<Integer> productsB = Set.copyOf(placementsB);
+        Outcome outcome = evaluate(storeId, snapshotId, from, to, productsA, productsB, bundleBlocksB,
+                splitDescription);
+        if (outcome.evaluationCount() == 0) {
+            throw new ApiException(409, "No eligible historical evaluation transactions were found",
+                    "SIMULATION_UNAVAILABLE_NO_EVALUATION_DATA");
+        }
+        return new SavedLayoutsOutcome(outcome, placementsA.size(), productsA.size(),
+                placementsB.size(), productsB.size());
     }
 
     public Outcome evaluate(int storeId, int snapshotId, Timestamp from, Timestamp to,

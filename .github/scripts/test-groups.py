@@ -20,7 +20,8 @@ GROUPS = {
                 "PushDayIntegrationTest", "WeightV2CalculationTest", "VersionedUtilityJsonTest", "VersionedUtilityPersistenceTest", "WeightRulesV12MigrationTest",
                 "StoreMigrationV27Test", "StoreInactiveGuardHttpTest", "StoreAdministrationHttpTest", "StoreProfileHttpTest",
                 "StoreImageHttpTest", "ProductImageHttpTest", "LocalMediaStorageTest", "MediaFileMissingHttpTest",
-                "LayoutCampaignIntegrationTest", "PromotionPricingTest", "CartIntegrationTest", "DashboardIntegrationTest",
+                "LayoutCampaignIntegrationTest", "LayoutCapacityPolicyTest", "FrozenHuimUtilityTest", "OfflineLayoutSimulationTest",
+                "PromotionPricingTest", "CampaignPromotionServiceTest", "CartIntegrationTest", "DashboardIntegrationTest",
                 "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest", "CampaignSourceRunV35MigrationTest",
                 "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
     "mysql": ["SessionMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
@@ -28,7 +29,7 @@ GROUPS = {
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
-              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest"],
+              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest"],
 }
 
 if __name__ == "__main__":

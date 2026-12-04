@@ -94,3 +94,7 @@ See [`../frontend_handoff/F09_examples/`](../frontend_handoff/F09_examples/) for
 The home response includes `highlights: [{key, products}]`, using the existing public ProductCard. With an active campaign it is an empty array. With `fallbackType=DEFAULT_CATALOG`, nonempty sections may include `PUSH_PRIORITY`, `SEASONAL`, and `NEW_ARRIVALS`, in that order. Each section contains at most eight ACTIVE, non-deleted, sellable products.
 
 PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with positive remaining quantity and `pushDay <= today <= expiryDate`. Missing push days are excluded. Each product appears once, ordered by the earliest qualifying expiry then productId. SEASONAL requires an assigned season active on the Store-local date, inclusive, ordered by productId. NEW_ARRIVALS is ordered by product id descending as the order in which products were added; there is no creation timestamp. The Store calendar defaults to Asia/Ho_Chi_Minh. No inventory quantities or cost fields are exposed. See DEC-20261130-02.
+
+## Phase 3 active layouts
+
+For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.

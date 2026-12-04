@@ -173,7 +173,7 @@ class CartRepository {
                             ELSE p.reference_price-p.final_price END AS active_discount
                 FROM shopping_cart_bundle_group g
                 LEFT JOIN campaign c ON c.store_id=g.store_id AND c.campaign_id=g.campaign_id
-                    AND c.status='ACTIVE'
+                    AND c.status='ACTIVE' AND c.selected_layout_id=g.layout_id
                 LEFT JOIN campaign_promotion p ON p.store_id=g.store_id AND p.campaign_id=g.campaign_id
                     AND p.promotion_id=g.promotion_id AND p.reference_price IS NOT NULL
                     AND p.promotion_type='BUNDLE' AND p.layout_id=g.layout_id AND p.block_no=g.block_no

@@ -403,3 +403,7 @@ No endpoint, DTO, authorization or idempotency-key change. Invalid overlong orde
 ## 2026-10-26 — F04 Excel import (stacked on CSV/V12 correction)
 
 Added `POST /api/transactions/imports/excel`, StoreAdmin multipart `file`, 201 ImportSummary. Reuses all CSV validation, history/error reads, transaction atomicity and CSV_UPLOAD idempotency; no historical label changes. Accepts one nonempty worksheet, seven ordered headers and text IDs/SKU/offset timestamp. [Approved contract and templates](../features/F04/F04_EXCEL_FORMAT_CONTRACT.md). Runtime OpenAPI now includes the actual new route. Shared-money bounds reject hostile exponent expansion before setScale while preserving valid DECIMAL(12,2) values.
+
+## Phase 3 priority layout candidate
+
+Adds capacity policy GET/PUT, editable operational and Analysis campaign creation, and layout priority suggestions. Campaign and layout responses expose the source and frozen placement evidence. A new offline report version compares actual saved A/B sizes. Legacy campaign creation and historical replay stay available. The updated OpenAPI lists 145 paths and 181 HTTP operations.

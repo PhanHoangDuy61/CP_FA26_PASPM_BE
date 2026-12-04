@@ -30,3 +30,11 @@ Shared capacity is configured in `paspm.layout.max-blocks-by-zone` and `paspm.la
 The PROMOTION zone cap is environment-configurable (default 4 blocks / 16 products). F10 recalculates eligible discounts on reads/writes; group reductions and deletions revoke contributions newest-first. Cart values are estimates, not reservations or checkout prices.
 
 Apply with the project's normal Flyway startup/upgrade procedure. There is no new worker or external dependency; preview, simulation, and lifecycle requests run synchronously. H2 migration verification is executed; MySQL 8.4 is NOT RUN in this change. See [F07/F08 API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md), [F10 API contract](../api/F10_BUNDLE_CART_API.md), and the [focused schema diagram](../diagrams/mermaid/layout-campaign-erd.mmd).
+
+## Phase 3 schema extensions (V39 and V40)
+
+V39 seeds the shared `LAYOUT_CAPACITY_POLICY` row in `system_configuration`. Each new layout is evaluated independently with the current total and section capacities. The version controls concurrent policy updates.
+
+V40 records the campaign source, priority mode, and Store-local reference date. It allows a nullable snapshot on a genuinely operational campaign, its Layout A and its placements, with additional same-Store and same-campaign foreign keys covering these nullable paths. Layout revisions store priority evidence separately from the original placement array. Historical campaign types are identified by a null source and retain their original layouts and replay semantics.
+
+New analysis comparisons use `OFFLINE_REPLAY_V5`, a single historical cohort, and the actual saved membership on each side. The earlier equal-size comparison remains historical. The methods answer different questions because layout size and composition can vary together in V5. Track that caveat in the Phase 7 RQ3/H3 work.

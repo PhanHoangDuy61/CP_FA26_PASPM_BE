@@ -771,7 +771,7 @@ public class CheckoutService {
         jdbc.query("""
                 SELECT p.promotion_id FROM campaign_promotion p JOIN campaign c
                     ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
-                WHERE p.store_id=? AND c.status='ACTIVE' FOR UPDATE
+                WHERE p.store_id=? AND c.status='ACTIVE' AND p.layout_id=c.selected_layout_id FOR UPDATE
                 """, (rs, row) -> rs.getLong(1), storeId);
     }
 

@@ -18,7 +18,11 @@ class PromotionRepository {
         this.jdbc = jdbc;
     }
 
-    record CampaignState(String status, Long selectedLayoutId) {}
+    record CampaignState(String status, Long selectedLayoutId, String campaignSource) {
+        boolean layoutScoped() {
+            return campaignSource != null;
+        }
+    }
     record ProductPrice(int productId, BigDecimal sellingPrice, BigDecimal costPrice, String status, boolean deleted) {}
     record PromotionRow(long id, long campaignId, PromotionType type, Integer productId, long layoutId, int blockNo,
             PromotionDiscountType discountType, BigDecimal discountValue, BigDecimal referencePrice,
@@ -33,9 +37,9 @@ class PromotionRepository {
     }
 
     CampaignState campaign(int storeId, long campaignId, boolean lock) {
-        var rows = jdbc.query("SELECT status,selected_layout_id FROM campaign WHERE store_id=? AND campaign_id=?"
+        var rows = jdbc.query("SELECT status,selected_layout_id,campaign_source FROM campaign WHERE store_id=? AND campaign_id=?"
                 + (lock ? " FOR UPDATE" : ""), (rs, row) -> new CampaignState(rs.getString("status"),
-                        nullableLong(rs, "selected_layout_id")), storeId, campaignId);
+                        nullableLong(rs, "selected_layout_id"), rs.getString("campaign_source")), storeId, campaignId);
         if (rows.isEmpty()) throw new ApiException(404, "Campaign not found");
         return rows.get(0);
     }
@@ -48,6 +52,14 @@ class PromotionRepository {
                 """, PromotionRepository::promotion, storeId, campaignId);
     }
 
+    List<PromotionRow> promotionsForLayout(int storeId, long campaignId, long layoutId) {
+        return jdbc.query("""
+                SELECT * FROM campaign_promotion
+                WHERE store_id=? AND campaign_id=? AND layout_id=?
+                ORDER BY promotion_id
+                """, PromotionRepository::promotion, storeId, campaignId, layoutId);
+    }
+
     PromotionRow promotion(int storeId, long campaignId, long promotionId, boolean lock) {
         var rows = jdbc.query("""
                 SELECT * FROM campaign_promotion
@@ -58,12 +70,17 @@ class PromotionRepository {
         return rows.get(0);
     }
 
-    boolean isBundleLayout(int storeId, long campaignId, long layoutId) {
-        Integer count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM storefront_layout
-                WHERE store_id=? AND campaign_id=? AND layout_id=? AND role='B'
-                """, Integer.class, storeId, campaignId, layoutId);
-        return count != null && count == 1;
+    String layoutRole(int storeId, long campaignId, long layoutId) {
+        return jdbc.query("""
+                SELECT role FROM storefront_layout
+                WHERE store_id=? AND campaign_id=? AND layout_id=?
+                """, rs -> rs.next() ? rs.getString("role") : null, storeId, campaignId, layoutId);
+    }
+
+    boolean ownsProduct(int storeId, int productId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM product WHERE store_id=? AND product_id=?)
+                """, Boolean.class, storeId, productId));
     }
 
     List<ProductPrice> targetProducts(int storeId, long layoutId, PromotionType type, int blockNo, Integer productId) {
@@ -142,6 +159,7 @@ class PromotionRepository {
                 SELECT p.* FROM campaign_promotion p
                 JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
                 WHERE p.store_id=? AND p.campaign_id<>? AND c.status IN ('PUBLISHED','ACTIVE')
+                  AND p.layout_id=c.selected_layout_id
                 ORDER BY p.promotion_id
                 """, PromotionRepository::promotion, storeId, excludedCampaignId);
     }
@@ -166,7 +184,8 @@ class PromotionRepository {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM campaign_promotion p
                 JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
-                WHERE p.store_id=? AND c.status='ACTIVE' AND p.starts_at<=? AND p.ends_at>?
+                WHERE p.store_id=? AND c.status='ACTIVE' AND p.layout_id=c.selected_layout_id
+                  AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
                   AND ((p.promotion_type='PRODUCT' AND p.product_id=?) OR
                        (p.promotion_type='BUNDLE' AND EXISTS (
                            SELECT 1 FROM layout_placement lp

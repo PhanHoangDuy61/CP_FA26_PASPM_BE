@@ -9577,6 +9577,16 @@
               "format": "int64",
               "exclusiveMinimum": 0
             }
+          },
+          {
+            "name": "layoutId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
           }
         ],
         "responses": {
@@ -9590,15 +9600,6 @@
               }
             }
           },
-          "403": {
-            "description": "Permission denied"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "401": {
-            "description": "Authentication required / invalid"
-          },
           "400": {
             "description": "Invalid request / verification"
           },
@@ -9610,6 +9611,15 @@
           },
           "404": {
             "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
           }
         }
       }
@@ -10727,6 +10737,215 @@
           }
         }
       }
+    },
+    "/api/layouts/{id}/priority-suggestions": {
+      "get": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Rank own-Store priority products for this layout",
+        "operationId": "layoutPrioritySuggestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SEASONAL_ONLY",
+                "EXPIRY_ONLY",
+                "COMBINED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ranking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      }
+    },
+    "/api/campaigns/priority": {
+      "post": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Create a campaign with editable priority Layout A",
+        "operationId": "createPriorityCampaign",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePriorityCampaignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      }
+    },
+    "/api/system/layouts/capacity-policy": {
+      "get": {
+        "tags": [
+          "layout-capacity-policy-controller"
+        ],
+        "operationId": "getLayoutCapacityPolicy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutCapacityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "layout-capacity-policy-controller"
+        ],
+        "operationId": "updateLayoutCapacityPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLayoutCapacityPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutCapacityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11768,11 +11987,41 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "productId": {"type": "integer", "format": "int32"},
-          "zone": {"type": "string", "minLength": 1, "enum": ["BANNER","BUNDLE","CROSS_SELL","FBT","PROMOTION"]},
-          "blockNo": {"type": "integer", "format": "int32", "minimum": 1},
-          "position": {"type": "integer", "format": "int32", "minimum": 1},
-          "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"},
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "EXPIRY",
+              "SEASONAL",
+              "BANNER",
+              "BUNDLE",
+              "CROSS_SELL",
+              "FBT",
+              "PROMOTION"
+            ],
+            "minLength": 1
+          },
+          "blockNo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "sourceRecommendationId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "F06 source recommendation; null means manually added"
+          },
           "placementId": {
             "type": [
               "integer",
@@ -11782,7 +12031,12 @@
             "description": "Existing occurrence from this layout; omit when adding a placement"
           }
         },
-        "required": ["blockNo", "position", "productId", "zone"]
+        "required": [
+          "blockNo",
+          "position",
+          "productId",
+          "zone"
+        ]
       },
       "SnapshotProductOption": {
         "type": "object",
@@ -11904,6 +12158,20 @@
           "distinctProductCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "evaluatedHuimProductCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weightedUtilityExplanation": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OPERATIONAL",
+              "ANALYSIS"
+            ]
           }
         }
       },
@@ -11915,13 +12183,19 @@
             "format": "int32"
           },
           "recommendationId": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Legacy alias of sourceRecommendationId; null means manually added",
-            "deprecated": true
+            "deprecated": true,
+            "description": "Legacy alias of sourceRecommendationId; null means manually added"
           },
           "sourceRecommendationId": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
             "description": "F06 source recommendation; null means manually added"
           },
@@ -11975,6 +12249,9 @@
             ],
             "format": "int32",
             "description": "Anchor of this placement's CROSS_SELL source recommendation; null for manual or other source types."
+          },
+          "priorityEvidence": {
+            "$ref": "#/components/schemas/PriorityPlacementEvidence"
           }
         }
       },
@@ -12218,6 +12495,25 @@
             ],
             "$ref": "#/components/schemas/CampaignRejectionView",
             "description": "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OPERATIONAL",
+              "ANALYSIS"
+            ]
+          },
+          "priorityMode": {
+            "type": "string",
+            "enum": [
+              "SEASONAL_ONLY",
+              "EXPIRY_ONLY",
+              "COMBINED"
+            ]
+          },
+          "priorityReferenceDate": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -15622,6 +15918,9 @@
             "items": {
               "$ref": "#/components/schemas/ZonePolicy"
             }
+          },
+          "phase3Capacity": {
+            "$ref": "#/components/schemas/LayoutCapacityPolicyView"
           }
         }
       },
@@ -16888,6 +17187,272 @@
             "format": "int64"
           }
         }
+      },
+      "SeasonalRank": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxWeight": {
+            "type": "number"
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonEvidence"
+            }
+          }
+        }
+      },
+      "Ranking": {
+        "type": "object",
+        "properties": {
+          "policyVersion": {
+            "type": "string"
+          },
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiry": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryRank"
+            }
+          },
+          "seasonal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonalRank"
+            }
+          }
+        }
+      },
+      "ExpiryRank": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "earliestExpiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchEvidence"
+            }
+          }
+        }
+      },
+      "CreatePriorityCampaignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 0
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OPERATIONAL",
+              "ANALYSIS"
+            ]
+          },
+          "priorityMode": {
+            "type": "string",
+            "enum": [
+              "SEASONAL_ONLY",
+              "EXPIRY_ONLY",
+              "COMBINED"
+            ]
+          },
+          "miningRunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recommendationIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "maxItems": 100,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "name",
+          "priorityMode",
+          "source"
+        ]
+      },
+      "SeasonEvidence": {
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "weight": {
+            "type": "number"
+          }
+        }
+      },
+      "PriorityPlacementEvidence": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "rankingPosition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchEvidence"
+            }
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonEvidence"
+            }
+          }
+        }
+      },
+      "BatchEvidence": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pushDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiryDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "remainingQuantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LayoutCapacityPolicyView": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPlacements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sections": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LayoutSectionCapacity"
+            }
+          },
+          "updatedBy": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdateLayoutCapacityPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPlacements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sections": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LayoutSectionCapacity"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "sections",
+          "totalPlacements"
+        ]
+      },
+      "LayoutSectionCapacity": {
+        "type": "object",
+        "properties": {
+          "maxBlocks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPlacements": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "maxBlocks",
+          "maxPlacements"
+        ]
       }
     },
     "securitySchemes": {

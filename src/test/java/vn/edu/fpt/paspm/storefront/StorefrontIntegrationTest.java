@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -20,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.fpt.paspm.catalog.product.ProductRepository;
 import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.layout.LayoutPolicyProperties;
 import vn.edu.fpt.paspm.layout.LayoutRules;
@@ -48,7 +50,48 @@ class StorefrontIntegrationTest {
     @Autowired UserRepository users;
     @Autowired ObjectMapper json;
     @Autowired StorefrontRepository storefronts;
+    @Autowired ProductRepository products;
     @MockitoSpyBean JdbcTemplate jdbcSpy;
+
+    @Test
+    void onlyOffersOnTheSelectedActiveLayoutAreEffective() throws Exception {
+        int store = store("Alternative promotion test " + UUID.randomUUID(), true);
+        int actor = user("MERCHANDISER", store);
+        int shared = product(store, "Both alternatives", false, "ACTIVE", null, null);
+        int alternativeOnly = product(store, "B only offer", false, "ACTIVE", null, null);
+        batch(shared, 3, "ACTIVE", null);
+        batch(alternativeOnly, 3, "ACTIVE", null);
+        long layoutB = activeBundleLayout(store, snapshot(store, actor), actor, List.of(), List.of(), List.of());
+        long campaign = jdbc.queryForObject("SELECT campaign_id FROM storefront_layout WHERE layout_id=?", Long.class, layoutB);
+        long layoutA = jdbc.queryForObject("SELECT layout_a_id FROM campaign WHERE campaign_id=?", Long.class, campaign);
+        jdbc.update("UPDATE campaign SET selected_layout_id=?,decision='KEEP_A' WHERE campaign_id=?", layoutA, campaign);
+
+        Instant now = Instant.now();
+        insertFrozenOffer(store, campaign, layoutB, "PRODUCT", shared, "9.00", actor, now);
+        insertFrozenOffer(store, campaign, layoutB, "PRODUCT", alternativeOnly, "9.00", actor, now);
+        insertFrozenOffer(store, campaign, layoutB, "BUNDLE", null, "9.00", actor, now);
+        insertFrozenOffer(store, campaign, layoutA, "PRODUCT", shared, "8.00", actor, now);
+        mvc.perform(get("/api/storefront/" + slug(store) + "/products/" + shared))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(10))
+                .andExpect(jsonPath("$.promotion.promotionalPrice").value(8));
+        assertFalse(storefronts.activeProductPromotions(store, List.of(alternativeOnly), now).containsKey(alternativeOnly));
+        assertFalse(products.hasEffectivePromotion(store, alternativeOnly, now));
+        assertTrue(products.hasEffectivePromotion(store, shared, now));
+        assertNull(storefronts.activeBundlePromotion(store, campaign, layoutB, 1, now));
+        assertNull(storefronts.activeBundlePromotionId(store, campaign, layoutB, 1, now));
+    }
+
+    private void insertFrozenOffer(int store, long campaign, long layout, String type, Integer product,
+            String finalPrice, int actor, Instant now) {
+        jdbc.update("""
+                INSERT INTO campaign_promotion(store_id,campaign_id,promotion_type,product_id,layout_id,block_no,
+                    discount_type,discount_value,reference_price,reference_cost,final_price,starts_at,ends_at,
+                    activated_at,created_by,updated_by)
+                VALUES (?,?,?,?,?,1,'PERCENT',10,10,2,?,?,?,CURRENT_TIMESTAMP,?,?)
+                """, store, campaign, type, product, layout, new java.math.BigDecimal(finalPrice),
+                java.sql.Timestamp.from(now.minusSeconds(60)), java.sql.Timestamp.from(now.plusSeconds(3600)),
+                actor, actor);
+    }
 
     @Test
     void coldStartHighlightsUseSellablePushDatesWithoutTransactions() throws Exception {

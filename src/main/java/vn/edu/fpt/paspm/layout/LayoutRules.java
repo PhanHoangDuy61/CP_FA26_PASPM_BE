@@ -144,7 +144,7 @@ public class LayoutRules {
                 properties.getMaxProductsByZone().get(PROMOTION)));
         return new LayoutPolicyView("Weighted utility (snapshot)",
                 "Sum of distinct products' utility_matrix_item.weighted_utility in the shared snapshot",
-                "UNCONFIGURED_LIMITS_ARE_UNBOUNDED", List.copyOf(result));
+                "UNCONFIGURED_LIMITS_ARE_UNBOUNDED", List.copyOf(result), null);
     }
 
     public List<String> capacityErrors(List<PlacementBlock> blocks) {

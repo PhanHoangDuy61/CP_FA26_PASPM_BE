@@ -25,6 +25,20 @@ public final class LayoutContracts {
     public enum CampaignStatus { DRAFT, PUBLISHED, ACTIVE, ENDED }
     public enum CampaignDecision { KEEP_A, CHOOSE_B }
 
+    public enum CampaignSource { OPERATIONAL, ANALYSIS }
+
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record CreatePriorityCampaignRequest(
+            @NotBlank @Size(max = 150) String name,
+            @NotNull CampaignSource source,
+            @NotNull PrioritySectionRanking.Mode priorityMode,
+            @Positive @JsonDeserialize(using = StrictLongDeserializer.class) Long miningRunId,
+            @Size(max = 100) List<@NotNull @Positive Long> recommendationIds) {}
+
+    public record PriorityPlacementEvidence(String source, String policyVersion, LocalDate referenceDate,
+            int rankingPosition, List<PrioritySectionRanking.BatchEvidence> batches,
+            List<PrioritySectionRanking.SeasonEvidence> seasons) {}
+
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record CreateCampaignRequest(
             @NotBlank @Size(max = 150) String name,
@@ -42,7 +56,7 @@ public final class LayoutContracts {
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record PlacementRequest(
             @NotNull @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer productId,
-            @Schema(allowableValues = {"BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
+            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
             @NotBlank String zone,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int blockNo,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int position,
@@ -89,7 +103,7 @@ public final class LayoutContracts {
 
     public record Page<T>(List<T> items, int page, int pageSize, long totalElements) {}
 
-    public record LayoutSummary(long layoutId, long campaignId, int snapshotId, LayoutRole role,
+    public record LayoutSummary(long layoutId, long campaignId, Integer snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, Instant createdAt, Instant updatedAt) {}
 
     public record PlacementView(Integer productId,
@@ -102,9 +116,9 @@ public final class LayoutContracts {
             BigDecimal snapshotWeightedUtility, boolean valid, List<String> validationErrors,
             @Schema(description = "Stable saved placement occurrence ID") long placementId,
             @Schema(types = {"integer", "null"}, description = "Anchor of this placement's CROSS_SELL source recommendation; null for manual or other source types.")
-            Integer anchorProductId) {}
+            Integer anchorProductId, PriorityPlacementEvidence priorityEvidence) {}
 
-    public record LayoutView(long layoutId, long campaignId, int snapshotId, LayoutRole role,
+    public record LayoutView(long layoutId, long campaignId, Integer snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, BigDecimal weightedUtilityScore,
             boolean valid, List<String> validationErrors, List<PlacementView> placements,
             Instant createdAt, Instant updatedAt,
@@ -116,7 +130,7 @@ public final class LayoutContracts {
             BigDecimal priorityCoverage,
             @Schema(description = "Number of distinct displayed products, including zero for an empty layout")
             int priorityCoverageDenominator,
-            int placementCount, int distinctProductCount) {}
+            int placementCount, int distinctProductCount, Integer evaluatedHuimProductCount, String weightedUtilityExplanation, CampaignSource source) {}
 
     public record RecommendationOption(long recommendationId, int snapshotId, RecType type,
             List<Integer> productIds, BigDecimal utility, long version,
@@ -130,7 +144,7 @@ public final class LayoutContracts {
     public record ZonePolicy(String zone, RecType recommendationType, Integer maxBlocks, Integer maxProducts) {}
 
     public record LayoutPolicyView(String utilityScoreLabel, String utilityScoreDefinition,
-            String capacityPolicy, List<ZonePolicy> zones) {}
+            String capacityPolicy, List<ZonePolicy> zones, LayoutCapacityPolicy.View phase3Capacity) {}
 
     @Schema(description = "The Analysis (COMPLETED mining run) a campaign was created from, with the frozen facts the planner needs to recognise it.")
     public record AnalysisSummary(long miningRunId, long requestId, int snapshotId, String minUtilMode,
@@ -144,7 +158,7 @@ public final class LayoutContracts {
             @Schema(description = "APPROVED recommendations sourced from this run. Eligibility is not re-checked here; use the options list for that.")
             int approvedRecommendationCount) {}
 
-    public record CampaignSummary(long campaignId, int snapshotId,
+    public record CampaignSummary(long campaignId, Integer snapshotId,
             @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
             Long miningRunId, String name, CampaignStatus status,
             long version, Long layoutAId, Long layoutBId, Long selectedLayoutId,
@@ -158,16 +172,17 @@ public final class LayoutContracts {
             long layoutVersion, int actorId, @Schema(allowableValues = "STORE_ADMIN") String actorRole,
             String feedback, CampaignStatus previousStatus, CampaignStatus newStatus, Instant occurredAt) {}
 
-    public record CampaignView(long campaignId, int snapshotId,
+    public record CampaignView(long campaignId, Integer snapshotId,
             @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
             Long miningRunId,
             @Schema(description = "Summary of the source Analysis; null for a legacy campaign.", nullable = true)
             AnalysisSummary analysis, String name, CampaignStatus status,
-            long version, long layoutAId, long layoutBId, Long selectedLayoutId,
+            long version, long layoutAId, Long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt, Instant activatedAt,
             Instant endedAt, List<Long> reportIds,
             @Schema(types = {"object", "null"}, description = "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal.")
-            CampaignRejectionView unresolvedRejection) {}
+            CampaignRejectionView unresolvedRejection, CampaignSource source,
+            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate) {}
 
     public record MetricView(int numerator, int denominator, BigDecimal rate) {}
 

@@ -231,6 +231,7 @@ public class StorefrontRepository {
                     FROM campaign_promotion p
                     JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
                     WHERE p.store_id=? AND c.status='ACTIVE' AND p.promotion_type='PRODUCT'
+                      AND p.layout_id=c.selected_layout_id
                       AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
                       AND p.product_id IN (
                     """ + placeholders + ") ORDER BY p.product_id,p.promotion_id",
@@ -247,7 +248,7 @@ public class StorefrontRepository {
                 FROM campaign_promotion p
                 JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
                 WHERE p.store_id=? AND p.campaign_id=? AND p.layout_id=? AND p.block_no=?
-                  AND p.promotion_type='BUNDLE' AND c.status='ACTIVE'
+                  AND p.promotion_type='BUNDLE' AND c.status='ACTIVE' AND p.layout_id=c.selected_layout_id
                   AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
                 ORDER BY p.promotion_id
                 """, rs -> rs.next() ? promotionOffer(rs) : null,
@@ -260,7 +261,7 @@ public class StorefrontRepository {
                 FROM campaign_promotion p
                 JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
                 WHERE p.store_id=? AND p.campaign_id=? AND p.layout_id=? AND p.block_no=?
-                  AND p.promotion_type='BUNDLE' AND c.status='ACTIVE'
+                  AND p.promotion_type='BUNDLE' AND c.status='ACTIVE' AND p.layout_id=c.selected_layout_id
                   AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
                 ORDER BY p.promotion_id LIMIT 1
                 """, rs -> rs.next() ? rs.getLong(1) : null,

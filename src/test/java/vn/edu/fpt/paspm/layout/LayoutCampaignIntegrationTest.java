@@ -57,6 +57,7 @@ class LayoutCampaignIntegrationTest {
     @Autowired AuthService auth;
     @Autowired ObjectMapper json;
     @Autowired LayoutPolicyProperties layoutPolicy;
+    @Autowired PrioritySectionRanking priorityRanking;
     @MockitoBean RecommendationService recommendations;
     @MockitoSpyBean LayoutCampaignRepository campaignRepository;
 
@@ -101,6 +102,150 @@ class LayoutCampaignIntegrationTest {
         transaction(trainingDay, List.of(products.get(1)), new String[] {"10.00"}, new String[] {"4.00"});
         snapshotId = createSnapshot();
         runId = miningRun(snapshotId, "COMPLETED");
+    }
+
+    @Test
+    void priorityRankingReadsOnlyStoreLocalInventoryAndSeasonsWithoutMining() {
+        int first = products.get(0), second = products.get(1), third = products.get(2);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                today, today, first);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                today.plusDays(1), today.minusDays(1), second);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                today.plusDays(2), today.plusDays(1), third);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,push_day,initial_quantity,remaining_quantity,status)
+                VALUES (?,'BLOCKED-PRIORITY',CURRENT_TIMESTAMP,?,?,10,10,'BLOCKED')
+                """, second, today, today);
+        int high = prioritySeason("Today high", today, today, "0.6");
+        int low = prioritySeason("Today low", today.minusDays(2), today, "0.3");
+        int future = prioritySeason("Future", today.plusDays(1), today.plusDays(3), "1.0");
+        assignSeason(first, high);
+        assignSeason(first, low);
+        assignSeason(second, high);
+        assignSeason(third, low);
+        assignSeason(third, future);
+        var combined = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        assertEquals(List.of(first, second), combined.expiry().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(first, second, third), combined.seasonal().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(1, 2), combined.expiry().stream().map(row -> row.position()).toList());
+        assertEquals(today, combined.expiry().get(0).batches().get(0).expiryDate());
+        assertEquals(1, combined.expiry().get(1).batches().size(), "blocked batch must not appear in evidence");
+        assertEquals(List.of(high, low), combined.seasonal().get(0).seasons().stream().map(row -> row.seasonId()).toList());
+        assertEquals(today, combined.referenceDate());
+        assertEquals(combined.expiry(), priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.EXPIRY_ONLY).expiry());
+        assertEquals(combined.seasonal(), priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.SEASONAL_ONLY).seasonal());
+        assertEquals(List.of(), priorityRanking.rank(foreignStoreId, today, PrioritySectionRanking.Mode.COMBINED).expiry());
+        assertEquals(List.of(), priorityRanking.rank(foreignStoreId, today, PrioritySectionRanking.Mode.COMBINED).seasonal());
+        var tomorrow = priorityRanking.rank(storeId, today.plusDays(1), PrioritySectionRanking.Mode.COMBINED);
+        assertEquals(List.of(second, third), tomorrow.expiry().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(third), tomorrow.seasonal().stream().map(row -> row.productId()).toList());
+
+        // Cold start requires no ranking-specific utility or transaction data.
+        int cold = store("Priority Cold Store");
+        jdbc.update("""
+                INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,'COLD-PRI','Cold priority product','each',TRUE,10,1,'ACTIVE')
+                """, cold);
+        int coldProduct = jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=?", Integer.class, cold);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,push_day,initial_quantity,remaining_quantity,status)
+                VALUES (?,'COLD-BATCH',CURRENT_TIMESTAMP,?,?,10,10,'ACTIVE')
+                """, coldProduct, today, today);
+        assertEquals(List.of(coldProduct), priorityRanking.rank(cold, today, PrioritySectionRanking.Mode.COMBINED)
+                .expiry().stream().map(row -> row.productId()).toList());
+    }
+
+    @Test
+    void priorityGenerationKeepsEvidenceByValueAndRechecksSellingSafetyOnNewRuns() {
+        int first = products.get(0), second = products.get(1), third = products.get(2);
+        int season = prioritySeason("Priority generation", today.minusDays(1), today.plusDays(1), "0.7");
+        for (int product : List.of(first, second, third)) {
+            assignSeason(product, season);
+            jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                    today.plusDays(1), today, product);
+        }
+        var saved = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        // Equal expiry and equal weight both use Product ID, independently of placement order.
+        assertEquals(List.of(first, second, third), saved.expiry().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(first, second, third), saved.seasonal().stream().map(row -> row.productId()).toList());
+
+        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", first);
+        jdbc.update("UPDATE product SET deleted_at=CURRENT_TIMESTAMP,deleted_by=? WHERE product_id=?", adminUserId, second);
+        jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", third);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,initial_quantity,remaining_quantity,status)
+                VALUES (?,'PRIORITY-MISSING-EXPIRY',CURRENT_TIMESTAMP,10,10,'ACTIVE')
+                """, third);
+        jdbc.update("UPDATE season SET weight=?,version=version+1 WHERE season_id=?", new BigDecimal("0.2"), season);
+
+        var rechecked = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        assertEquals(List.of(), rechecked.expiry());
+        assertEquals(List.of(), rechecked.seasonal());
+        assertEquals(10L, saved.expiry().get(0).batches().get(0).remainingQuantity());
+        var frozenSeason = saved.seasonal().get(0).seasons().get(0);
+        assertEquals(1L, frozenSeason.version());
+        assertEquals(0, new BigDecimal("0.7").compareTo(frozenSeason.weight()));
+    }
+
+    private int prioritySeason(String name, LocalDate start, LocalDate end, String weight) {
+        jdbc.update("""
+                INSERT INTO season(store_id,name,start_date,end_date,weight,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?)
+                """, storeId, name, start, end, new BigDecimal(weight), merchantUserId, merchantUserId);
+        return jdbc.queryForObject("SELECT season_id FROM season WHERE store_id=? AND name=?", Integer.class, storeId, name);
+    }
+
+    private void assignSeason(int productId, int seasonId) {
+        jdbc.update("INSERT INTO product_season(store_id,season_id,product_id,assigned_by) VALUES (?,?,?,?)",
+                storeId, seasonId, productId, merchantUserId);
+    }
+
+    @Test
+    void operationalCampaignHasAnEditableAAndNoAnalysisRecords() throws Exception {
+        int cold = store("Operational campaign store");
+        String editor = token("MERCHANDISER", cold);
+        String owner = token("STORE_ADMIN", cold);
+        jdbc.update("""
+                INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,'COLD-CAMPAIGN','Operational product','each',TRUE,10,1,'ACTIVE')
+                """, cold);
+        int product = jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=?", Integer.class, cold);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,push_day,initial_quantity,remaining_quantity,status)
+                VALUES (?,'OPERATIONAL-BATCH',CURRENT_TIMESTAMP,?,?,10,10,'ACTIVE')
+                """, product, today.plusDays(1), today);
+        String request = "{\"name\":\"Operational priority campaign\",\"source\":\"OPERATIONAL\",\"priorityMode\":\"EXPIRY_ONLY\"}";
+        post("/api/campaigns/priority", owner, request).andExpect(status().isForbidden());
+        JsonNode created = read(post("/api/campaigns/priority", editor, request).andExpect(status().isCreated()));
+        assertEquals("OPERATIONAL", created.path("source").asText());
+        assertTrue(created.get("snapshotId").isNull());
+        assertTrue(created.get("miningRunId").isNull());
+        assertTrue(created.get("layoutBId").isNull());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM utility_snapshot WHERE store_id=?", Integer.class, cold));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mining_run WHERE store_id=?", Integer.class, cold));
+
+        long layoutId = created.path("layoutAId").asLong();
+        long campaignId = created.path("campaignId").asLong();
+        String layout = "/api/layouts/" + layoutId;
+        String campaign = "/api/campaigns/" + campaignId;
+        get(layout + "/priority-suggestions", editor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiry[0].productId").value(product));
+        get(layout + "/priority-suggestions", foreignToken).andExpect(status().isNotFound());
+        JsonNode saved = read(put(layout + "/placements", editor,
+                placementRequest(1, new int[] {product}, new String[] {"EXPIRY"}, new int[] {1},
+                        new int[] {1}, new Long[] {null})).andExpect(status().isOk()));
+        assertTrue(saved.path("valid").asBoolean());
+        assertEquals("PRIORITY_SECTIONS_V1", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
+        JsonNode ready = read(post(layout + "/ready", editor, "{\"expectedVersion\":2}").andExpect(status().isOk()));
+        assertEquals("READY", ready.path("status").asText());
+        JsonNode selected = read(put(campaign + "/decision", editor,
+                "{\"expectedVersion\":1,\"decision\":\"KEEP_A\"}").andExpect(status().isOk()));
+        JsonNode published = read(post(campaign + "/publish", editor,
+                "{\"expectedVersion\":" + selected.path("version").asLong() + "}").andExpect(status().isOk()));
+        post(campaign + "/activate", owner,
+                "{\"expectedVersion\":" + published.path("version").asLong() + "}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     @Test
