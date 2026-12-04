@@ -21,15 +21,17 @@ Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}` | END_CUSTOMER | — | 200 `OrderView` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` | END_CUSTOMER | — | 200 `PaymentView` |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 201 `PaymentView`; retries with the same key replay the same attempt |
-| `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/cancel` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `OrderView`; only an unpaid `PENDING_PAYMENT` order can be cancelled |
+| `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/cancel` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `OrderView`; only an unexpired, unpaid `PENDING_PAYMENT` order can be cancelled |
 
 Customer order history returns a bare array sorted newest first. It contains `orderId`, `createdAt`, `expiresAt`, `fulfillmentStatus`, `paymentStatus`, `totalAmount` and `version`. An empty page is `[]`. For recorded Product names, quantities, prices and discounts, read the scoped order detail. Unknown, foreign-customer and foreign-Store orders return 404.
 
-`CheckoutQuote` includes `quoteId`, `cartVersion`, `currency`, `quotedAt`, `expiresAt`, `items`, `subtotal`, `savings`, and `totalAmount`. Each item carries `productId`, display name, quantity, standard `unitPrice`, total `discountAmount`, and discounted `lineTotal`. Cost, batch IDs, stock quantities and internal promotion evidence are not exposed.
+`CheckoutQuote` includes `quoteId`, `cartVersion`, `currency`, `quotedAt`, `expiresAt`, `items`, `subtotal`, `savings`, and `totalAmount`. Each item carries `productId`, display name, quantity, standard `unitPrice`, total `discountAmount`, and discounted `lineTotal`. The line discount combines applicable Product and Bundle discounts. There are no separate discount breakdown fields. Cost, batch IDs, stock quantities and internal promotion evidence are not exposed.
 
-`CreateOrderRequest` accepts only `quoteId`. The backend verifies quote ownership, expiry and cart version; locks and re-reads current cart, prices, promotions and sellable batches; then compares the recalculated total with the accepted quote. A changed total returns `409 CHECKOUT_QUOTE_STALE` with no order. The client must request a new quote and obtain customer confirmation. Insufficient stock returns `409 INSUFFICIENT_SELLABLE_STOCK`.
+`CreateOrderRequest` accepts only `quoteId`. The backend verifies quote ownership, expiry and cart version; locks and re-reads current cart, prices, promotions and sellable batches; then compares each recalculated line and the total with the accepted quote. A change to the quoted price or discount returns `409 CHECKOUT_QUOTE_STALE` with no order. The client must request a new quote and obtain customer confirmation. Insufficient stock returns `409 INSUFFICIENT_SELLABLE_STOCK`.
 
 The order copies the accepted product, standard price, discount, actual line total, cost snapshot and display labels. It does not derive a price from a client-supplied amount. Zero-total orders are rejected with `409 ZERO_TOTAL_NOT_PAYABLE`; F12 does not create unpaid-for orders.
+
+Creating a payment attempt for an expired order returns `409 PAYMENT_REVIEW_REQUIRED` and commits expiration of the order, hold and any pending attempt.
 
 `PaymentView` contains `paymentStatus`, the current attempt (if any), `bankCode`, `accountNumber`, `accountName`, `amount`, `transferReference`, `transferDescription`, `createdAt` and `expiresAt`. It exposes only the receiving account deliberately configured for the order's Store. The frontend renders transfer instructions/QR from these server values; it must not calculate an amount or infer success from a redirect.
 
@@ -37,7 +39,7 @@ The order copies the accepted product, standard price, discount, actual line tot
 
 | Method and path | Role | Request | Success |
 |---|---|---|---|
-| `GET /api/store/orders` | STORE_ADMIN, MERCHANDISER | `page`, `pageSize`, optional order `status` | 200 own-Store `Page<OrderSummary>` |
+| `GET /api/store/orders` | STORE_ADMIN, MERCHANDISER | `page`, `pageSize`, optional order `status` | 200 own-Store `OrderSummary[]` |
 | `GET /api/store/orders/{orderId}` | STORE_ADMIN, MERCHANDISER | — | 200 own-Store `OrderView` |
 | `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN, MERCHANDISER | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderView` |
 | `POST /api/store/orders/{orderId}/refunds` | STORE_ADMIN | `Idempotency-Key`; `{"amount":10000.00,"reason":"...","reference":"..."}` | 201 `RefundView` |

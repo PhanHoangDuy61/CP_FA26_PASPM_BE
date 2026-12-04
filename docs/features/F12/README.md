@@ -1,6 +1,6 @@
 # F12 — Checkout, Orders and SePay Transfer
 
-**Status:** implementation in progress on `Duy/feat/f12-sepay-checkout`; production SePay readiness is not established.
+**Phase 3 scope:** basic checkout and internal settlement. External SePay integration is deferred.
 
 ## Scope
 
@@ -11,7 +11,7 @@ F12 converts the estimated F10 cart into a server-priced quote, creates an order
 See [DEC-20261130-03](../../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md). Key rules:
 
 - Per-Store receiving account configuration; no cross-Store account sharing.
-- Five-minute quote, authoritative repricing before order creation, and customer re-confirmation if total changes.
+- Five-minute quote, authoritative repricing before order creation, and customer reconfirmation if line pricing or the total changes.
 - FEFO batch holds for 15 minutes, capped at the Store-local expiry-day boundary; payment confirmation consumes held stock.
 - Exact incoming transfer matches alone auto-settle. Mismatch/late callbacks require manual review.
 - Order fulfillment/payment/attempt/reservation/webhook state machines are distinct and monotonic.
@@ -26,5 +26,7 @@ See [DEC-20261130-03](../../decisions/2026-11-30/DEC-20261130-03-f12-checkout-se
 - Flyway V34 adds quote, order, reservation, payment, reconciliation and refund tables; it also permits repeated same-Product F04 transaction item rows without rewriting existing history.
 
 ## Readiness
+
+For Phase 3, SePay webhook authentication, actual provider-webhook E2E, multi-Store configuration and live provider integration are **DEFERRED_BY_PO**. Basic checkout, internal settlement and fulfillment remain in scope. The Product Owner approved the explicitly invoked test-only settlement runner. See the [checkout scope decision](../../decisions/DEC-20261204-02-phase3-basic-checkout-scope.md).
 
 Account credentials, bank/account type, sandbox/live webhook schema, webhook authentication headers and VA API availability must be verified with the SePay account owner. HMAC-SHA256 is preferred when provider configuration supports it; otherwise use the configured API key. Live transfers are not part of local verification.
