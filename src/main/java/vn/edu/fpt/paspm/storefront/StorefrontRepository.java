@@ -293,6 +293,20 @@ public class StorefrontRepository {
         return active;
     }
 
+    public boolean hasLayoutRevision(int storeId, long layoutId, long version) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM storefront_layout_revision
+                WHERE store_id=? AND layout_id=? AND version=?)
+                """, Boolean.class, storeId, layoutId, version));
+    }
+
+    Integer placementPosition(int storeId, long layoutId, String zone, int blockNo, int productId) {
+        return jdbc.query("""
+                SELECT position FROM layout_placement
+                WHERE store_id=? AND layout_id=? AND zone=? AND block_no=? AND product_id=?
+                """, (rs, row) -> rs.getInt(1), storeId, layoutId, zone, blockNo, productId).stream().findFirst().orElse(null);
+    }
+
     public List<PlacementRow> placements(int storeId, long layoutId) {
         return jdbc.query("""
                 SELECT p.product_id,p.recommendation_id,r.type AS recommendation_type,

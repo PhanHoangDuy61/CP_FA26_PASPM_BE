@@ -33,14 +33,16 @@ public class StorefrontService {
     private final UtilitySettingsRepository json;
     private final LayoutRules layoutRules;
     private final BundleKeys bundleKeys;
+    private final InteractionKeys interactionKeys;
 
     StorefrontService(StorefrontRepository repository, UtilityTimeZone timeZone,
-            UtilitySettingsRepository json, LayoutRules layoutRules, BundleKeys bundleKeys) {
+            UtilitySettingsRepository json, LayoutRules layoutRules, BundleKeys bundleKeys, InteractionKeys interactionKeys) {
         this.repository = repository;
         this.timeZone = timeZone;
         this.json = json;
         this.layoutRules = layoutRules;
         this.bundleKeys = bundleKeys;
+        this.interactionKeys = interactionKeys;
     }
 
     @Transactional(readOnly = true)
@@ -58,7 +60,7 @@ public class StorefrontService {
             throw new ApiException(503, "The active storefront layout is unavailable");
         }
         layoutRules.requireConfiguredPublicCapacities();
-        return activeHome(store, active);
+        return activeHome(store, active, repository.hasLayoutRevision(store.id(), active.layoutId(), active.layoutVersion()));
     }
 
     @Transactional(readOnly = true)
@@ -132,7 +134,7 @@ public class StorefrontService {
                 List.of(), catalog, List.copyOf(highlights));
     }
 
-    private HomeView activeHome(StoreRow store, ActiveLayout active) {
+    HomeView activeHome(StoreRow store, ActiveLayout active, boolean issueInteractionKeys) {
         List<PlacementRow> rows = repository.placements(store.id(), active.layoutId());
         Instant now = Instant.now();
         List<Integer> productIds = rows.stream().map(PlacementRow::productId).distinct().toList();
@@ -184,7 +186,8 @@ public class StorefrontService {
                         first.zone(), first.blockNo(), first.position(), List.copyOf(products), key,
                         purchasable ? repository.activeBundlePromotion(store.id(), active.campaignId(),
                                 active.layoutId(), first.blockNo(), now) : null,
-                        crossSellAnchor(first.zone(), block, recommendations)));
+                        crossSellAnchor(first.zone(), block, recommendations),
+                        issueInteractionKeys && !products.isEmpty() ? interactionKey(store, active, first) : null));
             }
         }
         List<HomeZone> result = zones.entrySet().stream()
@@ -192,6 +195,15 @@ public class StorefrontService {
                 .toList();
         return new HomeView(store.toSummary(), active.campaignName(),
                 null, result, List.of(), List.of());
+    }
+
+    private String interactionKey(StoreRow store, ActiveLayout active, PlacementRow placement) {
+        return switch (placement.zone()) {
+            case "BANNER", "BUNDLE", "CROSS_SELL", "FBT" -> interactionKeys.issue(new InteractionKeys.Context(
+                    store.id(), active.campaignId(), active.layoutId(), active.layoutVersion(),
+                    InteractionKeys.BlockType.valueOf(placement.zone()), placement.blockNo()));
+            default -> null;
+        };
     }
 
     /**

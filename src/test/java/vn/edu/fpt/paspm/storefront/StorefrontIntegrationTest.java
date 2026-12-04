@@ -48,6 +48,7 @@ class StorefrontIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired UserRepository users;
+    @Autowired vn.edu.fpt.paspm.auth.AuthService auth;
     @Autowired ObjectMapper json;
     @Autowired StorefrontRepository storefronts;
     @Autowired ProductRepository products;
@@ -523,6 +524,119 @@ class StorefrontIntegrationTest {
         assertTrue(catalogPage.path("properties").has("totalPages"));
     }
 
+    @Test
+    void trackingUsesRenderedBlockContextAndDeduplicatesRetries() throws Exception {
+        int store = store("Tracking " + UUID.randomUUID(), true);
+        int foreign = store("Foreign " + UUID.randomUUID(), true);
+        int actor = user("MERCHANDISER", store);
+        int snapshot = snapshot(store, actor);
+        int product = product(store, "Tracked product", false, "ACTIVE", null, null);
+        batch(product, 4, "ACTIVE", null);
+        long rec = recommendation(store, snapshot, actor, "BANNER", List.of(product), true);
+        long layout = activeBundleLayout(store, snapshot, actor, List.of("BANNER"), List.of(rec), List.of(List.of(product)));
+        String home = mvc.perform(get("/api/storefront/" + slug(store) + "/home"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode rendered = json.readTree(home).path("zones").get(0).path("placements").get(0);
+        assertTrue(rendered.path("interactionKey").isTextual());
+        String key = rendered.path("interactionKey").asText();
+        String token = auth.token(users.findById(user("END_CUSTOMER", null))).accessToken();
+        String interactionId = UUID.randomUUID().toString();
+        var request = java.util.Map.of("interactionId",interactionId,"eventType","CLICK",
+                "interactionKey",key,"productId",product);
+        String path = "/api/storefront/" + slug(store) + "/interactions";
+        for (int retry=0; retry<2; retry++) {
+            mvc.perform(post(path).header("Authorization","Bearer " + token).contentType("application/json")
+                            .content(json.writeValueAsString(request))).andExpect(status().isNoContent());
+        }
+        mvc.perform(post("/api/storefront/" + slug(foreign) + "/interactions")
+                        .header("Authorization","Bearer " + token).contentType("application/json")
+                        .content(json.writeValueAsString(request))).andExpect(status().isNotFound());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE interaction_id=?",Integer.class,interactionId));
+        assertEquals(layout, jdbc.queryForObject("SELECT layout_id FROM storefront_event WHERE interaction_id=?",Long.class,interactionId));
+        assertEquals("BANNER", jdbc.queryForObject("SELECT block_type FROM storefront_event WHERE interaction_id=?",String.class,interactionId));
+        assertEquals(1, jdbc.queryForObject("SELECT placement_position FROM storefront_event WHERE interaction_id=?",Integer.class,interactionId));
+    }
+
+    @Test
+    void guestGroupIntentConcurrentRetryAndProductReuseKeepImmutableContext() throws Exception {
+        int store = store("Group intent " + UUID.randomUUID(), true);
+        int actor = user("MERCHANDISER", store);
+        int snapshot = snapshot(store, actor);
+        int reused = product(store, "Reused", false, "ACTIVE", null, null);
+        int other = product(store, "Bundle member", false, "ACTIVE", null, null);
+        batch(reused, 3, "ACTIVE", null);
+        batch(other, 3, "ACTIVE", null);
+        var zones = List.of("BANNER", "BUNDLE");
+        long layout = activeBundleLayout(store, snapshot, actor, zones,
+                List.of(recommendation(store, snapshot, actor, "BANNER", List.of(reused), true),
+                        recommendation(store, snapshot, actor, "BUNDLE", List.of(reused, other), true)),
+                List.of(List.of(reused), List.of(reused, other)));
+        String base = "/api/storefront/" + slug(store);
+        var home = json.readTree(mvc.perform(get(base + "/home")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        var keys = new java.util.HashMap<String, String>();
+        home.path("zones").forEach(zone -> keys.put(zone.path("name").asText(),
+                zone.path("placements").get(0).path("interactionKey").asText()));
+        String groupId = UUID.randomUUID().toString();
+        var group = java.util.Map.of("interactionId",groupId,"eventType","ADD_TO_CART_CLICK","interactionKey",keys.get("BUNDLE"));
+        String body = json.writeValueAsString(group);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var barrier = new java.util.concurrent.CyclicBarrier(2);
+            java.util.concurrent.Callable<Integer> send = () -> {
+                barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return mvc.perform(post(base + "/interactions").contentType("application/json").content(body))
+                        .andReturn().getResponse().getStatus();
+            };
+            var first = pool.submit(send);
+            var second = pool.submit(send);
+            assertEquals(204, first.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(204, second.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE interaction_id=?",Integer.class,groupId));
+        assertNull(jdbc.queryForObject("SELECT product_id FROM storefront_event WHERE interaction_id=?",Integer.class,groupId));
+        var frozen = jdbc.queryForMap("SELECT * FROM storefront_event WHERE interaction_id=?",groupId);
+        for (String type : zones) {
+            var click = java.util.Map.of("interactionId",UUID.randomUUID().toString(),"eventType","CLICK",
+                    "interactionKey",keys.get(type),"productId",reused);
+            mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(click)))
+                    .andExpect(status().isNoContent());
+        }
+        assertEquals(List.of("BANNER","BUNDLE"), jdbc.queryForList("""
+                SELECT block_type FROM storefront_event WHERE store_id=? AND product_id=? AND event_type='CLICK'
+                ORDER BY block_type
+                """,String.class,store,reused));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=? AND event_type='BUNDLE_ADDED'",Integer.class,store));
+
+        var conflict = java.util.Map.of("interactionId",groupId,"eventType","CLICK","interactionKey",keys.get("BANNER"),"productId",reused);
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(conflict)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOREFRONT_INTERACTION_CONFLICT"));
+        var badProduct = java.util.Map.of("interactionId",UUID.randomUUID().toString(),"eventType","CLICK",
+                "interactionKey",keys.get("BANNER"),"productId",other);
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(badProduct)))
+                .andExpect(status().isNotFound());
+        var badEvent = java.util.Map.of("interactionId",UUID.randomUUID().toString(),"eventType","IMPRESSION","interactionKey",keys.get("BUNDLE"));
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(badEvent)))
+                .andExpect(status().isBadRequest());
+        String staff = auth.token(users.findById(actor)).accessToken();
+        mvc.perform(post(base + "/interactions").header("Authorization","Bearer " + staff)
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+
+        long campaign = jdbc.queryForObject("SELECT campaign_id FROM storefront_layout WHERE layout_id=?",Long.class,layout);
+        jdbc.update("UPDATE campaign SET status='ENDED' WHERE campaign_id=?", campaign);
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(body))
+                .andExpect(status().isNoContent());
+        var stale = java.util.Map.of("interactionId",UUID.randomUUID().toString(),"eventType","ADD_TO_CART_CLICK","interactionKey",keys.get("BUNDLE"));
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(stale)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOREFRONT_INTERACTION_STALE"));
+        jdbc.update("UPDATE campaign SET status='ACTIVE' WHERE campaign_id=?", campaign);
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(stale)))
+                .andExpect(status().isNoContent());
+        assertEquals(frozen, jdbc.queryForMap("SELECT * FROM storefront_event WHERE interaction_id=?",groupId));
+    }
+
     private int store(String name, boolean active) {
         jdbc.update("INSERT INTO store(name,slug,status) VALUES (?,?,?)", name,
                 "f09-" + UUID.randomUUID().toString().substring(0, 13), active ? "ACTIVE" : "INACTIVE");
@@ -552,7 +666,7 @@ class StorefrontIntegrationTest {
                 """, productId, "B-" + UUID.randomUUID(), expiry, quantity, quantity, status);
     }
 
-    private int user(String role, int store) {
+    private int user(String role, Integer store) {
         var user = users.createPendingUser("F09 test", UUID.randomUUID() + "@example.test",
                 role, store, null, null);
         jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?", user.id());
