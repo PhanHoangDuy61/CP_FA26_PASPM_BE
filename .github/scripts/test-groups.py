@@ -29,7 +29,7 @@ GROUPS = {
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
-              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "CartMySqlIntegrationTest"],
+              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest"],
 }
 
 if __name__ == "__main__":
