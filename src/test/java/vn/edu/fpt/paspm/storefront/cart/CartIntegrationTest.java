@@ -62,6 +62,53 @@ class CartIntegrationTest {
     }
 
     @Test
+    void customerCheckoutOrderListReturnsEmptyArray() throws Exception {
+        String url = base.substring(0, base.length() - "/cart".length()) + "/checkout/orders";
+        mvc.perform(get(url).header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeCheckoutOrderListReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/store/orders").header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeCheckoutOrderListWithStatusReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/store/orders").param("status", "PENDING_PAYMENT")
+                .header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeReconciliationListReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/store/payments/reconciliation")
+                .header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void systemReconciliationListReturnsEmptyArray() throws Exception {
+        mvc.perform(get("/api/system/payments/reconciliation")
+                .header("Authorization", "Bearer " + token("SYSTEM_ADMIN", null)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void storeReconciliationOrdersNewestFirstAndExcludesOtherStores() throws Exception {
+        int other = store("reconcile-" + UUID.randomUUID(), "ACTIVE");
+        String hash = "0".repeat(64);
+        jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (?, 'INCOMING', 10, ?, ?)", storeId, hash, java.sql.Timestamp.valueOf("2026-01-01 00:00:00"));
+        jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (?, 'INCOMING', 20, ?, ?)", storeId, hash, java.sql.Timestamp.valueOf("2026-01-02 00:00:00"));
+        jdbc.update("INSERT INTO sepay_webhook_event(store_id,direction,amount,payload_sha256,received_at) VALUES (?, 'INCOMING', 30, ?, ?)", other, hash, java.sql.Timestamp.valueOf("2026-01-03 00:00:00"));
+        mvc.perform(get("/api/store/payments/reconciliation")
+                .header("Authorization", "Bearer " + token("STORE_ADMIN", storeId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].amount").value(20)).andExpect(jsonPath("$[1].amount").value(10));
+    }
+
+    @Test
     void virtualCartAndNoOpClearCreateNoRows() throws Exception {
         call(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.cartId").doesNotExist())
                 .andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.items").isEmpty())
@@ -534,6 +581,17 @@ class CartIntegrationTest {
                 .andExpect(jsonPath("$.paymentStatus").value("UNPAID")).andExpect(jsonPath("$.totalAmount").value(20))
                 .andReturn().getResponse().getContentAsString();
         long orderId = json.readTree(first).path("orderId").asLong();
+        String storeAdmin = token("STORE_ADMIN", storeId);
+        mvc.perform(get(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].orderId").value(orderId));
+        mvc.perform(get("/api/store/orders").header("Authorization", "Bearer " + storeAdmin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].orderId").value(orderId));
+        mvc.perform(get("/api/store/orders").param("status", "PENDING_PAYMENT")
+                .header("Authorization", "Bearer " + storeAdmin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].orderId").value(orderId));
+        int foreignStore = store("other-" + UUID.randomUUID(), "ACTIVE");
+        mvc.perform(get("/api/store/orders").header("Authorization", "Bearer " + token("STORE_ADMIN", foreignStore)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", "order-1").contentType("application/json").content(orderBody))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.orderId").value(orderId));
