@@ -152,15 +152,21 @@ public class StorefrontService {
                     ignored -> new ArrayList<>()).add(row);
         }
 
+        Map<Integer, List<Integer>> revisionBundles = "B".equals(active.role())
+                ? repository.revisionBundles(store.id(), active.layoutId(), active.layoutVersion()) : Map.of();
         for (Map.Entry<LayoutBlockKey, List<PlacementRow>> entry : layoutBlocks.entrySet()) {
             List<PlacementRow> block = entry.getValue();
             PlacementRow first = block.get(0);
             boolean purchasable = "B".equals(active.role()) && "BUNDLE".equals(first.zone());
+            List<Integer> members = revisionBundles.getOrDefault(first.blockNo(), List.of());
+            if (purchasable && !LayoutRules.hasDistinctBundleProducts(members)) continue;
             List<ProductCard> products = new ArrayList<>();
             for (PlacementRow row : block) {
                 if (purchasable) {
                     AvailabilityRow value = availability.get(row.productId());
-                    if (publicProduct(row, value)) products.add(card(row, value, promotions.get(row.productId())));
+                    if (members.contains(row.productId()) && publicProduct(row, value)) {
+                        products.add(card(row, value, promotions.get(row.productId())));
+                    }
                     continue;
                 }
                 RecommendationRow recommendation = row.recommendationId() == null
@@ -177,7 +183,8 @@ public class StorefrontService {
                 zones.computeIfAbsent(first.zone(), ignored -> new ArrayList<>()).add(new HomePlacement(
                         first.zone(), first.blockNo(), first.position(), List.copyOf(products), key,
                         purchasable ? repository.activeBundlePromotion(store.id(), active.campaignId(),
-                                active.layoutId(), first.blockNo(), now) : null));
+                                active.layoutId(), first.blockNo(), now) : null,
+                        crossSellAnchor(first.zone(), block, recommendations)));
             }
         }
         List<HomeZone> result = zones.entrySet().stream()
@@ -185,6 +192,20 @@ public class StorefrontService {
                 .toList();
         return new HomeView(store.toSummary(), active.campaignName(),
                 null, result, List.of(), List.of());
+    }
+
+    /**
+     * The anchor product of a CROSS_SELL block: the anchor every stored placement's source recommendation shares.
+     * A manual placement, a missing source or two different anchors give null, and so does every other type.
+     */
+    static Integer crossSellAnchor(String zone, List<PlacementRow> block, Map<Long, RecommendationRow> recommendations) {
+        if (!"CROSS_SELL".equals(zone)) return null;
+        List<Integer> sourceAnchors = new ArrayList<>();
+        for (PlacementRow row : block) {
+            RecommendationRow source = row.recommendationId() == null ? null : recommendations.get(row.recommendationId());
+            sourceAnchors.add(source != null && "CROSS_SELL".equals(source.type()) ? source.anchorProductId() : null);
+        }
+        return LayoutRules.sharedCrossSellAnchor(sourceAnchors);
     }
 
     private boolean validPlacement(ActiveLayout active, PlacementRow row, RecommendationRow recommendation,

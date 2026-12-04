@@ -42,8 +42,10 @@ public class StorefrontBundleService {
             throw unavailable();
         }
         layoutRules.requireConfiguredPublicCapacities();
-        var products = storefront.bundleProducts(storeId, ref.layoutId(), ref.layoutVersion(), ref.blockNo());
-        if (products.isEmpty()) throw unavailable();
+        var products = storefront.revisionBundles(storeId, ref.layoutId(), ref.layoutVersion())
+                .getOrDefault(ref.blockNo(), List.of());
+        if (!LayoutRules.hasDistinctBundleProducts(products)) throw unavailable();
+        products = products.stream().distinct().toList();
         Origin origin = classify(storeId, active.snapshotId(), products);
         return new Bundle(ref.campaignId(), ref.layoutId(), ref.layoutVersion(), ref.blockNo(), products, origin);
     }

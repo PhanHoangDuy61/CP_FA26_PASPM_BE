@@ -1,5 +1,15 @@
 # API Changelog
 
+## 2026-12-03 — F07 duplicate recommendation groups
+
+- Layout B validates complete duplicate groups by type and membership, including CROSS_SELL anchor semantics. Duplicate groups can be saved for correction in DRAFT and block lifecycle transitions for an invalid selected Layout B. Campaign creation returns `409` if its initial recommendations would insert an equivalent group.
+- Placement and recommendation option responses add nullable `anchorProductId`. Request shapes, operation counts and migrations are unchanged. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md) and [DEC-20261203-03](../decisions/2026-12-03/DEC-20261203-03-layout-duplicate-recommendation-groups.md).
+
+## 2026-12-03 — F07 Layout B Product Reuse
+
+- Layout placement responses expose `placementId`. Clients may supply it when retaining or moving the same occurrence in a replacement request. Layout responses expose `placementCount` and `distinctProductCount`.
+- Layout B allows the same Product across blocks and zones. Duplicate Products within a block remain invalid. Capacity still counts placements, while score and comparison metrics use distinct Products. Existing revisions and reports are preserved. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md) and [DEC-20261203-02](../decisions/2026-12-03/DEC-20261203-02-layout-product-reuse.md).
+
 ## 2026-12-01 — F02 unique normalized Product names
 
 - Product names are unique per Store among non-deleted Products after Unicode NFC, whitespace and case normalization. Exact duplicates on create/update return `409 PRODUCT_NAME_ALREADY_EXISTS`; `confirmSimilarName` cannot override that conflict.
@@ -20,6 +30,11 @@
 - Added `GET /api/layouts/analyses` (Analysis picker: COMPLETED runs with a READY Snapshot, newest first, with `approvedRecommendationCount`). `GET /api/layouts/recommendations` now takes `miningRunId` (optional matching `snapshotId`); `snapshotId` alone remains as the legacy listing; neither is `400`.
 - Additive response fields: `miningRunId` (nullable) on `CampaignView`, `CampaignSummary` and `CampaignReportView`; `analysis` (nullable) on `CampaignView`. Legacy campaigns return `null` for both and keep the snapshot-scoped behaviour.
 - Migration V35 (`campaign.source_mining_run_id`, nullable, no rewrite). OpenAPI export: **139 → 140 paths; 174 → 175 operations**. See [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md#analysis-based-campaigns-2026-11-30-dec-20261130-04), [handoff](../frontend_handoff/F07_F08_HANDOFF.md) and [DEC-20261130-04](../decisions/2026-11-30/DEC-20261130-04-f07-f08-analysis-based-campaign.md).
+
+## 2026-11-30 — F09 cross-sell anchor product (additive, unreleased branch)
+
+- `GET /api/storefront/{storeSlug}/home`: every `HomePlacement` adds nullable `anchorProductId`. For a `CROSS_SELL` block it is the anchor product shared by all the block's source recommendations; manual, mixed-anchor and all other block types return `null`. See [F09 API](F09_STOREFRONT_API.md#cross-sell-anchor-product) and [DEC-20261130-05](../decisions/2026-11-30/DEC-20261130-05-f09-cross-sell-anchor-product.md).
+- Additive only: no route, request, status code, block, product, order, promotion or highlight changed; no migration. OpenAPI: schema `HomePlacement` only; still **139 paths / 174 operations**.
 
 ## 2026-11-30 — F12 checkout, orders and SePay (unreleased branch)
 

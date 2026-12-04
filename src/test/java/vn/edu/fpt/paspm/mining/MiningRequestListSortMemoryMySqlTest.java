@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.edu.fpt.paspm.auth.AuthService;
@@ -39,6 +40,8 @@ import vn.edu.fpt.paspm.utility.UtilitySnapshotRepository;
 @AutoConfigureMockMvc
 class MiningRequestListSortMemoryMySqlTest {
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry){MySqlTestDatabase.create().register(registry);}
+    // Keep the read fixtures stable while the real repository and HTTP endpoints run.
+    @MockitoBean MiningWorker worker;
     @Autowired MockMvc mvc; @Autowired JdbcTemplate jdbc; @Autowired ObjectMapper json;
     @Autowired UserRepository users; @Autowired AuthService auth;
     @Autowired MiningRepository repository; @Autowired MiningInputBuilder builder; @Autowired UtilitySnapshotRepository snapshots;
@@ -64,7 +67,7 @@ class MiningRequestListSortMemoryMySqlTest {
         var made=mvc.perform(post("/api/utility/snapshots").header("Authorization","Bearer "+merchant).contentType(MediaType.APPLICATION_JSON)
             .content("{\"rangeStart\":\"2026-10-19\",\"rangeEnd\":\"2026-10-19\",\"asOfDate\":\"2026-10-19\"}")).andExpect(status().isCreated()).andReturn();
         snapshot=json.readTree(made.getResponse().getContentAsString()).path("snapshotId").asInt();
-        // Requests are stored the way MiningService does it, but without starting SPMF (no worker, no dispatch).
+        // Requests are stored the way MiningService does it, but with the dispatch worker replaced by a test double.
         var view=snapshots.find(store,snapshot);var rows=snapshots.page(store,snapshot,0,MiningInputBuilder.MAX_ROWS);
         var prepared=builder.prepare(view,rows,MinUtilMode.ABSOLUTE,BigDecimal.valueOf(30));
         for(int i=0;i<4;i++){

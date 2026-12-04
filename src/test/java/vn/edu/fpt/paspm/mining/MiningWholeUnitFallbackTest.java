@@ -87,15 +87,15 @@ class MiningWholeUnitFallbackTest {
         var tooLargeTu=List.of(row(1,7,"2147483648","2147483648.000001"),row(1,8,"0.000001","2147483648.000001"));
         var tu=assertThrows(ApiException.class,()->builder.prepare(snapshot("2147483648.000001"),tooLargeTu,MinUtilMode.ABSOLUTE,d("1")));
         assertEquals(400,tu.status());
-        assertEquals("Transaction utility exceeds SPMF int32 capacity even after WHOLE_UNIT_HALF_UP rounding to 1 đồng",tu.getMessage());
+        assertEquals("Transaction utility exceeds SPMF int32 capacity even after WHOLE_UNIT_HALF_UP rounding to 1 VND",tu.getMessage());
 
         var tooLargeTwu=List.of(row(1,7,"1073741824","1073741824"),row(2,7,"1073741824","1073741824"),row(3,8,"0.000001","0.000001"));
         var twu=assertThrows(ApiException.class,()->builder.prepare(snapshot("2147483648.000001"),tooLargeTwu,MinUtilMode.ABSOLUTE,d("1")));
-        assertEquals("Product 7 TWU exceeds SPMF int32 capacity even after WHOLE_UNIT_HALF_UP rounding to 1 đồng",twu.getMessage());
+        assertEquals("Product 7 TWU exceeds SPMF int32 capacity even after WHOLE_UNIT_HALF_UP rounding to 1 VND",twu.getMessage());
 
         var rows=List.of(row(1,7,"1073741823.4","1073741823.4"),row(2,8,"0.2","0.2"));
         var minUtil=assertThrows(ApiException.class,()->builder.prepare(snapshot("1073741823.6"),rows,MinUtilMode.ABSOLUTE,d("2147483648")));
-        assertEquals("Converted minUtil exceeds SPMF int32 capacity even after WHOLE_UNIT_HALF_UP rounding to 1 đồng",minUtil.getMessage());
+        assertEquals("Converted minUtil exceeds SPMF int32 capacity even after WHOLE_UNIT_HALF_UP rounding to 1 VND",minUtil.getMessage());
     }
 
     @Test void nonCapacityErrorsNeverTriggerTheFallback(){

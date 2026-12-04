@@ -2,6 +2,7 @@ package vn.edu.fpt.paspm.layout;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,48 @@ public class LayoutRules {
         this.allZones = List.copyOf(allZones);
         validateConfiguredCaps(properties.getMaxBlocksByZone());
         validateConfiguredCaps(properties.getMaxProductsByZone());
+    }
+
+    public static boolean hasDistinctBundleProducts(List<Integer> products) {
+        return products.stream().distinct().limit(2).count() == 2;
+    }
+
+    /** Every placement must have the same non-null CROSS_SELL source anchor. */
+    public static Integer sharedCrossSellAnchor(List<Integer> sourceAnchors) {
+        Integer anchor = null;
+        for (Integer sourceAnchor : sourceAnchors) {
+            if (sourceAnchor == null || (anchor != null && !anchor.equals(sourceAnchor))) return null;
+            anchor = sourceAnchor;
+        }
+        return anchor;
+    }
+
+    /** Tracks complete groups from one Layout B revision, in block order. */
+    static final class RecommendationGroupIndex {
+        private record Group(String zone, Integer anchor, List<Integer> products) {}
+
+        private final Map<Group, Integer> firstBlocks = new HashMap<>();
+
+        String findConflict(String zone, int blockNo, List<Integer> products, Integer anchor) {
+            String blockLabel = switch (zone) {
+                case "BUNDLE" -> "Bundle Block ";
+                case "FBT" -> "FBT Block ";
+                case "CROSS_SELL" -> "Cross-sell Block ";
+                default -> null;
+            };
+            if (blockLabel == null) return null;
+
+            List<Integer> members = products.stream().filter(product -> !product.equals(anchor))
+                    .distinct().sorted().toList();
+            int minimum = "CROSS_SELL".equals(zone) ? 1 : 2;
+            if (members.size() < minimum) return null;
+
+            Integer first = firstBlocks.putIfAbsent(new Group(zone, anchor, members), blockNo);
+            if (first == null) return null;
+            String description = "BUNDLE".equals(zone) ? "A bundle" : "A group";
+            return blockLabel + blockNo + ": " + description
+                    + " with the same products already exists in " + blockLabel + first + ".";
+        }
     }
 
     public String zone(RecType type) { return zones.get(type); }

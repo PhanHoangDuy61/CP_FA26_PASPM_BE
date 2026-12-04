@@ -59,9 +59,9 @@ Coverage: 60/60 FR, 33/33 UC, 33/33 BR have at least one case.
 | FR-08.3 | Offline replay simulation V2+ (equal size), simulated:true | DONE | TC-F07-013, TC-F08-001, TC-F08-002, TC-F08-003, TC-F08-004, TC-F08-005, TC-F08-020, TC-F08-021 |
 | FR-08.4 | All F07/F08 operations synchronous | DONE | TC-F08-001, TC-F08-003 |
 | FR-09.1 | Public API by storeSlug; ACTIVE Stores only | DONE | TC-F09-001, TC-F09-004, TC-F09-011, TC-F09-014, TC-F09-015 |
-| FR-09.2 | Home renders the ACTIVE campaign layout or the default catalogue | DONE | TC-F09-002, TC-F09-003, TC-F09-012, TC-F09-015 |
+| FR-09.2 | Home renders the ACTIVE campaign layout or the default catalogue | DONE | TC-F09-002, TC-F09-003, TC-F09-012, TC-F09-015, TC-F09-019, TC-F09-020 |
 | FR-09.3 | Product detail, availability, bundle filtering | DONE (related products deferred) | TC-F09-005, TC-F09-007, TC-F09-009, TC-F09-013, TC-F09-016 |
-| FR-09.4 | No admin fields in public DTOs; product image URL and description | DONE | TC-F02-008, TC-F02-037, TC-F02-038, TC-F09-008, TC-F09-013 |
+| FR-09.4 | No admin fields in public DTOs; product image URL and description | DONE | TC-F02-008, TC-F02-037, TC-F02-038, TC-F09-008, TC-F09-013, TC-F09-019 |
 | FR-09.5 | Cold-start sellable highlights (push-day, seasonal, new arrivals) when no campaign is active | DONE (API) | TC-F09-017, TC-F09-018 |
 | FR-10.1 | END_CUSTOMER cart, 99 cap, If-Match versioning | DONE (API) | TC-F10-001, TC-F10-002, TC-F10-003, TC-F10-004, TC-F10-005, TC-F10-006, TC-F10-013, TC-F10-016 |
 | FR-10.2 | Whole-bundle add by bundleKey with per-component results | DONE (API) | TC-F10-007, TC-F10-008, TC-F10-009, TC-F10-010 |
@@ -232,6 +232,7 @@ Decisions cited directly in a case's trace. Decisions not listed here are covere
 | DEC-20261130-01 | TC-F02-038, TC-F02-039, TC-F02-040, TC-F02-041, TC-F02-042, TC-F02-043 |
 | DEC-20261130-02 | TC-F09-017, TC-F09-018 |
 | DEC-20261130-04 | TC-F07-001, TC-F07-016, TC-F07-017, TC-F07-018, TC-F07-019, TC-F07-020, TC-F07-021, TC-F07-022, TC-F07-023, TC-F07-024, TC-F08-020, TC-F08-021 |
+| DEC-20261130-05 | TC-F09-019, TC-F09-020 |
 
 [DEC-20261126-02](../../decisions/2026-11-26/DEC-20261126-02-vnd-display-cart-cap-dashboard-window-merch-screens.md) (PO answers of 2026-11-26) sets: VND displayed as whole đồng HALF_UP; F10 single-item writes above 99 refused whole with 409 `CART_QUANTITY_LIMIT`; F11 window of 90 days inclusive accepted, 91 refused; the Merchandiser screen gap on FE `dev` is a defect to fix before the run (TEST_PLAN.md §7 and §9).
 

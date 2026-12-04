@@ -11649,7 +11649,15 @@
           "zone": {"type": "string", "minLength": 1, "enum": ["BANNER","BUNDLE","CROSS_SELL","FBT","PROMOTION"]},
           "blockNo": {"type": "integer", "format": "int32", "minimum": 1},
           "position": {"type": "integer", "format": "int32", "minimum": 1},
-          "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"}
+          "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"},
+          "placementId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Existing occurrence from this layout; omit when adding a placement"
+          }
         },
         "required": ["blockNo", "position", "productId", "zone"]
       },
@@ -11765,6 +11773,14 @@
             "type": "integer",
             "format": "int32",
             "description": "Number of distinct displayed products, including zero for an empty layout"
+          },
+          "placementCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distinctProductCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -11823,6 +11839,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "placementId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stable saved placement occurrence ID"
+          },
+          "anchorProductId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Anchor of this placement's CROSS_SELL source recommendation; null for manual or other source types."
           }
         }
       },
@@ -15354,6 +15383,14 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "anchorProductId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Frozen F06 anchor for a CROSS_SELL recommendation; null for other types."
           }
         }
       },
@@ -15923,10 +15960,15 @@
           },
           "bundleKey" : {
             "type" : "string",
-            "description" : "Opaque F10 key, present only for a BUNDLE block on the active selected Layout B"
+            "description" : "Opaque F10 key for a BUNDLE with at least two distinct Products in the active selected Layout B revision"
           },
           "promotion": {
             "$ref": "#/components/schemas/PromotionOffer"
+          },
+          "anchorProductId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "CROSS_SELL only: the anchor product shared by every source recommendation of the block; null for manual or mixed-anchor blocks and other types"
           }
         }
       },
