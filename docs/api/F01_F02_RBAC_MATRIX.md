@@ -126,6 +126,7 @@ Derived from controller `@PreAuthorize`, `SecurityConfig`, `StoreScope`, and fea
 | F09 public Store list | GET `/api/storefront/stores` | Public, ACTIVE Stores only | Public | Public | Public |
 | F09 public Homepage | GET `/api/storefront/{storeSlug}/home` | Public; INACTIVE/unknown slug → 404 | Public | Public | Public |
 | F09 public Product list/detail | GET `/api/storefront/{storeSlug}/products[/{productId}]` | Public; only ACTIVE, non-deleted Products of that ACTIVE Store | Public | Public | Public |
+| F09 recommendation interaction | POST `/api/storefront/{storeSlug}/interactions` | Forbidden | Forbidden | Forbidden | Allowed, including Guest; foreign signed context → 404 |
 
 ## Authorization details
 

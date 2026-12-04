@@ -360,3 +360,7 @@ The following Report 4 items are outdated:
 - **Modules:** Layout, Campaign, Storefront, Cart and Dashboard are all described as "not yet in the code". Layout and Campaign are now implemented.
 
 After V26 there are **100 foreign-key constraints** (59 in V1–V19, plus 2 in V20, 29 in V23, 1 in V24 and 9 in V25), counted from the migration DDL. The 59 are 54 in the SQL migrations plus 5 that `LegacyRecoverySchema` adds when V11 runs. The updated `PASPM_ERD_V1_V26.drawio` draws all of them.
+
+### Phase 4 Storefront interaction persistence
+
+V41 extends the existing `storefront_event` table. CLICK and ADD_TO_CART_CLICK add a unique interaction UUID and block type, with optional Product and placement position. The existing composite Store, Campaign, Layout and revision relationships apply. Legacy cart event rows retain their original type, scope and occurrence time. API requests are checked using the scoped rendered placement. A Store row lock serializes eligibility with lifecycle transitions and a unique database key enforces retry safety across concurrent processes. F11 still selects successful BUNDLE_ADDED events exclusively.

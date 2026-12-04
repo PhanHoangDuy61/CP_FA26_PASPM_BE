@@ -467,3 +467,8 @@ Update Report 3 using the template layout, changing content only.
    - the "daily deal" single-product block (Direction 2) is outside the MVP.
 8. F10 component quantities and the single-bundle action, plus F11 scope and planned contract, are recorded in DEC-20261125-06.
 9. Cleanup after DEC-20261123-01: drop the unused `store.mining_schedule` column; consider a database UNIQUE on the normalized Store name once the data is clean.
+
+
+### Phase 4 — Storefront recommendation interactions
+
+The approved [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-storefront-interactions.md) permits Guest and End-Customer click intent for BANNER, BUNDLE, CROSS_SELL and FBT. CLICK and ADD_TO_CART_CLICK counts are independent from F10 successful bundle actions. Reject new stale contexts and preserve accepted events and their timestamps on identical delivery retries. Storefront interaction tracking is independent of sign-in, navigation and cart or checkout success.

@@ -98,3 +98,25 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 ## Phase 3 active layouts
 
 For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
+
+## Phase 4 recommendation interactions — local branch
+
+An eligible placement in `home.zones[].placements[]` carries an optional opaque `interactionKey`. It is issued for the currently selected saved layout revision and binds the Store, Campaign, Layout, revision, type and block number. Clients treat it as an opaque string. Older responses, fallback Catalog and EXPIRY, SEASONAL and PROMOTION do not provide a key.
+
+`POST /api/storefront/{storeSlug}/interactions` accepts a Guest or authenticated END_CUSTOMER. Staff authorization returns 403. The endpoint preserves the existing cart and checkout authentication requirements.
+
+```json
+{
+  "interactionId": "51c5c9d7-24cc-4528-a65b-c58d71c42100",
+  "eventType": "CLICK",
+  "interactionKey": "<opaque value returned by home>",
+  "productId": 17
+}
+```
+
+- `interactionId` is a canonical lowercase UUID. Each deliberate action uses a new UUID. A transport retry uses exactly the same payload.
+- `eventType` is `CLICK` or `ADD_TO_CART_CLICK`. The latter records intent, including a Guest's sign-in-required add. Product actions provide the visible Product ID. Bundle details and group-add omit it. The Banner supports its existing Product/CTA clicks.
+- The Backend derives and validates the actual scope and placement. The request provides no Store ID, Campaign ID, type, time, cart ID or actor identity. A group click has one event regardless of the number of Products.
+- 204 means recorded or an identical retry. 400 means invalid fields or an unsupported action. 404 means invalid, unavailable or foreign scope. 409 `STOREFRONT_INTERACTION_STALE` means the referenced context is no longer active for a new event. 409 `STOREFRONT_INTERACTION_CONFLICT` means the existing identity has different immutable content. 429 means the temporary server rate limit was reached.
+- Identical accepted retries succeed after a campaign switch. Event timestamps remain server-generated and unchanged. The rate limiter is per Backend instance and uses a temporary address bucket separate from persisted events.
+- F10 `BUNDLE_ADDED` continues recording successful cart actions and quantities. Click intent does not increment F11 bundle success metrics.

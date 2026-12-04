@@ -9157,6 +9157,62 @@
         "security" : [ ]
       }
     },
+    "/api/storefront/{storeSlug}/interactions": {
+      "post": {
+        "tags": [
+          "F09 Public Storefront"
+        ],
+        "summary": "Record recommendation interaction intent",
+        "operationId": "recordStorefrontInteraction",
+        "parameters": [
+          {
+            "name": "storeSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InteractionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": []
+      }
+    },
     "/api/storefront/{storeSlug}/home" : {
       "get" : {
         "tags" : [ "F09 Public Storefront" ],
@@ -16448,9 +16504,42 @@
           }
         }
       },
+      "InteractionRequest": {
+        "type": "object",
+        "properties": {
+          "interactionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
+          },
+          "eventType": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "CLICK|ADD_TO_CART_CLICK"
+          },
+          "interactionKey": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "eventType",
+          "interactionId",
+          "interactionKey"
+        ]
+      },
       "HomePlacement" : {
         "type" : "object",
         "properties" : {
+          "interactionKey": {
+            "type": "string",
+            "description": "Opaque interaction context for supported recommendation blocks on the selected revision"
+          },
           "type" : {
             "type" : "string"
           },

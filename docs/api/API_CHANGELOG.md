@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-12-05 — Phase 4 Storefront recommendation interactions
+
+- Add `POST /api/storefront/{storeSlug}/interactions` and optional `HomePlacement.interactionKey` for eligible recommendation blocks. Guest and End-Customer interactions use the same durable UUID and exact revision checks. F10/F11 bundle success remains unchanged.
+- The Phase 3 checked-in export has **145 paths / 181 operations**. Adding Phase 4 produces **146 paths / 182 operations**, confirmed against the isolated runtime path and operation counts. See [F09](F09_STOREFRONT_API.md) and [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-storefront-interactions.md).
+
 ## 2026-12-03 — F08 unresolved rejection projection
 
 - Add nullable `CampaignView.unresolvedRejection` to campaign list, detail and lifecycle responses. Existing roles, endpoints, statuses and history remain the same. OpenAPI remains 142 paths and 177 operations.
