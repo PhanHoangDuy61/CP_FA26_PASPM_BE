@@ -249,6 +249,240 @@ class LayoutCampaignIntegrationTest {
     }
 
     @Test
+    void priorityLayoutsSaveOverCapacityDraftsButCannotEnterReadyUntilCorrected() throws Exception {
+        JsonNode created = createPriorityAnalysisCampaign();
+        String policyPath = "/api/system/layouts/capacity-policy";
+        String system = token("SYSTEM_ADMIN", null);
+        JsonNode original = read(get(policyPath, system).andExpect(status().isOk()));
+        JsonNode lowered = setPriorityCapacity(system, original, 1, 1);
+        try {
+            for (String role : List.of("A", "B")) {
+                String layoutPath = "/api/layouts/" + created.path("layout" + role + "Id").asLong();
+                JsonNode saved = savePromotions(layoutPath, 1, products.get(0), products.get(1));
+                assertEquals("DRAFT", saved.path("status").asText());
+                assertFalse(saved.path("valid").asBoolean());
+                assertEquals(2, saved.path("placements").size());
+                assertTrue(saved.path("validationErrors").toString().contains("total placement capacity 1"));
+                assertTrue(saved.path("validationErrors").toString().contains("PROMOTION exceeds configured placements capacity 1"));
+                post(layoutPath + "/ready", merchantToken, transition(saved))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+                JsonNode corrected = savePromotions(layoutPath, saved.path("version").asLong(), products.get(0));
+                assertTrue(corrected.path("valid").asBoolean());
+                post(layoutPath + "/ready", merchantToken, transition(corrected))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY"));
+            }
+        } finally {
+            restorePriorityCapacity(system, original, lowered);
+        }
+    }
+
+    @Test
+    void priorityLifecycleUsesLatestCapacityAndLeavesActiveStorefrontAndHistoryUnchangedOnFailure() throws Exception {
+        JsonNode previous = createPriorityAnalysisCampaign();
+        JsonNode current = createPriorityAnalysisCampaign();
+        JsonNode pending = createPriorityAnalysisCampaign();
+        String previousPath = campaignPath(previous);
+        String currentPath = campaignPath(current);
+        String pendingPath = campaignPath(pending);
+        String previousB = "/api/layouts/" + previous.path("layoutBId").asLong();
+        JsonNode previousBSaved = savePromotions(previousB, 1, products.get(2));
+        post(previousB + "/ready", merchantToken, transition(previousBSaved)).andExpect(status().isOk());
+        JsonNode previousSelected = selectReadyPriorityLayout(previous, "A", products.get(0), products.get(1));
+        LocalDate evaluationDay = trainingDay.plusDays(1);
+        transaction(evaluationDay, List.of(products.get(0)), new String[] {"10.00"}, new String[] {"2.00"});
+        JsonNode report = read(post(previousPath + "/simulations", merchantToken,
+                simulationRequest(previousSelected.path("version").asLong(), 2, 2, evaluationDay, evaluationDay))
+                .andExpect(status().isCreated()));
+        String reportPath = "/api/campaign-reports/" + report.path("reportId").asLong();
+        selectReadyPriorityLayout(current, "B", products.get(2));
+        selectReadyPriorityLayout(pending, "B", products.get(0), products.get(1));
+        JsonNode previousPublished = read(post(previousPath + "/publish", merchantToken, transition(campaign(previous.path("campaignId").asLong())))
+                .andExpect(status().isOk()));
+        post(previousPath + "/activate", adminToken, transition(previousPublished)).andExpect(status().isOk());
+        JsonNode currentPublished = read(post(currentPath + "/publish", merchantToken, transition(campaign(current.path("campaignId").asLong())))
+                .andExpect(status().isOk()));
+        JsonNode pendingSelected = campaign(pending.path("campaignId").asLong());
+        String system = token("SYSTEM_ADMIN", null);
+        JsonNode original = read(get("/api/system/layouts/capacity-policy", system).andExpect(status().isOk()));
+        JsonNode revisionRows = storedLayoutRevisions();
+        JsonNode historyRows = storedCampaignHistory();
+        String storefront = "/api/storefront/" + jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId) + "/home";
+        JsonNode beforeReduction = read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk()));
+        JsonNode lowered = setPriorityCapacity(system, original, 1, 1);
+        JsonNode firstActive = read(get("/api/storefront/active-layout", adminToken).andExpect(status().isOk()));
+        try {
+            post(pendingPath + "/publish", merchantToken, transition(pendingSelected))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+            assertEquals(beforeReduction, read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk())));
+            assertEquals(previous.path("campaignId").asLong(), firstActive.at("/campaign/campaignId").asLong());
+            assertEquals(revisionRows, storedLayoutRevisions());
+            assertEquals(report, read(get(reportPath, merchantToken).andExpect(status().isOk())));
+            assertEquals(historyRows, storedCampaignHistory());
+        } finally {
+            restorePriorityCapacity(system, original, lowered);
+        }
+
+        JsonNode pendingPublished = read(post(pendingPath + "/publish", merchantToken, transition(pendingSelected))
+                .andExpect(status().isOk()));
+        JsonNode currentActive = read(post(currentPath + "/activate", adminToken, transition(currentPublished))
+                .andExpect(status().isOk()));
+        JsonNode currentStorefront = read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk()));
+        JsonNode currentHistory = storedCampaignHistory();
+        JsonNode lastPolicy = read(get("/api/system/layouts/capacity-policy", system).andExpect(status().isOk()));
+        JsonNode reducedAgain = setPriorityCapacity(system, lastPolicy, 1, 1);
+        try {
+            post(pendingPath + "/activate", adminToken, transition(pendingPublished))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+            post(currentPath + "/rollback", adminToken, transition(currentActive))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+            assertEquals(currentStorefront, read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk())));
+            assertEquals(current.path("campaignId").asLong(),
+                    read(get("/api/storefront/active-layout", adminToken).andExpect(status().isOk())).at("/campaign/campaignId").asLong());
+            assertEquals("PUBLISHED", campaign(pending.path("campaignId").asLong()).path("status").asText());
+            assertEquals(revisionRows, storedLayoutRevisions());
+            assertEquals(report, read(get(reportPath, merchantToken).andExpect(status().isOk())));
+            assertEquals(currentHistory, storedCampaignHistory());
+        } finally {
+            restorePriorityCapacity(system, lastPolicy, reducedAgain);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {7, 12})
+    void rollbackKeepsFrozenPromotionAfterLivePriceAndCostChangeAcrossStorefrontCartAndCheckout(int currentPrice) throws Exception {
+        int product = products.get(0);
+        int alternative = products.get(1);
+        int expired = products.get(2);
+        jdbc.update("UPDATE product SET cost_price=9 WHERE store_id=? AND product_id=?", storeId, product);
+        JsonNode prior = createPriorityAnalysisCampaign();
+        String priorPath = campaignPath(prior);
+        long layoutA = prior.path("layoutAId").asLong();
+        long layoutB = prior.path("layoutBId").asLong();
+        savePromotions("/api/layouts/" + layoutB, 1, alternative);
+        selectReadyPriorityLayout(prior, "A", product, expired);
+        JsonNode frozenOffer = createProductPromotion(prior.path("campaignId").asLong(), layoutA, product, "20.00");
+        createProductPromotion(prior.path("campaignId").asLong(), layoutB, alternative, "50.00");
+        Instant now = Instant.now();
+        post(priorPath + "/promotions", merchantToken, json.writeValueAsString(java.util.Map.of(
+                "type", "PRODUCT", "productId", expired, "layoutId", layoutA, "blockNo", 2,
+                "discountType", "PERCENT", "discountValue", 15, "startsAt", now.minusSeconds(120).toString(),
+                "endsAt", now.minusSeconds(60).toString(), "allowBelowCost", false)))
+                .andExpect(status().isCreated());
+        JsonNode published = read(post(priorPath + "/publish", merchantToken, transition(campaign(prior.path("campaignId").asLong())))
+                .andExpect(status().isOk()));
+        post(priorPath + "/activate", adminToken, json.writeValueAsString(java.util.Map.of(
+                "expectedVersion", published.path("version").asLong(), "confirmBelowCost", true)))
+                .andExpect(status().isOk());
+        String frozenPath = priorPath + "/promotions/" + frozenOffer.path("promotionId").asLong();
+        JsonNode frozen = read(get(frozenPath, adminToken).andExpect(status().isOk()));
+        assertEquals(9, frozen.path("referenceCost").asInt());
+        assertEquals(10, frozen.path("referencePrice").asInt());
+        assertEquals(8, frozen.path("finalPrice").asInt());
+        assertEquals(adminUserId, frozen.path("approvedBy").asInt());
+
+        JsonNode replacement = createPriorityAnalysisCampaign();
+        String replacementPath = campaignPath(replacement);
+        JsonNode replacementSelected = selectReadyPriorityLayout(replacement, "A", alternative);
+        JsonNode replacementPublished = read(post(replacementPath + "/publish", merchantToken, transition(replacementSelected))
+                .andExpect(status().isOk()));
+        JsonNode activeReplacement = read(post(replacementPath + "/activate", adminToken, transition(replacementPublished))
+                .andExpect(status().isOk()));
+        put("/api/products/" + product, adminToken, """
+                {"name":"Layout product 1","categoryId":null,"unit":"each","requiresExpiry":false,
+                 "sellingPrice":%d,"costPrice":%d,"status":"ACTIVE","confirmSimilarName":true}
+                """.formatted(currentPrice, currentPrice - 1)).andExpect(status().isOk());
+
+        post(replacementPath + "/rollback", adminToken, transition(activeReplacement))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.campaign.campaignId").value(prior.path("campaignId").asLong()));
+        assertEquals(frozen, read(get(frozenPath, adminToken).andExpect(status().isOk())));
+        String slug = jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId);
+        String storefront = "/api/storefront/" + slug;
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront + "/products/" + product))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(currentPrice))
+                .andExpect(jsonPath("$.promotion.promotionalPrice").value(8));
+        for (int excluded : List.of(alternative, expired)) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront + "/products/" + excluded))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.promotion").doesNotExist());
+        }
+        String customer = token("END_CUSTOMER", null);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(storefront + "/cart/items")
+                .header("Authorization", bearer(customer)).header("If-Match", "\"0\"")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"productId\":" + product + ",\"quantity\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value(16));
+        JsonNode quote = read(post(storefront + "/checkout/quotes", customer, "{}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(16)));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(storefront + "/checkout/orders")
+                .header("Authorization", bearer(customer)).header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quoteId\":" + quote.path("quoteId").asLong() + "}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(16));
+    }
+
+    private JsonNode storedLayoutRevisions() {
+        return json.valueToTree(jdbc.queryForList("""
+                SELECT * FROM storefront_layout_revision WHERE store_id=? ORDER BY layout_id,version
+                """, storeId));
+    }
+
+    private JsonNode storedCampaignHistory() {
+        return json.valueToTree(jdbc.queryForList("""
+                SELECT * FROM campaign_history WHERE store_id=? ORDER BY history_id
+                """, storeId));
+    }
+
+    private JsonNode createPriorityAnalysisCampaign() throws Exception {
+        return read(post("/api/campaigns/priority", merchantToken, json.writeValueAsString(java.util.Map.of(
+                "name", "Priority " + UUID.randomUUID(), "source", "ANALYSIS", "priorityMode", "COMBINED",
+                "miningRunId", runId, "recommendationIds", List.of()))).andExpect(status().isCreated()));
+    }
+
+    private JsonNode savePromotions(String layoutPath, long version, int... ids) throws Exception {
+        String[] zones = new String[ids.length];
+        java.util.Arrays.fill(zones, "PROMOTION");
+        int[] positions = java.util.stream.IntStream.rangeClosed(1, ids.length).toArray();
+        return read(put(layoutPath + "/placements", merchantToken,
+                placementRequest(version, ids, zones, positions, positions, new Long[ids.length]))
+                .andExpect(status().isOk()));
+    }
+
+    private JsonNode selectReadyPriorityLayout(JsonNode campaign, String role, int... ids) throws Exception {
+        String layoutPath = "/api/layouts/" + campaign.path("layout" + role + "Id").asLong();
+        JsonNode saved = savePromotions(layoutPath, 1, ids);
+        post(layoutPath + "/ready", merchantToken, transition(saved)).andExpect(status().isOk());
+        return read(put(campaignPath(campaign) + "/decision", merchantToken,
+                "{\"expectedVersion\":" + campaign.path("version").asLong()
+                        + ",\"decision\":\"" + ("A".equals(role) ? "KEEP_A" : "CHOOSE_B") + "\"}").andExpect(status().isOk()));
+    }
+
+    private JsonNode setPriorityCapacity(String system, JsonNode previous, int total, int promotions) throws Exception {
+        var sections = ((com.fasterxml.jackson.databind.node.ObjectNode) previous.get("sections")).deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) sections.get("PROMOTION")).put("maxPlacements", promotions);
+        return replacePriorityCapacity(system, previous.path("version").asLong(), total, sections);
+    }
+
+    private void restorePriorityCapacity(String system, JsonNode original, JsonNode lowered) throws Exception {
+        replacePriorityCapacity(system, lowered.path("version").asLong(), original.path("totalPlacements").asInt(),
+                original.get("sections"));
+    }
+
+    private JsonNode replacePriorityCapacity(String system, long expectedVersion, int total, JsonNode sections) throws Exception {
+        return read(put("/api/system/layouts/capacity-policy", system, json.writeValueAsString(java.util.Map.of(
+                "expectedVersion", expectedVersion, "totalPlacements", total, "sections", sections)))
+                .andExpect(status().isOk()));
+    }
+
+    private static String campaignPath(JsonNode campaign) {
+        return "/api/campaigns/" + campaign.path("campaignId").asLong();
+    }
+
+    private static String transition(JsonNode row) {
+        return "{\"expectedVersion\":" + row.path("version").asLong() + "}";
+    }
+
+    @Test
     void incompleteBundleSavesButCannotEnterLifecycleAndDoesNotBlockLayoutA() throws Exception {
         JsonNode created = createCampaign(List.of());
         long campaignId = created.path("campaignId").asLong();

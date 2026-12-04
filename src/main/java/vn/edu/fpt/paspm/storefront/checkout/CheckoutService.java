@@ -568,13 +568,14 @@ public class CheckoutService {
                 tierQuantity++;
             }
             BigDecimal actual = new BigDecimal(unitCents, 2);
-            BigDecimal discount = standardPrice.subtract(actual).multiply(BigDecimal.valueOf(tierQuantity));
-            if (discount.signum() < 0) throw new ApiException(409, "Discount allocation exceeds standard price");
+            // A restored frozen offer may exceed the current catalogue price.
+            BigDecimal reference = standardPrice.max(actual);
+            BigDecimal discount = reference.subtract(actual).multiply(BigDecimal.valueOf(tierQuantity));
             jdbc.update("""
                     INSERT INTO customer_order_item(store_id,order_id,product_id,product_name,quantity,
                         unit_price,actual_unit_price,unit_cost,discount_amount,line_total)
                     VALUES (?,?,?,?,?,?,?,?,?,?)
-                    """, storeId, orderId, productId, name, tierQuantity, standardPrice, actual, cost,
+                    """, storeId, orderId, productId, name, tierQuantity, reference, actual, cost,
                     discount, actual.multiply(BigDecimal.valueOf(tierQuantity)));
             offset += tierQuantity;
         }

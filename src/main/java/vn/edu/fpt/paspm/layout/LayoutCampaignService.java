@@ -343,8 +343,6 @@ public class LayoutCampaignService {
             validatePlacements(jwt, store, layout.snapshotId(), campaign.sourceMiningRunId(), request.placements());
             requireCapacity(rules.capacityErrorsForPlacements(request.placements()));
         } else {
-            requireCapacity(capacities.current().violations(request.placements().stream()
-                    .map(row -> new LayoutCapacityPolicy.Placement(row.zone(), row.blockNo())).toList()));
             validatePriorityPlacements(jwt, campaign, layout, request.placements());
             previousEvidence = repository.priorityEvidence(layout);
             freshEvidence = priorityEvidenceForSave(campaign, request.placements(), placementIds, previousEvidence);
