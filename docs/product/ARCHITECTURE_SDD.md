@@ -364,3 +364,8 @@ After V26 there are **100 foreign-key constraints** (59 in V1–V19, plus 2 in V
 ### Phase 4 Storefront interaction persistence
 
 V41 extends the existing `storefront_event` table. CLICK and ADD_TO_CART_CLICK add a unique interaction UUID and block type, with optional Product and placement position. The existing composite Store, Campaign, Layout and revision relationships apply. Legacy cart event rows retain their original type, scope and occurrence time. API requests are checked using the scoped rendered placement. A Store row lock serializes eligibility with lifecycle transitions and a unique database key enforces retry safety across concurrent processes. F11 still selects successful BUNDLE_ADDED events exclusively.
+
+
+### Phase 6 analytics read model
+
+The F11 service reconstructs half-open ACTIVE intervals from `campaign_history` and groups accepted `storefront_event` interaction rows by their original Campaign and block type. F12 successful settlement, completion and `manual_refund` evidence determine recognized net Store revenue. No migration is required. Coverage is bounded by successful V34/V41 installation and the available lifecycle evidence.

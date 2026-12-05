@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-12-05 — Phase 6 Campaign Analytics
+
+- Add `GET /api/dashboard/campaigns/{campaignId}/analytics` for same-Store staff. It separates confirmed F12 revenue in verified active intervals from persisted Phase 4 interactions. Independent coverage states preserve unavailable history. Existing dashboard reads and response shapes are unchanged.
+- OpenAPI grows from 146 paths / 182 operations to **147 paths / 183 operations**. [F11 API](F11_DASHBOARD_API.md) · [Phase 6 revenue decision](../decisions/2026-12-05/DEC-20261205-02-phase6-campaign-analytics.md).
+
 ## 2026-12-05 — Phase 4 Storefront recommendation interactions
 
 - Add `POST /api/storefront/{storeSlug}/interactions` and optional `HomePlacement.interactionKey` for eligible recommendation blocks. Guest and End-Customer interactions use the same durable UUID and exact revision checks. F10/F11 bundle success remains unchanged.

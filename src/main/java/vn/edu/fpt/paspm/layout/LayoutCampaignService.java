@@ -734,7 +734,7 @@ public class LayoutCampaignService {
         repository.transitionCampaign(store, previous.id(), previous.version(), CampaignStatus.ENDED,
                 CampaignStatus.ACTIVE, actor);
         repository.history(store, previous.id(), CampaignStatus.ENDED.name(), CampaignStatus.ACTIVE,
-                actor, current.id(), Map.of("rollbackFrom", current.id()));
+                actor, current.id(), Map.of("rollbackFrom", current.id(), "selectedLayoutId", previous.selectedLayoutId()));
         return activeLayout(jwt);
     }
 

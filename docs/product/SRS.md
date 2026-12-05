@@ -472,3 +472,8 @@ Update Report 3 using the template layout, changing content only.
 ### Phase 4 — Storefront recommendation interactions
 
 The approved [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-storefront-interactions.md) permits Guest and End-Customer click intent for BANNER, BUNDLE, CROSS_SELL and FBT. CLICK and ADD_TO_CART_CLICK counts are independent from F10 successful bundle actions. Reject new stale contexts and preserve accepted events and their timestamps on identical delivery retries. Storefront interaction tracking is independent of sign-in, navigation and cart or checkout success.
+
+
+### Phase 6 Campaign Analytics
+
+[DEC-20261205-02](../decisions/2026-12-05/DEC-20261205-02-phase6-campaign-analytics.md) adds Store revenue during verified active periods, completed paid order count and persisted recommendation interactions to F11. Store Admin and Merchandiser view their own campaigns, including operational campaigns without an Analysis. Preserve the distinction between incomplete data, actual revenue, simulated comparison and click intent.

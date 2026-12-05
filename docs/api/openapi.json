@@ -34,6 +34,60 @@
     }
   ],
   "paths": {
+    "/api/dashboard/campaigns/{campaignId}/analytics": {
+      "get": {
+        "tags": [
+          "F11 Retail Performance Dashboard"
+        ],
+        "summary": "Read own-Store revenue and interactions during a campaign",
+        "operationId": "getCampaignAnalytics",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAnalytics"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
     "/api/products/{id}/image": {
       "post": {
         "tags": [
@@ -11006,6 +11060,157 @@
   },
   "components": {
     "schemas": {
+      "ActivationInterval": {
+        "type": "object",
+        "properties": {
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "layoutId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "CampaignAnalytics": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "selectedLayoutId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivationInterval"
+            }
+          },
+          "historyCoverage": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ]
+          },
+          "revenueCoverage": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ]
+          },
+          "interactionCoverage": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ]
+          },
+          "storeRevenue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completedPaidOrders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "totalClicks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "totalAddToCartClicks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "dailyRevenue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyRevenue"
+            }
+          },
+          "interactionBreakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InteractionBreakdown"
+            }
+          }
+        }
+      },
+      "DailyRevenue": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "revenue": {
+            "type": "number"
+          }
+        }
+      },
+      "InteractionBreakdown": {
+        "type": "object",
+        "properties": {
+          "blockType": {
+            "type": "string",
+            "enum": [
+              "BANNER",
+              "BUNDLE",
+              "CROSS_SELL",
+              "FBT"
+            ]
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "addToCartClicks": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Highlight": {
         "type": "object",
         "properties": {

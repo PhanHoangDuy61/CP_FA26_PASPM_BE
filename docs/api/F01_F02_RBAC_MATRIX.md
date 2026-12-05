@@ -128,6 +128,8 @@ Derived from controller `@PreAuthorize`, `SecurityConfig`, `StoreScope`, and fea
 | F09 public Product list/detail | GET `/api/storefront/{storeSlug}/products[/{productId}]` | Public; only ACTIVE, non-deleted Products of that ACTIVE Store | Public | Public | Public |
 | F09 recommendation interaction | POST `/api/storefront/{storeSlug}/interactions` | Forbidden | Forbidden | Forbidden | Allowed, including Guest; foreign signed context → 404 |
 
+| F11 Campaign Analytics | GET `/api/dashboard/campaigns/{campaignId}/analytics` | Forbidden | Allowed, own Store | Allowed, own Store | Forbidden |
+
 ## Authorization details
 
 Role is global to the account; `STORE_ADMIN` and `MERCHANDISER` have a `store_id`, while `SYSTEM_ADMIN` and `END_CUSTOMER` are global/no Store. Store Admin and Merchandiser assignment requires an existing Store. System Admin and End Customer assignment requires no Store. Public self-registration accepts only email and always creates `END_CUSTOMER`; request fields such as `roleCode` are rejected as unknown. System Admin can invite privileged roles and assign roles/Stores through protected user management endpoints.
