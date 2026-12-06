@@ -54,10 +54,30 @@ Reconciliation is audit-only. Resolving a webhook event records the operator, ti
 
 ## SePay webhook
 
-`POST /api/webhooks/sepay` does not use a customer JWT. It is fail-closed until the actual SePay account's payload, authentication scheme and response contract have been verified and configured. No provider payload/header format is assumed by this contract:
+`POST /api/webhooks/sepay` is a server-to-server JSON endpoint. It does not use a customer JWT. The verified Test Mode adapter accepts SePay's JSON payload and HMAC-SHA256 authentication only; other content types/authentication modes are not accepted.
 
-- HMAC-SHA256 is preferred when the supplied SePay account supports it; otherwise use the strongest authentication that account supports. Configure secrets through environment variables only and compare credentials in constant time.
-- If provider authentication or a verified adapter contract is not configured, the endpoint fails closed with 503. Authentication failures are rejected and never persisted as successful events. Secrets and raw webhook bodies are never logged.
+SePay sends `X-SePay-Timestamp` (Unix seconds) and `X-SePay-Signature: sha256={hex}`. The signature is HMAC-SHA256 over `{timestamp}.{raw HTTP body}` using the Test Mode webhook secret. The timestamp must be within five minutes of server time. Compare signatures in constant time. Configure the secret only through the `SEPAY_WEBHOOK_SECRET` environment variable; an absent/blank secret fails closed with 503. Missing, stale or invalid authentication returns 401 and is never persisted.
+
+The verified JSON fields are `id` (positive SePay transaction integer), `gateway`, `transactionDate` (`yyyy-MM-dd HH:mm:ss`), `accountNumber`, `transferType` (`in`/`out`), and positive integer `transferAmount` in VND. `content` and `code` are used to find the backend-generated F12 transfer reference; `referenceCode` is the bank reference and is not treated as an order reference. The adapter rejects malformed fields and unknown properties. For example, with synthetic values:
+
+```json
+{
+  "id": 70001,
+  "gateway": "MBBank",
+  "transactionDate": "2026-12-04 21:33:41",
+  "accountNumber": "12345001",
+  "subAccount": "",
+  "code": "PAY123",
+  "content": "Transfer F12-123-ABCDEF12",
+  "transferType": "in",
+  "description": "Transfer F12-123-ABCDEF12",
+  "transferAmount": 200000,
+  "accumulated": 0,
+  "referenceCode": "BANK-REF-001"
+}
+```
+
+Only an exact backend-generated attempt reference in `code` or as a complete token in `content` can match an attempt. Arbitrary content, `description`, `referenceCode`, or payload-supplied Store/order IDs cannot select or alter an order. The adapter hashes but never stores/logs the raw body.
 
 The adapter records a durable event before acknowledging it. Provider transaction IDs are unique. A repeated callback returns the original accepted result and cannot consume inventory twice. Processing is a bounded database transaction with no outbound provider call.
 
@@ -65,7 +85,7 @@ Automatic payment confirmation requires all of: incoming transfer; exact Store r
 
 Wrong account, outgoing transfer, wrong/missing reference, short/overpayment, multiple transfers and callbacks received after the reservation expires become `MANUAL_REVIEW`. They do not set PAID and do not deduct inventory. A payment received after expiry remains a manual case even if its provider transaction timestamp is earlier.
 
-Webhook success is acknowledged using the verified provider's required response, only after the event transaction commits. Provider account type, actual SePay webhook schema/auth headers, sandbox access, bank connectivity and VA API availability must be verified with the account owner before production readiness is claimed. Use the test-webhook facility before any live transfer when no sandbox exists. This contract does not claim that a real VA has been provisioned.
+For a valid, safely recorded callback—including a reconciliation event—the endpoint responds HTTP 200 with `{"success":true}` only after the database transaction commits. This matches SePay's current non-OAuth webhook acknowledgement contract. Payload/authentication contract verification was performed for Test Mode; no real bank transfer, production credential, live connectivity or VA provisioning is claimed.
 
 ## State machines
 
@@ -116,9 +136,10 @@ Order fulfillment and payment state are separate fields. Terminal order, payment
 | Status | Meaning |
 |---|---|
 | 400 | Invalid strict JSON, field, amount, version, page or idempotency key |
-| 401 / 403 | Missing/invalid JWT or role denied |
+| 401 | Missing/invalid JWT or SePay HMAC authentication |
+| 403 | Role denied |
 | 404 | Unknown or foreign Store/order/event |
 | 409 | `CHECKOUT_QUOTE_STALE`, `INSUFFICIENT_SELLABLE_STOCK`, `ZERO_TOTAL_NOT_PAYABLE`, `ORDER_VERSION_CONFLICT`, `ORDER_NOT_CANCELLABLE`, `PAYMENT_REVIEW_REQUIRED`, or idempotency conflict |
-| 503 | Store payment account or webhook authentication is not configured |
+| 503 | Store payment account or `SEPAY_WEBHOOK_SECRET` is not configured |
 
 Do not log account numbers, webhook contents, HMAC/API keys, customer details, QR data or payment references. Return only customer/order fields required by the caller's role.

@@ -79,7 +79,7 @@ UC03 and UC22 were removed earlier, and their numbers are not reused.
 | 33 | Select Store | SA | F05 | DONE | The picker lists ACTIVE Stores by default (DEC-20261123-01) |
 | 34 | Manage Stores | SA | F01 | DONE (branch) | Create, edit (slug included), deactivate/reactivate, icon/banner; no delete (DEC-20261123-01) |
 | 35 | Manage own Store profile | Store Admin; Merch (view) | F01 | DONE (branch) | Store Admin edits address, phone, icon, banner |
-| 36 | Checkout, orders & bank transfer | End Customer; Store Admin; Merchandiser; System Admin | F12 | IMPLEMENTED (provider adapter NOT_READY) | Server quote/order/reservation and staff operations; SePay HTTP adapter remains fail-closed pending verified account contract |
+| 36 | Checkout, orders & bank transfer | End Customer; Store Admin; Merchandiser; System Admin | F12 | IMPLEMENTED (Test Mode HMAC adapter; live readiness NOT_READY) | Server quote/order/reservation and staff operations; webhook remains fail-closed if its environment secret is absent |
 
 Missing UC numbers:
 - **Manage Seasons** is covered inside UC09.
@@ -268,7 +268,7 @@ See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contra
 - FR-12.5: Only a unique, verified incoming transfer matching the Store receiving account, order attempt reference and exact amount while the hold is active can confirm payment and consume reservation allocations once. Under/over/multiple/outgoing/wrong-account/wrong-reference/late transfers require manual review; they never automatically mark PAID or refund.
 - FR-12.6: A single F04 `COMPLETED` sale is created in the same transaction when Store Admin confirms order `COMPLETED`, using actual discounted unit-price tiers. No historical F04/F03/F05/report data is rewritten. F03 consolidates same-Product F12 rows with exact summed margin; eligibility remains limited to COMPLETED rows with unit price at least unit cost.
 - FR-12.7: Store Admin configures one receiving account per Store. Store Admin records manual refund audit rows; automated refunds are outside MVP. Store Admin reconciles Store-attributed webhook exceptions; System Admin reconciles events that cannot be mapped to a Store. Reconciliation is audit-only and cannot set PAID.
-- FR-12.8: The SePay public adapter is fail-closed until actual account type, payload, authentication and response contract are verified. HMAC-SHA256 is preferred when the supplied account supports it; otherwise use its strongest configured authentication. Use test webhook before live transfer when no sandbox exists. No live transaction is authorized by this SRS.
+- FR-12.8: The verified Test Mode adapter accepts the confirmed SePay JSON payload with HMAC-SHA256 over `{timestamp}.{raw body}`, using `X-SePay-Timestamp` and `X-SePay-Signature`; the timestamp window is five minutes. It fails closed when `SEPAY_WEBHOOK_SECRET` is absent and does not accept other authentication modes. A valid safely-recorded callback is acknowledged with HTTP 200 and `{"success":true}` after commit. Live account readiness, transfer and VA provisioning are not established or authorized by this SRS.
 
 See [F12 API](../api/F12_CHECKOUT_PAYMENT_API.md), [F12 handoff](../frontend_handoff/F12_HANDOFF.md), [F12 feature](../features/F12/README.md) and [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
 

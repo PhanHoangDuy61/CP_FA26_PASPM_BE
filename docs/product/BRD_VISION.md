@@ -107,14 +107,14 @@ Workflow ownership (Review 2):
 | F09 | Storefront: homepage, product detail, bundles | **Backend MVP** (Duy Phan, branch `Duy/Feature/F09_Storefront`, 2026-11-21) merged with `dev` through `Khoi/merge/f09-storefront-be` (V29; public = Store ACTIVE, DEC-20261125-04). Related products and the frontend storefront are still open |
 | F10 | Bundle Cart | Implemented on `dev`. Whole-bundle action adds eligible components to ordinary Product lines, with current price, stock validation, If-Match and discounts for complete per-add groups (DEC-20261125-06, amended by DEC-20261129-01). Cart remains an estimate; checkout is separate F12. |
 | F11 | Retail Performance Dashboard | **Backend implemented on the stacked F11 branch.** Same-Store dashboard for STORE_ADMIN and MERCHANDISER with frozen snapshot utility, saved simulated A/B including priority coverage, and bundle add counts by origin plus actual units added (DEC-20261125-06). |
-| F12 | Checkout, orders & SePay transfer | Backend quote/order/reservation, staff progress, refund audit and reconciliation implemented on `Duy/feat/f12-sepay-checkout`. Provider HTTP adapter remains fail-closed until SePay account/payload/auth/response details are verified. No live transfer tested. |
+| F12 | Checkout, orders & SePay transfer | Backend quote/order/reservation, staff progress, refund audit, reconciliation and the confirmed Test Mode HMAC webhook adapter are implemented. The adapter fails closed without `SEPAY_WEBHOOK_SECRET`. No live transfer tested. |
 
 ### 6.2 Out of scope
 
 - Shipping/delivery address, subscription and billing. Checkout, order and payment MVP are F12.
 - Demand forecasting, physical shelf-coordinate optimisation, ML personalisation.
 - A new mining algorithm.
-- Live POS, external transaction ingestion APIs and polling. F04 sales ingestion remains file-based; F12 payment webhooks are separate and remain fail-closed until provider verification.
+- Live POS, external transaction ingestion APIs and polling. F04 sales ingestion remains file-based; F12 payment webhooks are separate. The confirmed Test Mode HMAC adapter does not establish production/live readiness.
 - Production deployment to a retailer. A Linux Docker staging environment is planned, but no staging environment exists yet.
 - Native mobile apps. The web client is responsive.
 - Real-user A/B testing. All A/B results are simulated and labelled as such.
@@ -225,7 +225,7 @@ Quantitative targets are **TBD**: no response-time, throughput or availability t
 | Reports 1–4 and diagrams drift from code | This document set plus the record of changes; update the reports before Review 3 (**TBD**) |
 | The FoodMart dataset uses its own product codes (`FOODMART-xxxx`) while the backend generates SKUs (DEC-20261119-07) | The demo seed creates each product as `FoodMart Item NNNN`, reads back the server SKU, writes `mapping.csv` and imports CSV copies whose `sku` column holds the server SKUs; the original files are unchanged (ROC-20261125-004). Databases seeded before 2026-11-20 keep their `FOODMART-xxxx` SKUs with no migration; their products can be edited normally because updates never touch the SKU |
 | Frontend uses removed APIs or fields | Breaking-change list #15–#18 in the frontend handoff |
-| F09–F12 are not fully specified | F09/F10 MVP and the 2026-11-29 promotion supplement are recorded; related products and frontend storefront remain open. F12 checkout contracts are recorded, but actual SePay account integration remains NOT_READY pending provider verification. F11 remains its MVP scope in DEC-20261125-06 |
+| F09–F12 are not fully specified | F09/F10 MVP and the 2026-11-29 promotion supplement are recorded; related products and frontend storefront remain open. F12 checkout contracts and the confirmed Test Mode HMAC adapter are recorded; live SePay readiness remains NOT_READY. F11 remains its MVP scope in DEC-20261125-06 |
 | CI repository variable `PASPM_CI_SPMF_ARTIFACT_URL` missing (recorded 2026-11-16; on PR #28 the `integration` job failed for this reason on 2026-11-25; current value UNVERIFIED in dev's record) | Since DEC-20261125-03 the approved URL is the Release asset `spmf-2.67a`; the owner creates the Release and sets the variable; repo admin to configure it |
 
 ## 12. Open questions (ask the owner)
