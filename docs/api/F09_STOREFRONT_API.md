@@ -115,7 +115,7 @@ An eligible placement in `home.zones[].placements[]` carries an optional opaque 
 ```
 
 - `interactionId` is a canonical lowercase UUID. Each deliberate action uses a new UUID. A transport retry uses exactly the same payload.
-- `eventType` is `CLICK` or `ADD_TO_CART_CLICK`. The latter records intent, including a Guest's sign-in-required add. Product actions provide the visible Product ID. Bundle details and group-add omit it. The Banner supports its existing Product/CTA clicks.
+- `eventType` is `CLICK` or `ADD_TO_CART_CLICK`. The latter records intent, including a Guest's sign-in-required add. Product actions provide the visible Product ID. Bundle details and group-add omit it. A Banner Product/CTA click carries its signed context into Product Detail, where an eligible add action records Banner add intent while that context is valid.
 - The Backend derives and validates the actual scope and placement. The request provides no Store ID, Campaign ID, type, time, cart ID or actor identity. A group click has one event regardless of the number of Products.
 - 204 means recorded or an identical retry. 400 means invalid fields or an unsupported action. 404 means invalid, unavailable or foreign scope. 409 `STOREFRONT_INTERACTION_STALE` means the referenced context is no longer active for a new event. 409 `STOREFRONT_INTERACTION_CONFLICT` means the existing identity has different immutable content. 429 means the temporary server rate limit was reached.
 - Identical accepted retries succeed after a campaign switch. Event timestamps remain server-generated and unchanged. The rate limiter is per Backend instance and uses a temporary address bucket separate from persisted events.

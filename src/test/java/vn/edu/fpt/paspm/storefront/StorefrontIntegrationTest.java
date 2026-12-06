@@ -51,6 +51,7 @@ class StorefrontIntegrationTest {
     @Autowired vn.edu.fpt.paspm.auth.AuthService auth;
     @Autowired ObjectMapper json;
     @Autowired StorefrontRepository storefronts;
+    @Autowired InteractionKeys interactionKeys;
     @Autowired ProductRepository products;
     @MockitoSpyBean JdbcTemplate jdbcSpy;
 
@@ -558,6 +559,36 @@ class StorefrontIntegrationTest {
     }
 
     @Test
+    void bannerAddRejectsSignedForeignAndStaleContexts() throws Exception {
+        int store = store("Banner context " + UUID.randomUUID(), true);
+        int foreign = store("Foreign banner " + UUID.randomUUID(), true);
+        int actor = user("MERCHANDISER", store);
+        int snapshot = snapshot(store, actor);
+        int productId = product(store, "Banner product", false, "ACTIVE", null, null);
+        batch(productId, 4, "ACTIVE", null);
+        long rec = recommendation(store, snapshot, actor, "BANNER", List.of(productId), true);
+        long layout = activeBundleLayout(store, snapshot, actor, List.of("BANNER"), List.of(rec), List.of(List.of(productId)));
+        long campaign = jdbc.queryForObject("SELECT campaign_id FROM storefront_layout WHERE layout_id=?", Long.class, layout);
+        String path = "/api/storefront/" + slug(store) + "/interactions";
+        var type = InteractionKeys.BlockType.BANNER;
+        var invalid = List.of(
+                new InteractionKeys.Context(foreign, campaign, layout, 1, type, 1),
+                new InteractionKeys.Context(store, campaign + 1000, layout, 1, type, 1),
+                new InteractionKeys.Context(store, campaign, layout + 1000, 1, type, 1),
+                new InteractionKeys.Context(store, campaign, layout, 999, type, 1),
+                new InteractionKeys.Context(store, campaign, layout, 1, type, 999));
+        for (int i = 0; i < invalid.size(); i++) {
+            var event = java.util.Map.of("interactionId", UUID.randomUUID().toString(),
+                    "eventType", "ADD_TO_CART_CLICK", "interactionKey", interactionKeys.issue(invalid.get(i)),
+                    "productId", productId);
+            var result = mvc.perform(post(path).contentType("application/json").content(json.writeValueAsString(event)));
+            if (i == 0 || i == 4) result.andExpect(status().isNotFound());
+            else result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOREFRONT_INTERACTION_STALE"));
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=?", Integer.class, store));
+    }
+
+    @Test
     void guestGroupIntentConcurrentRetryAndProductReuseKeepImmutableContext() throws Exception {
         int store = store("Group intent " + UUID.randomUUID(), true);
         int actor = user("MERCHANDISER", store);
@@ -609,6 +640,13 @@ class StorefrontIntegrationTest {
                 ORDER BY block_type
                 """,String.class,store,reused));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=? AND event_type='BUNDLE_ADDED'",Integer.class,store));
+
+        var bannerAdd = java.util.Map.of("interactionId",UUID.randomUUID().toString(),
+                "eventType","ADD_TO_CART_CLICK","interactionKey",keys.get("BANNER"),"productId",reused);
+        mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(bannerAdd)))
+                .andExpect(status().isNoContent());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE interaction_id=? AND block_type='BANNER'",
+                Integer.class, bannerAdd.get("interactionId")));
 
         var conflict = java.util.Map.of("interactionId",groupId,"eventType","CLICK","interactionKey",keys.get("BANNER"),"productId",reused);
         mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(conflict)))

@@ -73,8 +73,7 @@ class StorefrontInteractions {
         if (product == null && context.type() != BlockType.BUNDLE) {
             throw new ApiException(400, "A Product is required for this recommendation action");
         }
-        if ("ADD_TO_CART_CLICK".equals(event.eventType()) && (context.type() == BlockType.BANNER
-                || (context.type() == BlockType.BUNDLE && product == null && placement.bundleKey() == null))) {
+        if ("ADD_TO_CART_CLICK".equals(event.eventType()) && context.type() == BlockType.BUNDLE && product == null && placement.bundleKey() == null) {
             throw new ApiException(400, "This recommendation action is unavailable");
         }
         if (product == null) return null;
