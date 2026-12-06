@@ -8,12 +8,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +38,7 @@ import vn.edu.fpt.paspm.utility.UtilityTimeZone;
         "spring.datasource.username=sa", "spring.datasource.password=", "spring.flyway.enabled=true",
         "paspm.jwt-secret=01234567890123456789012345678901",
         "paspm.otp-secret=test-only-otp-key-with-at-least-thirty-two-bytes",
+        "paspm.sepay.webhook-secret=test-only-sepay-webhook-secret",
         "paspm.bootstrap-email=", "paspm.bootstrap-password=",
         "paspm.layout.max-blocks-by-zone.BUNDLE=10", "paspm.layout.max-products-by-zone.BUNDLE=30",
         "paspm.layout.max-blocks-by-zone.CROSS_SELL=10", "paspm.layout.max-products-by-zone.CROSS_SELL=30",
@@ -52,6 +59,7 @@ class CartIntegrationTest {
     private int storeId;
     private String base;
     private String customer;
+    private String testAccountNumber;
 
     @BeforeEach
     void setUp() {
@@ -59,6 +67,7 @@ class CartIntegrationTest {
         storeId = store(slug, "ACTIVE");
         base = url(slug);
         customer = token("END_CUSTOMER", null);
+        testAccountNumber = "12345" + storeId;
     }
 
     @Test
@@ -621,6 +630,261 @@ class CartIntegrationTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_QUOTE_STALE"));
         assertEquals(0, count("customer_order"));
     }
+
+    @Test
+    void sepayWebhookSettlesOnlyAnAuthenticatedMatchingTransferWithoutJwtOrSale() throws Exception {
+        PaymentFixture payment = createPendingPayment();
+        String body = sepayPayload(70001, "in", "DT907167",
+                "Thanh toan don hang " + payment.transferReference(), 20, testAccountNumber);
+
+        mvc.perform(signedWebhook(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        assertEquals("PAID", jdbc.queryForObject(
+                "SELECT status FROM payment_attempt WHERE store_id=? AND order_id=?",
+                String.class, storeId, payment.orderId()));
+        assertEquals("CONFIRMED", jdbc.queryForObject(
+                "SELECT fulfillment_status FROM customer_order WHERE store_id=? AND order_id=?",
+                String.class, storeId, payment.orderId()));
+        assertEquals(18, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, payment.productId()));
+        assertEquals(0, count("sales_transaction"));
+
+        mvc.perform(signedWebhook(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        assertEquals(1, count("sepay_webhook_event"));
+        assertEquals(18, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, payment.productId()));
+        assertEquals(0, count("sales_transaction"));
+    }
+
+    @Test
+    void sepayWebhookRejectsMissingAndInvalidAuthenticationWithoutRecordingAnEvent() throws Exception {
+        PaymentFixture payment = createPendingPayment();
+        String body = sepayPayload(70002, "in", payment.transferReference(), payment.transferReference(),
+                20, testAccountNumber);
+
+        mvc.perform(post("/api/webhooks/sepay").contentType("application/json").content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(signedWebhook(body).header("X-SePay-Signature", "sha256=invalid"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(signedWebhook(body, Instant.now().minusSeconds(301).getEpochSecond()))
+                .andExpect(status().isUnauthorized());
+        assertEquals(0, count("sepay_webhook_event"));
+        assertEquals("UNPAID", jdbc.queryForObject(
+                "SELECT payment_status FROM customer_order WHERE store_id=? AND order_id=?",
+                String.class, storeId, payment.orderId()));
+    }
+
+    @Test
+    void sepayWebhookRejectsMalformedTimeAndUnknownPayloadFields() throws Exception {
+        PaymentFixture payment = createPendingPayment();
+        String valid = sepayPayload(70010, "in", "DT907167",
+                "Thanh toan don hang " + payment.transferReference(), 20, testAccountNumber);
+        String invalidTime = valid.replace("\"transactionDate\":\"", "\"transactionDate\":\"not-a-date");
+        mvc.perform(signedWebhook(invalidTime)).andExpect(status().isBadRequest());
+
+        String unknownField = valid.substring(0, valid.length() - 1) + ",\"orderId\":1}";
+        mvc.perform(signedWebhook(unknownField)).andExpect(status().isBadRequest());
+        assertEquals(0, count("sepay_webhook_event"));
+        assertEquals("UNPAID", orderPaymentStatus(payment.orderId()));
+    }
+
+    @Test
+    void sepayWebhookSendsOutgoingTransfersToReconciliationWithoutConsumingStock() throws Exception {
+        PaymentFixture payment = createPendingPayment();
+        String body = sepayPayload(70003, "out", payment.transferReference(), payment.transferReference(),
+                20, testAccountNumber);
+
+        mvc.perform(signedWebhook(body)).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+
+        assertEquals("MANUAL_REVIEW", jdbc.queryForObject(
+                "SELECT status FROM sepay_webhook_event WHERE provider_transaction_id='70003'", String.class));
+        assertEquals("REVIEW_REQUIRED", jdbc.queryForObject(
+                "SELECT payment_status FROM customer_order WHERE store_id=? AND order_id=?",
+                String.class, storeId, payment.orderId()));
+        assertEquals(20, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, payment.productId()));
+        assertEquals(0, count("sales_transaction"));
+    }
+
+    @Test
+    void sepayWebhookReconcilesMissingUnknownAndWrongAmountReferences() throws Exception {
+        PaymentFixture missing = createPendingPayment();
+        mvc.perform(signedWebhook(sepayPayload(70004, "in", null, "unrelated free text", 20, testAccountNumber)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        assertEquals("MANUAL_REVIEW", webhookStatus(70004));
+        assertEquals("UNPAID", orderPaymentStatus(missing.orderId()));
+
+        PaymentFixture unknown = createPendingPayment();
+        mvc.perform(signedWebhook(sepayPayload(70005, "in", "F12-999999-ABCDEF12",
+                        "F12-999999-ABCDEF12", 20, testAccountNumber)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        assertEquals("MANUAL_REVIEW", webhookStatus(70005));
+        assertEquals("UNPAID", orderPaymentStatus(unknown.orderId()));
+
+        PaymentFixture wrongAmount = createPendingPayment();
+        mvc.perform(signedWebhook(sepayPayload(70006, "in", wrongAmount.transferReference(),
+                        wrongAmount.transferReference(), 19, testAccountNumber)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        assertEquals("MANUAL_REVIEW", webhookStatus(70006));
+        assertEquals("REVIEW_REQUIRED", orderPaymentStatus(wrongAmount.orderId()));
+        assertEquals(20, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, wrongAmount.productId()));
+    }
+
+    @Test
+    void sepayWebhookReconcilesCancelledAndExpiredOrdersWithoutChangingTheirReservations() throws Exception {
+        PaymentFixture cancelled = createPendingPayment();
+        String checkoutUrl = base.substring(0, base.length() - "/cart".length()) + "/checkout";
+        mvc.perform(post(checkoutUrl + "/orders/" + cancelled.orderId() + "/cancel")
+                        .header("Authorization", "Bearer " + cancelled.customerToken())
+                        .header("Idempotency-Key", "cancelled-order"))
+                .andExpect(status().isOk());
+        mvc.perform(signedWebhook(sepayPayload(70007, "in", cancelled.transferReference(),
+                        cancelled.transferReference(), 20, testAccountNumber)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        assertEquals("CANCELLED", orderFulfillmentStatus(cancelled.orderId()));
+        assertEquals("REVIEW_REQUIRED", orderPaymentStatus(cancelled.orderId()));
+        assertEquals("RELEASED", reservationStatus(cancelled.orderId()));
+        assertEquals(20, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, cancelled.productId()));
+
+        PaymentFixture expired = createPendingPayment();
+        Instant past = Instant.now().minusSeconds(30);
+        jdbc.update("UPDATE customer_order SET expires_at=? WHERE store_id=? AND order_id=?",
+                java.sql.Timestamp.from(past), storeId, expired.orderId());
+        jdbc.update("UPDATE payment_attempt SET expires_at=? WHERE store_id=? AND order_id=?",
+                java.sql.Timestamp.from(past), storeId, expired.orderId());
+        jdbc.update("UPDATE inventory_reservation SET expires_at=? WHERE store_id=? AND order_id=?",
+                java.sql.Timestamp.from(past), storeId, expired.orderId());
+        mvc.perform(signedWebhook(sepayPayload(70008, "in", expired.transferReference(),
+                        expired.transferReference(), 20, testAccountNumber)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        assertEquals("EXPIRED", orderFulfillmentStatus(expired.orderId()));
+        assertEquals("REVIEW_REQUIRED", orderPaymentStatus(expired.orderId()));
+        assertEquals("EXPIRED", reservationStatus(expired.orderId()));
+        assertEquals(20, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, expired.productId()));
+    }
+
+    @Test
+    void simultaneousDuplicateSePayWebhooksSettleAndConsumeStockOnce() throws Exception {
+        PaymentFixture payment = createPendingPayment();
+        String body = sepayPayload(70009, "in", payment.transferReference(), payment.transferReference(),
+                20, testAccountNumber);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Integer> request = () -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Start gate timed out");
+                return mvc.perform(signedWebhook(body)).andReturn().getResponse().getStatus();
+            };
+            var first = executor.submit(request);
+            var second = executor.submit(request);
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            assertEquals(200, first.get(10, TimeUnit.SECONDS));
+            assertEquals(200, second.get(10, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+        assertEquals(1, count("sepay_webhook_event"));
+        assertEquals(18, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
+                Integer.class, payment.productId()));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM customer_order_status_history WHERE store_id=? AND order_id=?
+                """, Integer.class, storeId, payment.orderId()));
+        assertEquals(0, count("sales_transaction"));
+    }
+
+    private MockHttpServletRequestBuilder signedWebhook(String body) throws Exception {
+        return signedWebhook(body, Instant.now().getEpochSecond());
+    }
+
+    private MockHttpServletRequestBuilder signedWebhook(String body, long signedAt) throws Exception {
+        String timestamp = Long.toString(signedAt);
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("test-only-sepay-webhook-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] signature = mac.doFinal((timestamp + "." + body).getBytes(StandardCharsets.UTF_8));
+        return post("/api/webhooks/sepay").contentType("application/json").content(body)
+                .header("X-SePay-Timestamp", timestamp)
+                .header("X-SePay-Signature", "sha256=" + HexFormat.of().formatHex(signature));
+    }
+
+    private PaymentFixture createPendingPayment() throws Exception {
+        int productId = product(storeId, false);
+        batch(productId, 20, "ACTIVE", null);
+        String fixtureCustomer = token("END_CUSTOMER", null);
+        mvc.perform(post(base + "/items").header("Authorization", "Bearer " + fixtureCustomer)
+                        .header("If-Match", tag(0)).contentType("application/json").content(item(productId, 2)))
+                .andExpect(status().isOk());
+        String checkoutUrl = base.substring(0, base.length() - "/cart".length()) + "/checkout";
+        String quoteBody = mvc.perform(post(checkoutUrl + "/quotes")
+                        .header("Authorization", "Bearer " + fixtureCustomer))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
+        String orderBody = mvc.perform(post(checkoutUrl + "/orders")
+                        .header("Authorization", "Bearer " + fixtureCustomer)
+                        .header("Idempotency-Key", "webhook-order-" + UUID.randomUUID())
+                        .contentType("application/json").content("{\"quoteId\":" + quoteId + "}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = json.readTree(orderBody).path("orderId").asLong();
+
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM store_payment_account WHERE store_id=?",
+                Integer.class, storeId) == 0) {
+            jdbc.update("""
+                    INSERT INTO store_payment_account(store_id,bank_code,account_number,account_name)
+                    VALUES (?,?,?,?)
+                    """, storeId, "MBBank", testAccountNumber, "Synthetic Test Account");
+        }
+        mvc.perform(post(checkoutUrl + "/orders/" + orderId + "/payment-attempts")
+                        .header("Authorization", "Bearer " + fixtureCustomer)
+                        .header("Idempotency-Key", "webhook-attempt-" + UUID.randomUUID()))
+                .andExpect(status().isCreated());
+        String transferReference = jdbc.queryForObject("""
+                SELECT transfer_reference FROM payment_attempt WHERE store_id=? AND order_id=?
+                """, String.class, storeId, orderId);
+        return new PaymentFixture(orderId, productId, transferReference, fixtureCustomer);
+    }
+
+    private String webhookStatus(long transactionId) {
+        return jdbc.queryForObject("SELECT status FROM sepay_webhook_event WHERE provider_transaction_id=?",
+                String.class, Long.toString(transactionId));
+    }
+
+    private String orderFulfillmentStatus(long orderId) {
+        return jdbc.queryForObject("SELECT fulfillment_status FROM customer_order WHERE store_id=? AND order_id=?",
+                String.class, storeId, orderId);
+    }
+
+    private String orderPaymentStatus(long orderId) {
+        return jdbc.queryForObject("SELECT payment_status FROM customer_order WHERE store_id=? AND order_id=?",
+                String.class, storeId, orderId);
+    }
+
+    private String reservationStatus(long orderId) {
+        return jdbc.queryForObject("SELECT status FROM inventory_reservation WHERE store_id=? AND order_id=?",
+                String.class, storeId, orderId);
+    }
+
+    private static String sepayPayload(long id, String direction, String code, String content,
+            long amount, String accountNumber) {
+        String transactionDate = LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss"));
+        String codeValue = code == null ? "null" : "\"" + code + "\"";
+        return "{\"id\":" + id + ",\"gateway\":\"MBBank\",\"transactionDate\":\"" + transactionDate + "\","
+                + "\"accountNumber\":\"" + accountNumber + "\",\"subAccount\":\"\",\"code\":"
+                + codeValue + ",\"content\":\"" + content
+                + "\",\"transferType\":\"" + direction + "\",\"description\":\"Thanh toan don hang "
+                + (code == null ? "" : code) + "\",\"transferAmount\":" + amount
+                + ",\"accumulated\":0,\"referenceCode\":\"SYNTHETIC-REFERENCE\"}";
+    }
+
+    private record PaymentFixture(long orderId, int productId, String transferReference, String customerToken) {}
 
     private String bundleKey() throws Exception {
         return json.readTree(mvc.perform(get(base.substring(0, base.length() - "/cart".length()) + "/home")).andExpect(status().isOk())

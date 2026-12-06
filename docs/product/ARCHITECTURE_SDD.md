@@ -63,7 +63,7 @@ PASPM is **one web application**: a React single-page app and a single Spring Bo
 | 17 | Storefront public API | Anonymous read by `storeSlug` (= `store.slug`), ACTIVE Stores only, non-deleted ACTIVE products, effective promotion display | Existing API plus additive offer fields on current branch |
 | 18 | Cart service plus `storefront_event` | Customer cart, item/bundle events, per-add bundle groups and temporary promotion pricing | Part 1/2 plus promotion changes on current branch; no reservation or checkout |
 | 19 | Dashboard | Aggregates for F11: snapshot weighted utility, `comparison_report` results, `storefront_event` bundle counts | Backend implemented on the stacked F11 branch |
-| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FEFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Implementation on `Duy/feat/f12-sepay-checkout`; live provider adapter NOT_READY |
+| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FEFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Test Mode JSON/HMAC-SHA256 adapter implemented on `copilot/feat/f12-sepay-webhook`; live SePay readiness NOT_READY |
 
 ## 3. Module (package) map
 

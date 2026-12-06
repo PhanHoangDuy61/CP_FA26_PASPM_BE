@@ -1,6 +1,6 @@
 # F12 — Checkout, Orders and SePay Transfer
 
-**Status:** implementation in progress on `Duy/feat/f12-sepay-checkout`; production SePay readiness is not established.
+**Status:** F12 checkout and the confirmed SePay Test Mode HMAC webhook adapter are implemented on the current feature branch; production SePay readiness is not established.
 
 ## Scope
 
@@ -25,6 +25,6 @@ See [DEC-20261130-03](../../decisions/2026-11-30/DEC-20261130-03-f12-checkout-se
 - [State diagram](../../diagrams/mermaid/state-f12-order-payment.mmd)
 - Flyway V34 adds quote, order, reservation, payment, reconciliation and refund tables; it also permits repeated same-Product F04 transaction item rows without rewriting existing history.
 
-## Readiness
+## Provider contract and readiness
 
-Account credentials, bank/account type, sandbox/live webhook schema, webhook authentication headers and VA API availability must be verified with the SePay account owner. HMAC-SHA256 is preferred when provider configuration supports it; otherwise use the configured API key. Live transfers are not part of local verification.
+The account owner confirmed the Test Mode JSON payload and HMAC-SHA256 mode. The adapter verifies the SePay signature/timestamp over the raw body, validates the transfer fields and routes exact matches through the existing F12 settlement service. The secret is supplied only through `SEPAY_WEBHOOK_SECRET`; the endpoint remains fail-closed when it is absent. Live credentials, live bank connectivity, real transfers and VA provisioning are not verified or claimed.

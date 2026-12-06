@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
@@ -426,13 +427,24 @@ public class CheckoutService {
                         rs.getBigDecimal(4),rs.getString(5),rs.getTimestamp(6).toInstant()),
                 transfer.transferReference()).stream().findFirst().orElse(null);
         Long eventStore = accountStore != null ? accountStore : attempt == null ? null : (long) attempt.storeId();
-        long eventId = insert("""
-                INSERT INTO sepay_webhook_event(store_id,provider_transaction_id,direction,account_number,
-                    transfer_reference,amount,status,payload_sha256)
-                VALUES (?,?,?,?,?,?,'RECEIVED',?)
-                """, "webhook_event_id", eventStore, transfer.providerTransactionId(), transfer.direction(),
-                transfer.accountNumber(), transfer.transferReference(), transfer.amount(),
-                transfer.payloadSha256().toLowerCase(java.util.Locale.ROOT));
+        long eventId;
+        try {
+            eventId = insert("""
+                    INSERT INTO sepay_webhook_event(store_id,provider_transaction_id,direction,account_number,
+                        transfer_reference,amount,status,payload_sha256)
+                    VALUES (?,?,?,?,?,?,'RECEIVED',?)
+                    """, "webhook_event_id", eventStore, transfer.providerTransactionId(), transfer.direction(),
+                    transfer.accountNumber(), transfer.transferReference(), transfer.amount(),
+                    transfer.payloadSha256().toLowerCase(java.util.Locale.ROOT));
+        } catch (DuplicateKeyException duplicate) {
+            var duplicateEvent = jdbc.query("""
+                    SELECT webhook_event_id,status FROM sepay_webhook_event
+                    WHERE provider_transaction_id=? FOR UPDATE
+                    """, (rs, row) -> new TransferResult(rs.getLong(1), rs.getString(2), true),
+                    transfer.providerTransactionId()).stream().findFirst().orElse(null);
+            if (duplicateEvent != null) return duplicateEvent;
+            throw duplicate;
+        }
 
         if (attempt == null || accountStore == null || !accountStore.equals((long) attempt.storeId())
                 || !"INCOMING".equals(transfer.direction())

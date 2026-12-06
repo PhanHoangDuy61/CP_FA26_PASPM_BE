@@ -9588,17 +9588,55 @@
         "tags": [
           "se-pay-webhook-controller"
         ],
-        "summary": "SePay webhook (disabled until account contract is verified)",
+        "summary": "Receive an authenticated SePay HMAC-SHA256 webhook",
+        "description": "Verifies X-SePay-Signature over the raw JSON body with the signed Unix timestamp.",
         "operationId": "receiveSepayWebhook",
+        "parameters": [
+          {
+            "name": "X-SePay-Signature",
+            "in": "header",
+            "description": "sha256={hex HMAC-SHA256} over {timestamp}.{raw body}",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-SePay-Timestamp",
+            "in": "header",
+            "description": "Unix timestamp in seconds; requests older than five minutes are rejected",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SePayWebhookPayload"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAcknowledgement"
+                }
+              }
+            }
           },
           "401": {
             "description": "Authentication required / invalid"
           },
-          "429": {
-            "description": "Rate limit exceeded"
+          "400": {
+            "description": "Invalid request / verification"
           },
           "403": {
             "description": "Permission denied"
@@ -9609,13 +9647,14 @@
           "409": {
             "description": "Conflict"
           },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
           "503": {
             "description": "Service configuration or required dependency unavailable"
-          },
-          "400": {
-            "description": "Invalid request / verification"
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/system/payments/reconciliation/{eventId}/resolve": {
@@ -10608,6 +10647,84 @@
   },
   "components": {
     "schemas": {
+      "SePayWebhookPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive SePay transaction ID",
+            "example": 70001
+          },
+          "gateway": {
+            "type": "string",
+            "description": "Bank gateway name",
+            "example": "MBBank"
+          },
+          "transactionDate": {
+            "type": "string",
+            "description": "Bank transaction time, Asia/Ho_Chi_Minh",
+            "example": "2026-12-04 21:33:41"
+          },
+          "accountNumber": {
+            "type": "string",
+            "description": "Receiving bank account number"
+          },
+          "subAccount": {
+            "type": "string",
+            "description": "Virtual-account identifier; may be empty"
+          },
+          "code": {
+            "type": "string",
+            "description": "SePay payment code; may be null"
+          },
+          "content": {
+            "type": "string",
+            "description": "Original bank transfer content"
+          },
+          "transferType": {
+            "type": "string",
+            "description": "in or out",
+            "example": "in"
+          },
+          "description": {
+            "type": "string",
+            "description": "Bank-provided transaction description"
+          },
+          "transferAmount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive integer VND amount",
+            "example": 200000
+          },
+          "accumulated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accumulated balance, may be zero"
+          },
+          "referenceCode": {
+            "type": "string",
+            "description": "Bank transaction reference, not the F12 transfer reference"
+          }
+        },
+        "required": [
+          "accountNumber",
+          "gateway",
+          "id",
+          "transactionDate",
+          "transferAmount",
+          "transferType"
+        ]
+      },
+      "WebhookAcknowledgement": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
       "Highlight": {
         "type": "object",
         "properties": {

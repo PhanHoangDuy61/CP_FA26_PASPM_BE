@@ -269,7 +269,7 @@ Campaign lifecycle roles remain unchanged: only STORE_ADMIN activates or ends; t
 | `GET/PATCH /api/store/orders...` | 403 | read/update own Store | read/update own Store except COMPLETED | 403 | 401 |
 | `PUT/GET /api/store/payments/sepay/account` | 403 | 200 own Store account | 403 | 403 | 401 |
 | Store refund/reconciliation routes | 403 | 200 own Store | 403 | 403 | 401 |
-| `POST /api/webhooks/sepay` | 401/anonymous allowed by route, but adapter is fail-closed 503 until verified provider config | 503 if unconfigured | 503 if unconfigured | 503 if unconfigured | 503 if unconfigured |
+| `POST /api/webhooks/sepay` | No JWT; SePay HMAC required (200 after durable record, 401 invalid authentication, 503 if secret is unconfigured) | same | same | same | same |
 | `/api/system/payments/reconciliation` | 403 | 403 | 403 | 200 unassigned events/audit decision | 401 |
 
 The Store is never taken from F12 request DTOs. Foreign customer/Store resources return 404 after the role check. The webhook never authenticates as END_CUSTOMER and must use provider authentication. Reconciliation and manual refunds are audit operations and cannot settle or refund automatically. Only Store Admin may set `COMPLETED` and create the corresponding one-time F04 sale.

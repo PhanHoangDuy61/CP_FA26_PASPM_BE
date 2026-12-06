@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-12-04 — F12 SePay Test Mode webhook
+
+- `POST /api/webhooks/sepay` now accepts the confirmed SePay JSON payload with HMAC-SHA256 raw-body verification, a five-minute signed timestamp window, and the SePay success acknowledgement after durable event processing.
+- Exact attempt references are matched only from the backend-generated reference in `code` or as a complete token in `content`. Mismatches and late/outgoing transfers remain reconciliation cases. The existing operation/path counts are unchanged; live SePay readiness is not claimed. See [F12 API](F12_CHECKOUT_PAYMENT_API.md).
+
 ## 2026-12-03 — F07 duplicate recommendation groups
 
 - Layout B validates complete duplicate groups by type and membership, including CROSS_SELL anchor semantics. Duplicate groups can be saved for correction in DRAFT and block lifecycle transitions for an invalid selected Layout B. Campaign creation returns `409` if its initial recommendations would insert an equivalent group.

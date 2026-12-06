@@ -81,4 +81,6 @@ type PaymentInstructions = {
 
 ## Provider readiness limitation
 
-The receiving account and actual provider authentication/webhook payload must be supplied and verified by the Store account owner. Until then, webhook processing remains fail-closed. Use SePay's test-webhook facility first if no sandbox is available. Do not make a real transfer without the account owner's explicit authorization. This handoff is not evidence that a SePay sandbox, VA API or live bank callback has been tested.
+The backend accepts the account-owner-confirmed SePay Test Mode JSON payload with HMAC-SHA256 only. This server-to-server callback does not use a customer JWT and is not called by the frontend. The deployment must provide `SEPAY_WEBHOOK_SECRET`; without it, the endpoint fails closed. No webhook secret or provider credential belongs in browser requests or frontend configuration.
+
+The Test Mode contract is documented and locally integration-tested, but no real transfer, production credential, live bank callback or VA provisioning is claimed. Do not make a real transfer without the account owner's explicit authorization.
