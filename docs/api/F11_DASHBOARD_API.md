@@ -65,3 +65,17 @@ Main KPI counts successful `BUNDLE_ADDED` events by origin. Secondary KPI sums r
 ```
 
 All counts are nonnegative int64. Rates are numeric shares or null. A null rate displays unavailable, and numeric zero displays 0%. Dashboard events come from F10 mutations; the report remains offline simulation. No revenue, benchmark or real-user conversion metrics. See [F11 handoff](../frontend_handoff/F11_HANDOFF.md).
+
+## Phase 6 Campaign Analytics (local branch)
+
+`GET /api/dashboard/campaigns/{campaignId}/analytics` accepts STORE_ADMIN and MERCHANDISER. It resolves the Store from the authenticated actor. A missing or foreign campaign returns 404. Invalid IDs return 400. Missing credentials return 401 and unauthorized roles or inactive Store return 403.
+
+The response includes `campaignId`, `name`, `status`, nullable `selectedLayoutId`, `timeZone`, and `intervals` with `startAt`, nullable `endAt` and nullable `layoutId`. It reports independent `historyCoverage`, `revenueCoverage` and `interactionCoverage` as COMPLETE, PARTIAL or UNAVAILABLE.
+
+- ACTIVE intervals come from persisted campaign transitions. They are half-open and exclude inactive gaps. A missing end on the current ACTIVE interval is null and the read uses the database clock. Missing historical evidence is explicitly unavailable or partial. No business lifecycle dates are synthesized.
+- `storeRevenue`, `completedPaidOrders` and `dailyRevenue` use F12 only. Recognize when both successful payment history and completion have been recorded. Read the historical order total after discounts and subtract valid recorded refunds as of the read. A later refund adjusts the recognition day. `dailyRevenue[]` contains `{date,revenue}` for recognition days using the Store timezone. A verified empty result gives numeric zero and an empty series.
+- V34 bounds revenue coverage and V41 bounds interaction coverage. Incomplete financial evidence makes the full period totals null. A post-V41 observable portion can be reported with PARTIAL tracking coverage. An empty interval on a known never-active campaign is verified zero.
+- `totalClicks`, `totalAddToCartClicks`, and `interactionBreakdown[]` (`blockType`, `clicks`, `addToCartClicks`) include only the immutable recorded event types CLICK and ADD_TO_CART_CLICK. The four types are BANNER, BUNDLE, CROSS_SELL and FBT. A missing observation window gives null totals. BUNDLE_ADDED remains in its existing route.
+- The metric describes Store revenue during time intervals. Campaign attribution, conversion, estimated utility and offline replay do not contribute.
+
+Use existing valid full and partial refund rows recorded before or after completion. A fully refunded completed order contributes zero net revenue and counts as one order. The Analytics endpoint is read-only. The Phase 6 scope adds no refund UI, workflow, API or provider integration.

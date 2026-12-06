@@ -229,7 +229,7 @@ public class CartService {
                 .collect(Collectors.toMap(Line::productId, Function.identity()));
         for (CartRepository.BundleGroup group : carts.bundleGroups(store.id(), cart.id(), now)) {
             if (!eligible(group, linesByProduct)) continue;
-            Map<Integer, BigDecimal> allocation = allocateBundleDiscount(group, linesByProduct);
+            Map<Integer, BigDecimal> allocation = allocateBundlePriceDifference(group, linesByProduct);
             allocation.forEach((productId, amount) -> discounts.merge(productId, amount, BigDecimal::add));
             group.components().forEach(component -> bundleUnits.merge(component.productId(),
                     component.addedQuantity(), Integer::sum));
@@ -243,7 +243,7 @@ public class CartService {
             int independentQuantity = Math.max(0, line.quantity() - bundleUnits.getOrDefault(line.productId(), 0));
             if (independentQuantity > 0) {
                 discounts.merge(line.productId(),
-                        offer.discountAmount().multiply(BigDecimal.valueOf(independentQuantity)), BigDecimal::add);
+                        line.price().subtract(offer.promotionalPrice()).multiply(BigDecimal.valueOf(independentQuantity)), BigDecimal::add);
             }
         }
         List<CartLineView> items = rows.stream()
@@ -273,11 +273,11 @@ public class CartService {
         BigDecimal lineTotal = line.price().multiply(BigDecimal.valueOf(line.quantity()))
                 .subtract(lineDiscount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         return new CartLineView(line.id(), line.productId(), line.name(), line.imageUrl(), line.unit(), line.quantity(),
-                line.price(), lineDiscount, lineTotal, state, line.fromBundle());
+                line.price(), lineDiscount.max(EMPTY_SUBTOTAL), lineTotal, state, line.fromBundle());
     }
 
     private static boolean eligible(CartRepository.BundleGroup group, Map<Integer, Line> linesByProduct) {
-        return group.complete() && group.activeDiscount() != null
+        return group.complete() && group.activePrice() != null
                 && !group.components().isEmpty()
                 && group.components().stream().allMatch(component -> component.productActive()
                         && component.requiredQuantity() == component.addedQuantity()
@@ -285,25 +285,30 @@ public class CartService {
                         && linesByProduct.get(component.productId()).price() != null);
     }
 
-    private static Map<Integer, BigDecimal> allocateBundleDiscount(CartRepository.BundleGroup group,
+    private static Map<Integer, BigDecimal> allocateBundlePriceDifference(CartRepository.BundleGroup group,
             Map<Integer, Line> linesByProduct) {
         BigDecimal totalReference = group.components().stream().map(component ->
                 linesByProduct.get(component.productId()).price()
                         .multiply(BigDecimal.valueOf(component.addedQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal discount = group.activeDiscount().setScale(2, RoundingMode.HALF_UP);
-        if (totalReference.signum() <= 0 || discount.signum() <= 0) return Map.of();
+        BigDecimal difference = totalReference.subtract(group.activePrice()).setScale(2, RoundingMode.HALF_UP);
+        if (difference.signum() == 0) return Map.of();
+        BigDecimal amountToAllocate = difference.abs();
+        boolean zeroReference = totalReference.signum() == 0;
+        BigDecimal denominator = zeroReference ? BigDecimal.valueOf(group.components().stream()
+                .mapToInt(CartRepository.BundleComponent::addedQuantity).sum()) : totalReference;
         var shares = new java.util.ArrayList<DiscountShare>();
         BigDecimal allocated = BigDecimal.ZERO;
         for (CartRepository.BundleComponent component : group.components()) {
             BigDecimal reference = linesByProduct.get(component.productId()).price()
                     .multiply(BigDecimal.valueOf(component.addedQuantity()));
-            BigDecimal exact = discount.multiply(reference).divide(totalReference, MathContext.DECIMAL128);
+            BigDecimal weight = zeroReference ? BigDecimal.valueOf(component.addedQuantity()) : reference;
+            BigDecimal exact = amountToAllocate.multiply(weight).divide(denominator, MathContext.DECIMAL128);
             BigDecimal roundedDown = exact.setScale(2, RoundingMode.DOWN);
             shares.add(new DiscountShare(component.productId(), roundedDown, exact.subtract(roundedDown)));
             allocated = allocated.add(roundedDown);
         }
-        int remainingCents = discount.subtract(allocated).movePointRight(2).intValueExact();
+        int remainingCents = amountToAllocate.subtract(allocated).movePointRight(2).intValueExact();
         shares.sort(java.util.Comparator.comparing(DiscountShare::remainder).reversed()
                 .thenComparingInt(DiscountShare::productId));
         var result = new java.util.LinkedHashMap<Integer, BigDecimal>();
@@ -311,7 +316,7 @@ public class CartService {
             DiscountShare share = shares.get(i);
             BigDecimal amount = share.amount().add(i < remainingCents
                     ? new BigDecimal("0.01") : BigDecimal.ZERO);
-            result.put(share.productId(), amount);
+            result.put(share.productId(), difference.signum() > 0 ? amount : amount.negate());
         }
         return Map.copyOf(result);
     }

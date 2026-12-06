@@ -79,7 +79,7 @@ UC03 and UC22 were removed earlier, and their numbers are not reused.
 | 33 | Select Store | SA | F05 | DONE | The picker lists ACTIVE Stores by default (DEC-20261123-01) |
 | 34 | Manage Stores | SA | F01 | DONE (branch) | Create, edit (slug included), deactivate/reactivate, icon/banner; no delete (DEC-20261123-01) |
 | 35 | Manage own Store profile | Store Admin; Merch (view) | F01 | DONE (branch) | Store Admin edits address, phone, icon, banner |
-| 36 | Checkout, orders & bank transfer | End Customer; Store Admin; Merchandiser; System Admin | F12 | IMPLEMENTED (Test Mode HMAC adapter; live readiness NOT_READY) | Server quote/order/reservation and staff operations; webhook remains fail-closed if its environment secret is absent |
+| 36 | Checkout, orders & bank transfer | End Customer; Store Admin; Merchandiser; System Admin | F12 | IMPLEMENTED (provider adapter NOT_READY) | Server quote/order/reservation and staff operations; SePay HTTP adapter remains fail-closed pending verified account contract |
 
 Missing UC numbers:
 - **Manage Seasons** is covered inside UC09.
@@ -222,9 +222,9 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 
 ### F08 — Campaign & simulated A/B (DONE API)
 
-- FR-08.1: Lifecycle `DRAFT → PUBLISHED → ACTIVE → ENDED`, plus withdraw from PUBLISHED back to DRAFT.
+- FR-08.1: Lifecycle `DRAFT → PUBLISHED → ACTIVE → ENDED`, plus withdrawal and rejection from PUBLISHED back to DRAFT.
   - Merchandiser: create, decide, publish, withdraw.
-  - Store Admin: activate, end, rollback.
+  - Store Admin: reject, activate, end, rollback.
 - FR-08.0: A new campaign is created from one COMPLETED Analysis (`miningRunId`, immutable); its Snapshot is resolved from the run. A missing, unknown or foreign-Store, incomplete or Snapshot-mismatched Analysis is refused. Legacy campaigns (no source run) keep the snapshot-scoped behaviour (DEC-20261130-04).
 - FR-08.2: There is at most one ACTIVE campaign per Store. Activation rechecks validity and ends the previously active campaign.
 - FR-08.3: Simulation. Since PR #22, `OFFLINE_REPLAY_V2` compares B with the first N products of A, with N = distinct products in B (all of A when N > |A|), and stores `comparisonMode`, N, |A| and K in `assumptions`. Old V1 reports are unchanged. F07 shows the difference against `LayoutView.equalSizeBaselineScore` (additive, next to `equalSizeProductCount`):
@@ -234,6 +234,8 @@ Each line gives the behaviour an agent must preserve. Exact request and response
   - Offline replay is a historical simulation, not a revenue forecast or evidence that a promotion caused sales to increase. Any scenario is labelled as an assumption.
 - FR-08.4: Every operation is synchronous. No polling.
 - FR-08.5: Store Admin activation freezes standard reference price, reference cost, and promotional price. Product discounts are percent or fixed amount; bundle discounts are percent or fixed bundle price. Percentage is 0–100; money uses scale 2 and a nonnegative final price. Below-cost activation requires Store Admin authority, explicit confirmation and a stored reason. Offers do not stack; conflicting product/time periods block publish/activation. Effective display/price is restricted to `campaign=ACTIVE` and `startsAt <= now < endsAt`, using Store-local business time (`Asia/Ho_Chi_Minh`).
+
+- FR-08.6: Only a Store Admin can reject a PUBLISHED own-Store campaign with its current version and mandatory feedback of 5–1,000 trimmed characters. The campaign returns to DRAFT and needs a new decision and successful publish before activation. An immutable feedback record captures the rejected campaign version, selected layout revision, actor identity and role, statuses and timestamp in the same transaction. Same-Store Store Admins and Merchandisers can read all rejection records in any campaign state. Rejecting a published campaign leaves the active storefront in place. [DEC-20261203-04](../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md)
 
 ### F09 — Storefront (DONE API, MVP)
 
@@ -268,7 +270,7 @@ See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contra
 - FR-12.5: Only a unique, verified incoming transfer matching the Store receiving account, order attempt reference and exact amount while the hold is active can confirm payment and consume reservation allocations once. Under/over/multiple/outgoing/wrong-account/wrong-reference/late transfers require manual review; they never automatically mark PAID or refund.
 - FR-12.6: A single F04 `COMPLETED` sale is created in the same transaction when Store Admin confirms order `COMPLETED`, using actual discounted unit-price tiers. No historical F04/F03/F05/report data is rewritten. F03 consolidates same-Product F12 rows with exact summed margin; eligibility remains limited to COMPLETED rows with unit price at least unit cost.
 - FR-12.7: Store Admin configures one receiving account per Store. Store Admin records manual refund audit rows; automated refunds are outside MVP. Store Admin reconciles Store-attributed webhook exceptions; System Admin reconciles events that cannot be mapped to a Store. Reconciliation is audit-only and cannot set PAID.
-- FR-12.8: The verified Test Mode adapter accepts the confirmed SePay JSON payload with HMAC-SHA256 over `{timestamp}.{raw body}`, using `X-SePay-Timestamp` and `X-SePay-Signature`; the timestamp window is five minutes. It fails closed when `SEPAY_WEBHOOK_SECRET` is absent and does not accept other authentication modes. A valid safely-recorded callback is acknowledged with HTTP 200 and `{"success":true}` after commit. Live account readiness, transfer and VA provisioning are not established or authorized by this SRS.
+- FR-12.8: The SePay public adapter is fail-closed until actual account type, payload, authentication and response contract are verified. HMAC-SHA256 is preferred when the supplied account supports it; otherwise use its strongest configured authentication. Use test webhook before live transfer when no sandbox exists. No live transaction is authorized by this SRS.
 
 See [F12 API](../api/F12_CHECKOUT_PAYMENT_API.md), [F12 handoff](../frontend_handoff/F12_HANDOFF.md), [F12 feature](../features/F12/README.md) and [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
 
@@ -465,3 +467,13 @@ Update Report 3 using the template layout, changing content only.
    - the "daily deal" single-product block (Direction 2) is outside the MVP.
 8. F10 component quantities and the single-bundle action, plus F11 scope and planned contract, are recorded in DEC-20261125-06.
 9. Cleanup after DEC-20261123-01: drop the unused `store.mining_schedule` column; consider a database UNIQUE on the normalized Store name once the data is clean.
+
+
+### Phase 4 — Storefront recommendation interactions
+
+The approved [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-storefront-interactions.md) permits Guest and End-Customer click intent for BANNER, BUNDLE, CROSS_SELL and FBT. CLICK and ADD_TO_CART_CLICK counts are independent from F10 successful bundle actions. Reject new stale contexts and preserve accepted events and their timestamps on identical delivery retries. Storefront interaction tracking is independent of sign-in, navigation and cart or checkout success.
+
+
+### Phase 6 Campaign Analytics
+
+[DEC-20261205-02](../decisions/2026-12-05/DEC-20261205-02-phase6-campaign-analytics.md) adds Store revenue during verified active periods, completed paid order count and persisted recommendation interactions to F11. Store Admin and Merchandiser view their own campaigns, including operational campaigns without an Analysis. Preserve the distinction between incomplete data, actual revenue, simulated comparison and click intent.

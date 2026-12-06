@@ -63,7 +63,7 @@ PASPM is **one web application**: a React single-page app and a single Spring Bo
 | 17 | Storefront public API | Anonymous read by `storeSlug` (= `store.slug`), ACTIVE Stores only, non-deleted ACTIVE products, effective promotion display | Existing API plus additive offer fields on current branch |
 | 18 | Cart service plus `storefront_event` | Customer cart, item/bundle events, per-add bundle groups and temporary promotion pricing | Part 1/2 plus promotion changes on current branch; no reservation or checkout |
 | 19 | Dashboard | Aggregates for F11: snapshot weighted utility, `comparison_report` results, `storefront_event` bundle counts | Backend implemented on the stacked F11 branch |
-| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FEFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Test Mode JSON/HMAC-SHA256 adapter implemented on `copilot/feat/f12-sepay-webhook`; live SePay readiness NOT_READY |
+| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FEFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Implementation on `Duy/feat/f12-sepay-checkout`; live provider adapter NOT_READY |
 
 ## 3. Module (package) map
 
@@ -197,7 +197,7 @@ There are **51 tables** on this branch: the 45-table documented V1–V30 baselin
 | Recommendation | `PENDING_REVIEW → APPROVED / REJECTED`. Ready is derived at read time |
 | Store | `ACTIVE ⇄ INACTIVE` (System Admin, `expectedVersion`); no final state (never deleted) — DEC-20261123-01 |
 | Layout B | Draft revision → `READY`. Any edit makes a new revision and clears the decision. `ARCHIVED` is allowed by the schema but never written |
-| Campaign | `DRAFT → PUBLISHED → ACTIVE → ENDED`, plus withdraw (PUBLISHED → DRAFT) and rollback (the ACTIVE campaign → ENDED, and the previously active campaign ENDED → ACTIVE, or the default layout if there is none) |
+| Campaign | `DRAFT → PUBLISHED → ACTIVE → ENDED`, plus withdraw or reject (PUBLISHED → DRAFT) and rollback (the ACTIVE campaign → ENDED, and the previously active campaign ENDED → ACTIVE, or the default layout if there is none) |
 
 ## 6. Key designs
 
@@ -248,6 +248,7 @@ flowchart LR
 - **Score** = Σ weighted utility of the distinct products shown.
 - **Simulation** runs only on a DRAFT campaign. It replays later eligible transactions that are not in the snapshot, and stores the dataset hash, the transaction ids and the assumptions. Since PR #22 (`OFFLINE_REPLAY_V2`), B is compared with the top-N prefix of A, where N = products in B.
 - **Activation** locks the Store row, rechecks validity, ends the previously active campaign and records history.
+- **Rejection** locks the Store, campaign and selected layout/revision in that order and checks `expectedVersion`. The transaction clears the selection and appends a `campaign_history` entry. Its versioned JSON records the rejected campaign version, selected layout ID/version, actor role and feedback. The history row records the campaign, actor, timestamp and status transition. The reader recognizes the rejection action and schema version. [DEC-20261203-04](../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md)
 - **Campaign promotions** use a separate `campaign_promotion` row. A Product offer points to one product in PROMOTION; a bundle offer points to BUNDLE + blockNo. Store Admin activation freezes all prices and records below-cost approval when explicitly confirmed.
 - **Priority coverage (OFFLINE_REPLAY_V4):** distinct displayed products with W > 1 divided by the distinct products displayed. The service reads W from the frozen campaign snapshot and saves the rate and denominator in `comparison_report_layout`. Layout views use their complete placement list, and reports use the actual A prefix and full B. Historical reports are read as stored.
 
@@ -359,3 +360,12 @@ The following Report 4 items are outdated:
 - **Modules:** Layout, Campaign, Storefront, Cart and Dashboard are all described as "not yet in the code". Layout and Campaign are now implemented.
 
 After V26 there are **100 foreign-key constraints** (59 in V1–V19, plus 2 in V20, 29 in V23, 1 in V24 and 9 in V25), counted from the migration DDL. The 59 are 54 in the SQL migrations plus 5 that `LegacyRecoverySchema` adds when V11 runs. The updated `PASPM_ERD_V1_V26.drawio` draws all of them.
+
+### Phase 4 Storefront interaction persistence
+
+V41 extends the existing `storefront_event` table. CLICK and ADD_TO_CART_CLICK add a unique interaction UUID and block type, with optional Product and placement position. The existing composite Store, Campaign, Layout and revision relationships apply. Legacy cart event rows retain their original type, scope and occurrence time. API requests are checked using the scoped rendered placement. A Store row lock serializes eligibility with lifecycle transitions and a unique database key enforces retry safety across concurrent processes. F11 still selects successful BUNDLE_ADDED events exclusively.
+
+
+### Phase 6 analytics read model
+
+The F11 service reconstructs half-open ACTIVE intervals from `campaign_history` and groups accepted `storefront_event` interaction rows by their original Campaign and block type. F12 successful settlement, completion and `manual_refund` evidence determine recognized net Store revenue. No migration is required. Coverage is bounded by successful V34/V41 installation and the available lifecycle evidence.

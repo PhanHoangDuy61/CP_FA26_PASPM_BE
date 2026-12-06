@@ -35,6 +35,8 @@ import vn.edu.fpt.paspm.recommendation.RecommendationService;
 import vn.edu.fpt.paspm.recommendation.RecommendationVersionedContracts.ProductEligibilityV2;
 import vn.edu.fpt.paspm.recommendation.RecommendationContracts.EligibilityStatus;
 import vn.edu.fpt.paspm.utility.UtilitySnapshotService;
+import vn.edu.fpt.paspm.storefront.StorefrontRepository;
+import vn.edu.fpt.paspm.storefront.StorefrontRepository.AvailabilityRow;
 import static vn.edu.fpt.paspm.layout.LayoutContracts.*;
 import static vn.edu.fpt.paspm.layout.LayoutCampaignRepository.*;
 
@@ -55,11 +57,15 @@ public class LayoutCampaignService {
     private final OfflineLayoutSimulation simulation;
     private final ObjectMapper json;
     private final ZoneId storeZone;
+    private final PrioritySectionRanking priorityRanking;
+    private final LayoutCapacityPolicy capacities;
+    private final StorefrontRepository stock;
 
     public LayoutCampaignService(CatalogAccess access, UtilitySnapshotService snapshots,
             RecommendationService recommendations, ProductEligibilityService productEligibility,
             LayoutCampaignRepository repository, CampaignPromotionService promotions,
             LayoutRules rules, OfflineLayoutSimulation simulation, ObjectMapper json,
+            PrioritySectionRanking priorityRanking, LayoutCapacityPolicy capacities, StorefrontRepository stock,
             @Value("${paspm.store-time-zone:Asia/Ho_Chi_Minh}") String storeTimeZone) {
         this.access = access;
         this.snapshots = snapshots;
@@ -70,6 +76,9 @@ public class LayoutCampaignService {
         this.rules = rules;
         this.simulation = simulation;
         this.json = json;
+        this.priorityRanking = priorityRanking;
+        this.capacities = capacities;
+        this.stock = stock;
         this.storeZone = ZoneId.of(storeTimeZone);
     }
 
@@ -96,7 +105,9 @@ public class LayoutCampaignService {
 
     @Transactional(readOnly = true)
     public LayoutPolicyView policy() {
-        return rules.policy();
+        var legacy = rules.policy();
+        return new LayoutPolicyView(legacy.utilityScoreLabel(), legacy.utilityScoreDefinition(),
+                legacy.capacityPolicy(), legacy.zones(), capacities.current());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -243,22 +254,76 @@ public class LayoutCampaignService {
         repository.setCampaignLayouts(store, campaignId, layoutAId, layoutBId);
         saveInitialRevision(store, layoutAId, actor);
         saveInitialRevision(store, layoutBId, actor);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public CampaignView createPriorityCampaign(Jwt jwt, CreatePriorityCampaignRequest request) {
+        int store = access.currentStoreId(jwt);
+        int actor = actorId(jwt);
+        Integer snapshot = null;
+        Long run = null;
+        List<PlacementBlock> blocks = List.of();
+        List<Long> ids = request.recommendationIds() == null ? List.of() : request.recommendationIds();
+        if (request.source() == CampaignSource.ANALYSIS) {
+            AnalysisRow analysis = resolveAnalysis(store, request.miningRunId(), null);
+            snapshot = analysis.snapshotId();
+            run = analysis.runId();
+            snapshots.get(jwt, snapshot);
+            if (repository.baselineProducts(store, snapshot).isEmpty()) {
+                throw new ApiException(400, "A campaign requires a nonempty READY utility snapshot");
+            }
+            blocks = recommendationBlocks(jwt, store, snapshot, run, ids);
+            requireCapacity(capacities.current().violations(blocks.stream()
+                    .flatMap(block -> block.productIds().stream()
+                            .map(product -> new LayoutCapacityPolicy.Placement(block.zone(), block.blockNo()))).toList()));
+        } else if (request.miningRunId() != null || !ids.isEmpty()) {
+            throw new ApiException(400, "Operational campaigns do not accept Analysis or recommendations");
+        }
+        repository.lockStore(store);
+        LocalDate referenceDate = LocalDate.now(storeZone);
+        long campaign = repository.createPriorityCampaign(store, snapshot, run, request, referenceDate, actor);
+        long a = repository.insertLayout(store, campaign, snapshot, LayoutRole.A, LayoutStatus.DRAFT,
+                "A Priority", writeJson(Map.of("ruleVersion", PrioritySectionRanking.POLICY_VERSION,
+                        "mode", request.priorityMode(), "referenceDate", referenceDate)), actor);
+        Long b = null;
+        if (request.source() == CampaignSource.ANALYSIS) {
+            b = repository.insertLayout(store, campaign, snapshot, LayoutRole.B, LayoutStatus.DRAFT,
+                    "B Recommendations", null, actor);
+            repository.replacePlacements(store, b, snapshot, blocks);
+            saveInitialRevision(store, b, actor);
+        }
+        repository.setCampaignLayouts(store, campaign, a, b);
+        saveInitialRevision(store, a, actor);
+        repository.history(store, campaign, null, CampaignStatus.DRAFT, actor, null,
+                Map.of("created", true, "source", request.source().name()));
+        return campaignView(repository.campaign(store, campaign, false));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PrioritySectionRanking.Ranking prioritySuggestions(Jwt jwt, long layoutId, PrioritySectionRanking.Mode mode) {
+        int store = access.currentStoreId(jwt);
+        LayoutRow layout = repository.layout(store, layoutId, false);
+        CampaignRow campaign = repository.campaign(store, layout.campaignId(), false);
+        if (campaign.source() == null) throw new ApiException(409, "This historical layout has no priority sections");
+        return priorityRanking.rank(store, campaign.priorityReferenceDate(), mode == null ? campaign.priorityMode() : mode);
     }
 
     @Transactional(readOnly = true)
     public Page<CampaignView> campaigns(Jwt jwt, int page, int pageSize) {
         pagination(page, pageSize);
         int store = access.currentStoreId(jwt);
-        List<CampaignView> rows = repository.campaigns(store, page, pageSize).stream()
-                .map(row -> campaignView(jwt, row)).toList();
+        List<CampaignRow> campaigns = repository.campaigns(store, page, pageSize);
+        Map<Long, CampaignRejectionView> unresolved = repository.unresolvedRejections(store, campaigns);
+        List<CampaignView> rows = campaigns.stream()
+                .map(row -> campaignView(row, unresolved.get(row.id()))).toList();
         return new Page<>(rows, page, pageSize, repository.countCampaigns(store));
     }
 
     @Transactional(readOnly = true)
     public CampaignView campaign(Jwt jwt, long campaignId) {
         int store = access.currentStoreId(jwt);
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -268,20 +333,123 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, observed.campaignId(), true);
         LayoutRow layout = repository.layout(store, layoutId, true);
         requireDraft(campaign);
-        requireB(layout);
+        if (campaign.source() == null) requireB(layout);
         requireVersion(layout.version(), request.expectedVersion(), "Layout version is stale");
-        validatePlacements(jwt, store, layout.snapshotId(), campaign.sourceMiningRunId(), request.placements());
-        List<String> capacityErrors = rules.capacityErrorsForPlacements(request.placements());
-        if (!capacityErrors.isEmpty()) throw new ApiException(400, String.join("; ", capacityErrors));
+        List<PlacementRow> previous = repository.placements(store, layoutId);
+        List<Long> placementIds = retainedPlacementIds(previous, request.placements());
+        Map<String, PriorityPlacementEvidence> freshEvidence = Map.of();
+        Map<Long, PriorityPlacementEvidence> previousEvidence = Map.of();
+        if (campaign.source() == null) {
+            validatePlacements(jwt, store, layout.snapshotId(), campaign.sourceMiningRunId(), request.placements());
+            requireCapacity(rules.capacityErrorsForPlacements(request.placements()));
+        } else {
+            validatePriorityPlacements(jwt, campaign, layout, request.placements());
+            previousEvidence = repository.priorityEvidence(layout);
+            freshEvidence = priorityEvidenceForSave(campaign, request.placements(), placementIds, previousEvidence);
+        }
 
-        List<Long> placementIds = retainedPlacementIds(repository.placements(store, layoutId), request.placements());
         repository.updateLayoutVersion(store, layoutId, layout.version());
         repository.updateLayoutState(store, layoutId, LayoutStatus.DRAFT);
         repository.replaceIndividualPlacements(store, layoutId, layout.snapshotId(), request.placements(), placementIds);
         List<PlacementRow> saved = repository.placements(store, layoutId);
-        repository.saveRevision(store, layoutId, layout.version() + 1, saved, actorId(jwt), hash(saved));
+        if (campaign.source() == null) {
+            repository.saveRevision(store, layoutId, layout.version() + 1, saved, actorId(jwt), hash(saved));
+        } else {
+            Map<Long, PriorityPlacementEvidence> frozen = new LinkedHashMap<>();
+            for (PlacementRow row : saved) {
+                if (!priorityZone(row.zone())) continue;
+                PriorityPlacementEvidence evidence = previousEvidence.get(row.placementId());
+                if (evidence == null || !evidence.source().equals(row.zone())) {
+                    evidence = freshEvidence.get(priorityKey(row.zone(), row.productId()));
+                }
+                frozen.put(row.placementId(), evidence);
+            }
+            repository.saveRevision(store, layoutId, layout.version() + 1, saved, actorId(jwt),
+                    hash(List.of(saved, frozen)), frozen);
+        }
         repository.clearCampaignDecision(store, campaign.id());
         return layoutView(jwt, repository.layout(store, layoutId, false));
+    }
+
+    private static void requireCapacity(List<String> errors) {
+        if (!errors.isEmpty()) throw new ApiException(400, String.join("; ", errors));
+    }
+
+    private static boolean priorityZone(String zone) {
+        return "EXPIRY".equals(zone) || "SEASONAL".equals(zone);
+    }
+
+    private static boolean operationalZone(String zone) {
+        return priorityZone(zone) || "PROMOTION".equals(zone);
+    }
+
+    private static String priorityKey(String zone, int productId) {
+        return zone + ":" + productId;
+    }
+
+    private Map<String, PriorityPlacementEvidence> priorityEvidenceForSave(CampaignRow campaign,
+            List<PlacementRequest> placements, List<Long> ids, Map<Long, PriorityPlacementEvidence> previous) {
+        var missing = new HashSet<String>();
+        for (int i = 0; i < placements.size(); i++) {
+            var row = placements.get(i);
+            if (!priorityZone(row.zone())) continue;
+            var evidence = ids.get(i) == null ? null : previous.get(ids.get(i));
+            if (evidence == null || !evidence.source().equals(row.zone())) missing.add(priorityKey(row.zone(), row.productId()));
+        }
+        if (missing.isEmpty()) return Map.of();
+        var rank = priorityRanking.rank(campaign.storeId(), campaign.priorityReferenceDate(),
+                PrioritySectionRanking.Mode.COMBINED);
+        Map<String, PriorityPlacementEvidence> result = new HashMap<>();
+        rank.expiry().forEach(row -> result.put(priorityKey("EXPIRY", row.productId()), new PriorityPlacementEvidence(
+                "EXPIRY", rank.policyVersion(), rank.referenceDate(), row.position(), row.batches(), List.of())));
+        rank.seasonal().forEach(row -> result.put(priorityKey("SEASONAL", row.productId()), new PriorityPlacementEvidence(
+                "SEASONAL", rank.policyVersion(), rank.referenceDate(), row.position(), List.of(), row.seasons())));
+        if (!result.keySet().containsAll(missing)) {
+            throw new ApiException(409, "A selected priority product is not eligible in its section on the reference date");
+        }
+        return result;
+    }
+
+    private void validatePriorityPlacements(Jwt jwt, CampaignRow campaign, LayoutRow layout, List<PlacementRequest> rows) {
+        var ids = rows.stream().map(PlacementRequest::productId).distinct().toList();
+        repository.requireProductsInStore(layout.storeId(), ids);
+        Map<Integer, AvailabilityRow> usable = stock.availability(layout.storeId(), ids, LocalDate.now(storeZone));
+        var positions = new HashSet<String>();
+        var blockProducts = new HashSet<String>();
+        Map<Long, RecView> recommendationsById = new HashMap<>();
+        Set<Long> sourced = campaign.sourceMiningRunId() == null ? Set.of() : repository.recommendationIdsSourcedByRun(
+                layout.storeId(), campaign.sourceMiningRunId(), rows.stream().map(PlacementRequest::sourceRecommendationId)
+                        .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        Map<Integer, BigDecimal> snapshot = layout.snapshotId() == null ? Map.of()
+                : repository.weightedUtilityByProduct(layout.snapshotId());
+        for (var row : rows) {
+            boolean operational = operationalZone(row.zone());
+            if (!operational && (layout.role() != LayoutRole.B || !rules.isEditableZone(row.zone()))) {
+                throw new ApiException(400, "Unsupported zone for this layout: " + row.zone());
+            }
+            if (!positions.add(row.zone() + ":" + row.position()) ||
+                    !blockProducts.add(row.zone() + ":" + row.blockNo() + ":" + row.productId())) {
+                throw new ApiException(400, "Duplicate product in a block or duplicate position in a section");
+            }
+            if (!sellable(usable.get(row.productId()))) throw new ApiException(409, "Product is not currently sellable");
+            if (operational) {
+                if (row.sourceRecommendationId() != null) throw new ApiException(400, "Operational placements do not accept recommendations");
+                continue;
+            }
+            if (!snapshot.containsKey(row.productId())) throw new ApiException(400, "Product is not present in the selected utility snapshot");
+            if (row.sourceRecommendationId() != null) {
+                long id = row.sourceRecommendationId();
+                RecView source = recommendationsById.computeIfAbsent(id, key -> requireApprovedRecommendation(jwt, key, layout.snapshotId()));
+                if (!sourced.contains(id)) throw notFromAnalysis(id, campaign.sourceMiningRunId());
+                if (!source.productIds().contains(row.productId()) || !rules.zone(source.type()).equals(row.zone())) {
+                    throw new ApiException(409, "Product or section does not match its source recommendation");
+                }
+            }
+        }
+    }
+
+    private static boolean sellable(AvailabilityRow row) {
+        return row != null && row.productActive() && !row.missingRequiredExpiry() && row.sellableQuantity() > 0;
     }
 
     @Transactional
@@ -291,7 +459,7 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, observed.campaignId(), true);
         LayoutRow layout = repository.layout(store, layoutId, true);
         requireDraft(campaign);
-        requireB(layout);
+        if (campaign.source() == null) requireB(layout);
         requireVersion(layout.version(), request.expectedVersion(), "Layout version is stale");
         LayoutView current = layoutView(jwt, layout);
         if (!current.valid()) throw new ApiException(409, validationMessage(current));
@@ -324,6 +492,9 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, campaignId, true);
         if (campaign.status() != CampaignStatus.DRAFT) throw new ApiException(409, "Only DRAFT campaigns can be simulated");
         requireVersion(campaign.version(), request.expectedCampaignVersion(), "Campaign version is stale");
+        if (campaign.layoutBId() == null) {
+            throw new ApiException(409, "Offline simulation requires Layout B", "SIMULATION_UNAVAILABLE_NO_LAYOUT_B");
+        }
         LayoutRow layoutA = repository.layout(store, campaign.layoutAId(), true);
         LayoutRow layoutB = repository.layout(store, campaign.layoutBId(), true);
         requireVersion(layoutA.version(), request.expectedLayoutAVersion(), "Layout A version is stale");
@@ -347,7 +518,9 @@ public class LayoutCampaignService {
         var placementsB = repository.placements(store, layoutB.id());
         Set<Integer> productsB = productSet(placementsB);
         List<Integer> orderedA = orderedProducts(placementsA);
-        Set<Integer> productsA = Set.copyOf(LayoutRules.equalSizePrefix(orderedA, productsB.size()));
+        boolean priorityReplay = campaign.source() != null;
+        Set<Integer> productsA = priorityReplay ? productSet(placementsA)
+                : Set.copyOf(LayoutRules.equalSizePrefix(orderedA, productsB.size()));
         var priorities = repository.snapshotPriorityByProduct(store, campaign.snapshotId());
         BigDecimal priorityCoverageA = priorityCoverage(productsA, priorities);
         BigDecimal priorityCoverageB = priorityCoverage(productsB, priorities);
@@ -355,8 +528,11 @@ public class LayoutCampaignService {
         Timestamp from = Timestamp.from(request.rangeStart().atStartOfDay(storeZone).toInstant());
         Timestamp to = Timestamp.from(request.rangeEnd().plusDays(1).atStartOfDay(storeZone).toInstant());
         String split = "F04 completed and F03-eligible transactions strictly after the utility snapshot rangeEnd; exclude every transaction_id in utility_matrix_item for this snapshot";
-        OfflineLayoutSimulation.Outcome outcome = simulation.evaluate(store, campaign.snapshotId(), from, to,
-                productsA, productsB, bundleBlocks, split);
+        OfflineLayoutSimulation.Outcome outcome = priorityReplay
+                ? simulation.evaluateSavedLayouts(store, campaign.snapshotId(), from, to,
+                        placementsA.stream().map(PlacementRow::productId).toList(),
+                        placementsB.stream().map(PlacementRow::productId).toList(), bundleBlocks, split).outcome()
+                : simulation.evaluate(store, campaign.snapshotId(), from, to, productsA, productsB, bundleBlocks, split);
         if (outcome.evaluationCount() < 0) throw new IllegalStateException("Negative evaluation count");
         var assumptions = new LinkedHashMap<String, Object>();
         assumptions.put("label", "simulated");
@@ -369,12 +545,21 @@ public class LayoutCampaignService {
         assumptions.put("zeroDenominator", "rate is null (N/A) when its denominator is zero.");
         assumptions.put("bundleConversion", "A transaction converts when it contains every product in at least one BUNDLE zone block (products with the same blockNo) in the saved B layout revision; source recommendation provenance does not define the simulated block, and FBT is not counted as BUNDLE.");
         assumptions.put("priorityCoverage", "Distinct displayed products with frozen snapshot W > 1 divided by the actual distinct displayed product count on each comparison side. Zero products or an unavailable frozen weight result in null.");
-        assumptions.putAll(LayoutRules.equalSizeAssumptions(productsB.size(), orderedA.size(), baselineK(layoutA)));
+        if (priorityReplay) {
+            assumptions.put("comparisonMode", "ACTUAL_SAVED_LAYOUTS");
+            assumptions.put("layoutAPlacementCount", placementsA.size());
+            assumptions.put("layoutADistinctProductCount", productsA.size());
+            assumptions.put("weightedUtilityScore", viewB.weightedUtilityScore());
+            assumptions.put("evaluatedHuimProductCount", viewB.evaluatedHuimProductCount());
+            assumptions.put("weightedUtilityExplanation", viewB.weightedUtilityExplanation());
+        } else {
+            assumptions.putAll(LayoutRules.equalSizeAssumptions(productsB.size(), orderedA.size(), baselineK(layoutA)));
+        }
         assumptions.put("layoutBPlacementCount", placementsB.size());
         assumptions.put("layoutBDistinctProductCount", productsB.size());
 
         long reportId = repository.createReport(store, campaignId, request.rangeStart(), request.rangeEnd(),
-                outcome.datasetHash(), SOURCE_NAMESPACE, outcome.evaluationCount(), SIMULATION_VERSION,
+                outcome.datasetHash(), SOURCE_NAMESPACE, outcome.evaluationCount(), priorityReplay ? OfflineLayoutSimulation.SAVED_LAYOUTS_VERSION : SIMULATION_VERSION,
                 assumptions, actor);
         repository.insertReportLayout(reportId, store, layoutA.id(), layoutA.version(), LayoutRole.A,
                 outcome.layoutA().hitCount(), outcome.layoutA().denominator(), outcome.layoutA().bundleConversionCount(),
@@ -394,6 +579,9 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, campaignId, true);
         requireDraft(campaign);
         requireVersion(campaign.version(), request.expectedVersion(), "Campaign version is stale");
+        if (campaign.source() == CampaignSource.OPERATIONAL && request.decision() != CampaignDecision.KEEP_A) {
+            throw new ApiException(409, "An operational campaign can select only Layout A");
+        }
         long selectedId = request.decision() == CampaignDecision.KEEP_A ? requireLayoutId(campaign.layoutAId())
                 : requireLayoutId(campaign.layoutBId());
         LayoutRow selected = repository.layout(store, selectedId, true);
@@ -404,7 +592,7 @@ public class LayoutCampaignService {
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.DRAFT,
                 actorId(jwt), null, Map.of("decision", request.decision().name(), "reportId",
                         request.reportId() == null ? "" : request.reportId()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -425,7 +613,7 @@ public class LayoutCampaignService {
                 CampaignStatus.PUBLISHED, actorId(jwt));
         repository.history(store, campaignId, CampaignStatus.DRAFT.name(), CampaignStatus.PUBLISHED,
                 actorId(jwt), null, Map.of("selectedLayoutId", selected.id()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -434,10 +622,42 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, campaignId, true);
         requireVersion(campaign.version(), request.expectedVersion(), "Campaign version is stale");
         if (campaign.status() != CampaignStatus.PUBLISHED) throw new ApiException(409, "Only PUBLISHED campaigns can be withdrawn");
-        repository.withdrawCampaign(store, campaignId, campaign.version());
+        repository.returnPublishedToDraft(store, campaignId, campaign.version());
         repository.history(store, campaignId, CampaignStatus.PUBLISHED.name(), CampaignStatus.DRAFT,
                 actorId(jwt), null, Map.of("withdrawn", true));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
+    }
+
+    @Transactional
+    public CampaignView reject(Jwt jwt, long campaignId, RejectCampaignRequest request) {
+        int store = access.currentStoreId(jwt);
+        String feedback = trimRejectionFeedback(request.feedback());
+        int length = feedback.codePointCount(0, feedback.length());
+        if (length < 5 || length > 1000) {
+            throw new ApiException(400, "Rejection feedback must contain 5 to 1,000 characters after trimming");
+        }
+
+        repository.lockStore(store);
+        CampaignRow campaign = repository.campaign(store, campaignId, true);
+        requireVersion(campaign.version(), request.expectedVersion(), "Campaign version is stale");
+        if (campaign.status() != CampaignStatus.PUBLISHED || campaign.selectedLayoutId() == null) {
+            throw new ApiException(409, "Only a published campaign with a selected layout can be rejected");
+        }
+        LayoutRow selected = repository.layout(store, campaign.selectedLayoutId(), true);
+        if (!repository.lockRevision(store, selected.id(), selected.version())) {
+            throw new ApiException(409, "The selected layout revision is missing");
+        }
+
+        repository.returnPublishedToDraft(store, campaignId, campaign.version());
+        repository.recordRejection(store, campaign, selected, actorId(jwt), feedback);
+        return campaignView(repository.campaign(store, campaignId, false));
+    }
+
+    @Transactional(readOnly = true)
+    public List<CampaignRejectionView> rejections(Jwt jwt, long campaignId) {
+        int store = access.currentStoreId(jwt);
+        repository.campaign(store, campaignId, false);
+        return repository.rejections(store, campaignId);
     }
 
     @Transactional
@@ -467,7 +687,7 @@ public class LayoutCampaignService {
                 CampaignStatus.ACTIVE, actor);
         repository.history(store, campaignId, CampaignStatus.PUBLISHED.name(), CampaignStatus.ACTIVE,
                 actor, previousId, Map.of("selectedLayoutId", selected.id()));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -482,7 +702,7 @@ public class LayoutCampaignService {
                 CampaignStatus.ENDED, actor);
         repository.history(store, campaignId, CampaignStatus.ACTIVE.name(), CampaignStatus.ENDED,
                 actor, null, Map.of("ended", true));
-        return campaignView(jwt, repository.campaign(store, campaignId, false));
+        return campaignView(repository.campaign(store, campaignId, false));
     }
 
     @Transactional
@@ -506,6 +726,7 @@ public class LayoutCampaignService {
             throw new ApiException(409, "Previously active campaign cannot be restored from its current state");
         }
         requireSelectedLayout(jwt, repository.layout(store, previous.selectedLayoutId(), true));
+        promotions.requireRestorable(store, previous.id(), previous.selectedLayoutId());
         repository.transitionCampaign(store, campaignId, current.version(), CampaignStatus.ACTIVE,
                 CampaignStatus.ENDED, actor);
         repository.history(store, campaignId, CampaignStatus.ACTIVE.name(), CampaignStatus.ENDED,
@@ -513,7 +734,7 @@ public class LayoutCampaignService {
         repository.transitionCampaign(store, previous.id(), previous.version(), CampaignStatus.ENDED,
                 CampaignStatus.ACTIVE, actor);
         repository.history(store, previous.id(), CampaignStatus.ENDED.name(), CampaignStatus.ACTIVE,
-                actor, current.id(), Map.of("rollbackFrom", current.id()));
+                actor, current.id(), Map.of("rollbackFrom", current.id(), "selectedLayoutId", previous.selectedLayoutId()));
         return activeLayout(jwt);
     }
 
@@ -527,27 +748,33 @@ public class LayoutCampaignService {
         return new ActiveLayoutView(false, summary(campaign), layoutView(jwt, layout));
     }
 
-    private record PlacementCheck(List<String> errors, Integer crossSellSourceAnchor) {}
+    private record PlacementCheck(List<String> errors, Integer crossSellSourceAnchor, boolean legitimateHuim) {}
 
     private record BlockKey(String zone, int number) {}
 
     private LayoutView layoutView(Jwt jwt, LayoutRow layout) {
         List<PlacementRow> rows = repository.placements(layout.storeId(), layout.id());
-        Map<Integer, BigDecimal> utilities = repository.weightedUtilityByProduct(layout.snapshotId());
-        Map<Long, PlacementCheck> placementChecks = checkPlacements(jwt, layout, rows);
-        Map<BlockKey, List<PlacementRow>> grouped = layout.role() == LayoutRole.B ? groupPlacements(rows) : Map.of();
+        CampaignRow campaign = repository.campaign(layout.storeId(), layout.campaignId(), false);
+        boolean priority = campaign.source() != null;
+        Map<Integer, BigDecimal> utilities = layout.snapshotId() == null
+                ? Map.of() : repository.weightedUtilityByProduct(layout.snapshotId());
+        Map<Long, PriorityPlacementEvidence> evidence = priority ? repository.priorityEvidence(layout) : Map.of();
+        Map<Long, PlacementCheck> placementChecks = checkPlacements(jwt, layout, rows, priority);
+        Map<BlockKey, List<PlacementRow>> grouped = layout.role() == LayoutRole.B || priority ? groupPlacements(rows) : Map.of();
         var errors = new LinkedHashSet<String>();
         var views = new ArrayList<PlacementView>();
         var distinctProducts = new HashSet<Integer>();
-        if (layout.role() == LayoutRole.B && rows.isEmpty()) {
-            errors.add("Layout B must contain at least one product");
+        if ((layout.role() == LayoutRole.B || priority) && rows.isEmpty()) {
+            errors.add("Layout " + layout.role() + " must contain at least one product");
         }
-        List<PlacementBlock> blocks = layout.role() == LayoutRole.B
+        List<PlacementBlock> blocks = layout.role() == LayoutRole.B || priority
                 ? grouped.entrySet().stream().map(entry -> new PlacementBlock(null, null,
                         entry.getValue().stream().map(PlacementRow::productId).toList(),
                         entry.getKey().zone(), entry.getKey().number(), entry.getValue().get(0).position())).toList()
                 : baselineK(layout) == null ? List.of() : baselineBlocks(rows.stream().map(PlacementRow::productId).toList());
-        List<String> capacityErrors = rules.capacityErrors(blocks);
+        List<String> capacityErrors = priority
+                ? campaign.status() == CampaignStatus.DRAFT ? capacityErrors(rows) : List.of()
+                : rules.capacityErrors(blocks);
         errors.addAll(capacityErrors);
         blocks.stream().filter(block -> "BUNDLE".equals(block.zone()))
                 .filter(block -> !LayoutRules.hasDistinctBundleProducts(block.productIds()))
@@ -560,7 +787,13 @@ public class LayoutCampaignService {
             if (check != null) rowErrors.addAll(check.errors());
             distinctProducts.add(row.productId());
             BigDecimal utility = utilities.get(row.productId());
-            if (utility == null) rowErrors.add("Product is not present in the selected utility snapshot");
+            if (utility == null && (!priority || !operationalZone(row.zone()))) {
+                rowErrors.add("Product is not present in the selected utility snapshot");
+            }
+            if (priority && priorityZone(row.zone()) && !evidence.containsKey(row.placementId())) {
+                rowErrors.add("Placement is missing frozen priority evidence");
+            }
+            if (priority && (check == null || !check.legitimateHuim())) utility = null;
             for (String capacityError : capacityErrors) {
                 if (capacityError.startsWith(row.zone() + " ")) rowErrors.add(capacityError);
             }
@@ -568,7 +801,7 @@ public class LayoutCampaignService {
             views.add(new PlacementView(row.productId(), row.recommendationId(), row.recommendationId(),
                     row.type() == null ? null : RecType.valueOf(row.type()), row.sku(), row.productName(),
                     row.zone(), row.blockNo(), row.position(), utility, rowErrors.isEmpty(), List.copyOf(rowErrors),
-                    row.placementId(), check == null ? null : check.crossSellSourceAnchor()));
+                    row.placementId(), check == null ? null : check.crossSellSourceAnchor(), evidence.get(row.placementId())));
         }
         BigDecimal score = BigDecimal.ZERO;
         for (Integer product : distinctProducts) {
@@ -577,8 +810,8 @@ public class LayoutCampaignService {
         }
         BigDecimal equalSizeScore = null;
         Integer equalSizeCount = null;
-        if (layout.role() == LayoutRole.B) {
-            Long layoutAId = repository.campaign(layout.storeId(), layout.campaignId(), false).layoutAId();
+        if (!priority && layout.role() == LayoutRole.B) {
+            Long layoutAId = campaign.layoutAId();
             if (layoutAId != null) {
                 List<Integer> prefix = LayoutRules.equalSizePrefix(
                         orderedProducts(repository.placements(layout.storeId(), layoutAId)), distinctProducts.size());
@@ -591,12 +824,18 @@ public class LayoutCampaignService {
                 equalSizeCount = prefix.size();
             }
         }
+        var huim = priority && layout.role() == LayoutRole.B ? FrozenHuimUtility.evaluate(rows.stream()
+                .filter(row -> placementChecks.get(row.placementId()).legitimateHuim())
+                .map(PlacementRow::productId).toList(), utilities) : null;
+        BigDecimal weighted = priority ? huim == null ? null : huim.score() : score.setScale(6, RoundingMode.HALF_UP);
         return new LayoutView(layout.id(), layout.campaignId(), layout.snapshotId(), layout.role(),
-                layout.status(), layout.version(), layout.name(), score.setScale(6, RoundingMode.HALF_UP),
+                layout.status(), layout.version(), layout.name(), weighted,
                 errors.isEmpty(), List.copyOf(errors), List.copyOf(views), layout.createdAt(), layout.updatedAt(),
                 equalSizeScore, equalSizeCount,
-                priorityCoverage(distinctProducts, repository.snapshotPriorityByProduct(layout.storeId(), layout.snapshotId())),
-                distinctProducts.size(), rows.size(), distinctProducts.size());
+                layout.snapshotId() == null ? null : priorityCoverage(distinctProducts,
+                        repository.snapshotPriorityByProduct(layout.storeId(), layout.snapshotId())),
+                distinctProducts.size(), rows.size(), distinctProducts.size(),
+                huim == null ? null : huim.evaluatedProductCount(), huim == null ? null : huim.explanation(), campaign.source());
     }
 
     private static List<String> duplicateGroupErrors(List<PlacementBlock> blocks,
@@ -613,12 +852,14 @@ public class LayoutCampaignService {
         return errors;
     }
 
-    private Map<Long, PlacementCheck> checkPlacements(Jwt jwt, LayoutRow layout, List<PlacementRow> rows) {
-        if (layout.role() != LayoutRole.B || rows.isEmpty()) return Map.of();
+    private Map<Long, PlacementCheck> checkPlacements(Jwt jwt, LayoutRow layout, List<PlacementRow> rows, boolean priority) {
+        if ((!priority && layout.role() != LayoutRole.B) || rows.isEmpty()) return Map.of();
         List<Integer> productIds = rows.stream().map(PlacementRow::productId).distinct().toList();
-        Map<Integer, ProductEligibilityV2> currentEligibility = productEligibility
+        Map<Integer, ProductEligibilityV2> currentEligibility = priority ? Map.of() : productEligibility
                 .checkForLayout(layout.storeId(), productIds).products().stream()
                 .collect(java.util.stream.Collectors.toMap(ProductEligibilityV2::productId, item -> item));
+        Map<Integer, AvailabilityRow> available = priority
+                ? stock.availability(layout.storeId(), productIds, LocalDate.now(storeZone)) : Map.of();
         var sourceRecommendations = new HashMap<Long, RecView>();
         var missingRecommendations = new HashSet<Long>();
         var result = new HashMap<Long, PlacementCheck>();
@@ -630,13 +871,16 @@ public class LayoutCampaignService {
             var rowErrors = new LinkedHashSet<String>();
             Integer anchor = null;
             ProductEligibilityV2 live = currentEligibility.get(row.productId());
-            if (live == null || live.status() != EligibilityStatus.ELIGIBLE) {
+            if (priority) {
+                if (!sellable(available.get(row.productId()))) rowErrors.add("Product is not currently sellable");
+            } else if (live == null || live.status() != EligibilityStatus.ELIGIBLE) {
                 if (live == null || live.warnings().isEmpty()) {
                     rowErrors.add("Product is not currently eligible for Layout B");
                 } else {
                     rowErrors.addAll(live.warnings());
                 }
             }
+            boolean genuine = false;
             if (row.recommendationId() != null) {
                 long recommendationId = row.recommendationId();
                 RecView source = sourceRecommendations.get(recommendationId);
@@ -653,7 +897,15 @@ public class LayoutCampaignService {
                     rowErrors.add("Source recommendation is no longer available");
                 } else {
                     anchor = crossSellSourceAnchor(source);
-                    if (source.snapshotId() != layout.snapshotId()) {
+                    if (priority && !rules.zone(source.type()).equals(row.zone())) {
+                        rowErrors.add("Placement section does not match its source recommendation");
+                    }
+                    genuine = priority && layout.role() == LayoutRole.B && !operationalZone(row.zone())
+                            && rules.zone(source.type()).equals(row.zone())
+                            && layout.snapshotId() != null && source.snapshotId() == layout.snapshotId()
+                            && source.reviewStatus() == ReviewStatus.APPROVED
+                            && source.productIds().contains(row.productId()) && sourcedByRun.contains(recommendationId);
+                    if (layout.snapshotId() == null || source.snapshotId() != layout.snapshotId()) {
                         rowErrors.add("Source recommendation belongs to another snapshot");
                     }
                     if (source.reviewStatus() != ReviewStatus.APPROVED) {
@@ -667,7 +919,7 @@ public class LayoutCampaignService {
                     }
                 }
             }
-            result.put(row.placementId(), new PlacementCheck(List.copyOf(rowErrors), anchor));
+            result.put(row.placementId(), new PlacementCheck(List.copyOf(rowErrors), anchor, genuine));
         }
         return result;
     }
@@ -739,7 +991,7 @@ public class LayoutCampaignService {
     }
 
     private static String validationMessage(LayoutView layout) {
-        return "Layout B validation failed: " + String.join("; ", layout.validationErrors());
+        return "Layout " + layout.role() + " validation failed: " + String.join("; ", layout.validationErrors());
     }
 
     private List<PlacementBlock> recommendationBlocks(Jwt jwt, int store, int snapshotId, long sourceRunId,
@@ -787,10 +1039,19 @@ public class LayoutCampaignService {
         return current;
     }
 
+    private List<String> capacityErrors(List<PlacementRow> rows) {
+        return capacities.current().violations(rows.stream()
+                .map(row -> new LayoutCapacityPolicy.Placement(row.zone(), row.blockNo())).toList());
+    }
+
     private void requireSelectedLayout(Jwt jwt, LayoutRow layout) {
         if (layout.status() != LayoutStatus.READY) throw new ApiException(409, "Selected layout is not READY");
         LayoutView current = layoutView(jwt, layout);
         if (!current.valid()) throw new ApiException(409, validationMessage(current));
+        if (current.source() != null) {
+            List<String> errors = capacityErrors(repository.placements(layout.storeId(), layout.id()));
+            if (!errors.isEmpty()) throw new ApiException(409, String.join("; ", errors));
+        }
     }
 
     private void requireCurrentReport(int store, CampaignRow campaign, long reportId) {
@@ -836,8 +1097,12 @@ public class LayoutCampaignService {
         repository.saveRevision(store, layoutId, layout.version(), placements, actor, hash(placements));
     }
 
-    private CampaignView campaignView(Jwt jwt, CampaignRow row) {
-        if (row.layoutAId() == null || row.layoutBId() == null) {
+    private CampaignView campaignView(CampaignRow row) {
+        return campaignView(row, repository.unresolvedRejections(row.storeId(), List.of(row)).get(row.id()));
+    }
+
+    private CampaignView campaignView(CampaignRow row, CampaignRejectionView unresolvedRejection) {
+        if (row.layoutAId() == null || (row.source() != CampaignSource.OPERATIONAL && row.layoutBId() == null)) {
             throw new IllegalStateException("Campaign layout pair was not initialized");
         }
         AnalysisRow analysis = row.sourceMiningRunId() == null ? null : repository.analysis(row.storeId(), row.sourceMiningRunId());
@@ -845,7 +1110,8 @@ public class LayoutCampaignService {
                 analysis == null ? null : analysisSummary(analysis), row.name(), row.status(), row.version(),
                 row.layoutAId(), row.layoutBId(), row.selectedLayoutId(), row.decision(),
                 row.decisionReportId(), row.createdAt(), row.publishedAt(), row.activatedAt(), row.endedAt(),
-                repository.campaignReportIds(row.storeId(), row.id()));
+                repository.campaignReportIds(row.storeId(), row.id()), unresolvedRejection,
+                row.source(), row.priorityMode(), row.priorityReferenceDate());
     }
 
     private static CampaignSummary summary(CampaignRow row) {
@@ -952,6 +1218,18 @@ public class LayoutCampaignService {
 
     private static void requireB(LayoutRow layout) {
         if (layout.role() != LayoutRole.B) throw new ApiException(409, "Layout A is immutable and read-only");
+    }
+
+    private static String trimRejectionFeedback(String feedback) {
+        int start = 0;
+        int end = feedback.length();
+        while (start < end && isFeedbackWhitespace(feedback.charAt(start))) start++;
+        while (end > start && isFeedbackWhitespace(feedback.charAt(end - 1))) end--;
+        return feedback.substring(start, end);
+    }
+
+    private static boolean isFeedbackWhitespace(char value) {
+        return Character.isWhitespace(value) || Character.isSpaceChar(value) || value == '\uFEFF';
     }
 
     private static void requireDraft(CampaignRow campaign) {

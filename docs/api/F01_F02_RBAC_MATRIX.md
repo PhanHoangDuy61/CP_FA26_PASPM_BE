@@ -126,6 +126,9 @@ Derived from controller `@PreAuthorize`, `SecurityConfig`, `StoreScope`, and fea
 | F09 public Store list | GET `/api/storefront/stores` | Public, ACTIVE Stores only | Public | Public | Public |
 | F09 public Homepage | GET `/api/storefront/{storeSlug}/home` | Public; INACTIVE/unknown slug → 404 | Public | Public | Public |
 | F09 public Product list/detail | GET `/api/storefront/{storeSlug}/products[/{productId}]` | Public; only ACTIVE, non-deleted Products of that ACTIVE Store | Public | Public | Public |
+| F09 recommendation interaction | POST `/api/storefront/{storeSlug}/interactions` | Forbidden | Forbidden | Forbidden | Allowed, including Guest; foreign signed context → 404 |
+
+| F11 Campaign Analytics | GET `/api/dashboard/campaigns/{campaignId}/analytics` | Forbidden | Allowed, own Store | Allowed, own Store | Forbidden |
 
 ## Authorization details
 
@@ -246,6 +249,15 @@ All mutations require `If-Match` and reject a stale version for an in-scope reso
 
 An inactive staff Store returns 403 `STORE_INACTIVE`. F11 reuses the existing own-Store F08 campaign and simulation-report GET operations. [F11 contract](F11_DASHBOARD_API.md).
 
+## 2026-12-03 — F08 campaign rejection
+
+| Method / path | STORE_ADMIN | MERCHANDISER | SYSTEM_ADMIN / END_CUSTOMER | Anonymous |
+|---|---|---|---|---|
+| POST `/api/campaigns/{id}/reject` | Reject own-Store PUBLISHED campaign | 403 | 403 | 401 |
+| GET `/api/campaigns/{id}/rejections` | Read own Store | Read own Store | 403 | 401 |
+
+Authorized roles receive 404 for an absent or foreign-Store campaign. [F08 rejection contract](F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history)
+
 ## 2026-11-29 — F07/F08 campaign promotions
 
 | Method / path | STORE_ADMIN | MERCHANDISER | SYSTEM_ADMIN / END_CUSTOMER | Anonymous |
@@ -269,7 +281,19 @@ Campaign lifecycle roles remain unchanged: only STORE_ADMIN activates or ends; t
 | `GET/PATCH /api/store/orders...` | 403 | read/update own Store | read/update own Store except COMPLETED | 403 | 401 |
 | `PUT/GET /api/store/payments/sepay/account` | 403 | 200 own Store account | 403 | 403 | 401 |
 | Store refund/reconciliation routes | 403 | 200 own Store | 403 | 403 | 401 |
-| `POST /api/webhooks/sepay` | No JWT; SePay HMAC required (200 after durable record, 401 invalid authentication, 503 if secret is unconfigured) | same | same | same | same |
+| `POST /api/webhooks/sepay` | 401/anonymous allowed by route, but adapter is fail-closed 503 until verified provider config | 503 if unconfigured | 503 if unconfigured | 503 if unconfigured | 503 if unconfigured |
 | `/api/system/payments/reconciliation` | 403 | 403 | 403 | 200 unassigned events/audit decision | 401 |
 
 The Store is never taken from F12 request DTOs. Foreign customer/Store resources return 404 after the role check. The webhook never authenticates as END_CUSTOMER and must use provider authentication. Reconciliation and manual refunds are audit operations and cannot settle or refund automatically. Only Store Admin may set `COMPLETED` and create the corresponding one-time F04 sale.
+
+### Phase 3 layout actions
+
+| Endpoint or action | SYSTEM_ADMIN | STORE_ADMIN | MERCHANDISER | END_CUSTOMER |
+|---|---|---|---|---|
+| GET/PUT `/api/system/layouts/capacity-policy` | Allow | 403 | 403 | 403 |
+| POST `/api/campaigns/priority` | 403 | 403 | Own Store | 403 |
+| GET `/api/layouts/{id}/priority-suggestions` | 403 | Own Store | Own Store | 403 |
+| Edit Phase 3 placements, offers, select or publish | 403 | 403 | Own Store | 403 |
+| Reject, activate or roll back | 403 | Own Store | 403 | 403 |
+
+Store-scoped reads and writes return 404 for a resource in another Store. Public storefront reads expose customer-facing placement fields and active offer amounts.

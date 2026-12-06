@@ -12,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,8 +28,18 @@ public class DashboardController {
 
     private final DashboardService dashboard;
 
-    DashboardController(DashboardService dashboard) {
+    private final CampaignAnalyticsService campaignAnalytics;
+
+    DashboardController(DashboardService dashboard, CampaignAnalyticsService campaignAnalytics) {
         this.dashboard = dashboard;
+        this.campaignAnalytics = campaignAnalytics;
+    }
+
+    @GetMapping("/campaigns/{campaignId}/analytics")
+    @Operation(operationId = "getCampaignAnalytics", summary = "Read own-Store revenue and interactions during a campaign")
+    public CampaignAnalyticsContracts.CampaignAnalytics campaignAnalytics(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long campaignId) {
+        return campaignAnalytics.analytics(jwt, campaignId);
     }
 
     @GetMapping("/snapshot-utilities")

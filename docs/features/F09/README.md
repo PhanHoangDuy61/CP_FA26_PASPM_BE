@@ -26,3 +26,8 @@ The promotion branch adds additive `promotion` response fields for eligible prod
 | No F09 Store columns: `store.store_slug` and `store.storefront_enabled` (added by V29) are dropped | Migration `V30__f09_drop_old_storefront_columns.sql` (DEC-20261125-04, addendum "Migrations") |
 
 The draft plan lives outside the repository (`outputs/plans/F09_STOREFRONT_PLAN_API_SCREENS.md`, DEC-20261117-03). Related Products, checkout, image upload and priority coverage remain deferred. F10 cart and promotion display are implemented on this unreleased branch.
+
+
+## Phase 4 interactions
+
+Supported recommendation actions emit CLICK or ADD_TO_CART_CLICK for Guest and End-Customer storefront use. The Backend resolves the currently selected revision and validates the actual block. Product Reuse preserves exact source placement. One UUID per interaction deduplicates delivery retries. See the [F09 contract](../../api/F09_STOREFRONT_API.md) and [owner decision](../../decisions/2026-12-05/DEC-20261205-01-phase4-storefront-interactions.md).

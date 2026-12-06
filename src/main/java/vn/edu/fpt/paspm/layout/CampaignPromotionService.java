@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.fpt.paspm.catalog.CatalogAccess;
 import vn.edu.fpt.paspm.common.ApiException;
+import vn.edu.fpt.paspm.storefront.StorefrontRepository;
+import vn.edu.fpt.paspm.utility.UtilityTimeZone;
 import static vn.edu.fpt.paspm.layout.PromotionContracts.*;
 import static vn.edu.fpt.paspm.layout.PromotionRepository.*;
 
@@ -19,10 +21,15 @@ import static vn.edu.fpt.paspm.layout.PromotionRepository.*;
 public class CampaignPromotionService {
     private final CatalogAccess access;
     private final PromotionRepository repository;
+    private final StorefrontRepository storefront;
+    private final UtilityTimeZone timeZone;
 
-    CampaignPromotionService(CatalogAccess access, PromotionRepository repository) {
+    CampaignPromotionService(CatalogAccess access, PromotionRepository repository,
+            StorefrontRepository storefront, UtilityTimeZone timeZone) {
         this.access = access;
         this.repository = repository;
+        this.storefront = storefront;
+        this.timeZone = timeZone;
     }
 
     @Transactional(readOnly = true)
@@ -44,11 +51,12 @@ public class CampaignPromotionService {
         int store = access.currentStoreId(jwt);
         int actor = actorId(jwt);
         repository.lockStore(store);
-        requireDraft(repository.campaign(store, campaignId, true));
+        CampaignState campaign = repository.campaign(store, campaignId, true);
+        requireDraft(campaign);
         validateRequest(request.type(), request.productId(), request.layoutId(), request.blockNo(),
                 request.discountType(), request.discountValue(), request.startsAt(), request.endsAt(),
                 request.allowBelowCost(), request.belowCostReason());
-        requireTarget(store, campaignId, request.type(), request.productId(), request.layoutId(), request.blockNo());
+        requireTarget(store, campaignId, campaign, request.type(), request.productId(), request.layoutId(), request.blockNo());
         long id = repository.insert(store, campaignId, request, actor);
         return view(repository.promotion(store, campaignId, id, false));
     }
@@ -58,7 +66,8 @@ public class CampaignPromotionService {
         int store = access.currentStoreId(jwt);
         int actor = actorId(jwt);
         repository.lockStore(store);
-        requireDraft(repository.campaign(store, campaignId, true));
+        CampaignState campaign = repository.campaign(store, campaignId, true);
+        requireDraft(campaign);
         PromotionRow current = repository.promotion(store, campaignId, promotionId, true);
         if (current.version() != request.expectedVersion()) {
             throw new ApiException(409, "Campaign promotion version is stale");
@@ -66,7 +75,7 @@ public class CampaignPromotionService {
         validateRequest(request.type(), request.productId(), request.layoutId(), request.blockNo(),
                 request.discountType(), request.discountValue(), request.startsAt(), request.endsAt(),
                 request.allowBelowCost(), request.belowCostReason());
-        requireTarget(store, campaignId, request.type(), request.productId(), request.layoutId(), request.blockNo());
+        requireTarget(store, campaignId, campaign, request.type(), request.productId(), request.layoutId(), request.blockNo());
         repository.update(store, campaignId, promotionId, request, actor);
         return view(repository.promotion(store, campaignId, promotionId, false));
     }
@@ -81,20 +90,26 @@ public class CampaignPromotionService {
     }
 
     @Transactional(readOnly = true)
-    public PromotionCheck check(Jwt jwt, long campaignId) {
+    public PromotionCheck check(Jwt jwt, long campaignId, Long layoutId) {
         int store = access.currentStoreId(jwt);
         CampaignState campaign = repository.campaign(store, campaignId, false);
-        return check(store, campaignId, campaign.selectedLayoutId());
+        if (layoutId != null && repository.layoutRole(store, campaignId, layoutId) == null) {
+            throw new ApiException(404, "Layout not found");
+        }
+        Long selected = layoutId == null ? campaign.selectedLayoutId() : layoutId;
+        return check(store, campaignId, campaign, selected, offersForSelection(store, campaignId, campaign, selected), null);
     }
 
     void requirePublishable(int storeId, long campaignId, long selectedLayoutId) {
-        PromotionCheck result = check(storeId, campaignId, selectedLayoutId);
-        if (!result.valid()) throw invalid(result.errors());
+        CampaignState campaign = repository.campaign(storeId, campaignId, false);
+        List<PromotionRow> offers = offersForSelection(storeId, campaignId, campaign, selectedLayoutId);
+        requireValid(check(storeId, campaignId, campaign, selectedLayoutId, offers, null));
     }
 
     void activate(int storeId, long campaignId, long selectedLayoutId, int actorId, boolean confirmBelowCost) {
-        requirePublishable(storeId, campaignId, selectedLayoutId);
-        List<PromotionRow> promotions = repository.promotions(storeId, campaignId);
+        CampaignState campaign = repository.campaign(storeId, campaignId, false);
+        List<PromotionRow> promotions = offersForSelection(storeId, campaignId, campaign, selectedLayoutId);
+        requireValid(check(storeId, campaignId, campaign, selectedLayoutId, promotions, null));
         Instant activatedAt = Instant.now();
         for (PromotionRow promotion : promotions) {
             if (promotion.referencePrice() != null) continue;
@@ -108,14 +123,33 @@ public class CampaignPromotionService {
         }
     }
 
-    private PromotionCheck check(int storeId, long campaignId, Long selectedLayoutId) {
-        List<PromotionRow> promotions = repository.promotions(storeId, campaignId);
+    void requireRestorable(int storeId, long campaignId, long selectedLayoutId) {
+        CampaignState campaign = repository.campaign(storeId, campaignId, false);
+        if (!campaign.layoutScoped()) return; // Preserve legacy rollback behavior.
+        List<PromotionRow> offers = repository.promotionsForLayout(storeId, campaignId, selectedLayoutId);
+        requireValid(check(storeId, campaignId, campaign, selectedLayoutId, offers, Instant.now()));
+    }
+
+    private List<PromotionRow> offersForSelection(int storeId, long campaignId, CampaignState campaign, Long layoutId) {
+        if (campaign.layoutScoped() && layoutId != null) {
+            return repository.promotionsForLayout(storeId, campaignId, layoutId);
+        }
+        return repository.promotions(storeId, campaignId);
+    }
+
+    private PromotionCheck check(int storeId, long campaignId, CampaignState campaign, Long layoutId,
+            List<PromotionRow> promotions, Instant restorationTime) {
         if (promotions.isEmpty()) return new PromotionCheck(true, List.of());
         Set<String> errors = new LinkedHashSet<>();
-        if (selectedLayoutId == null || promotions.stream().anyMatch(p -> p.layoutId() != selectedLayoutId)
-                || !repository.isBundleLayout(storeId, campaignId, selectedLayoutId)) {
-            errors.add("All promotions must target the selected Layout B revision");
+        String role = layoutId == null ? null : repository.layoutRole(storeId, campaignId, layoutId);
+        if (!campaign.layoutScoped()) {
+            if (!"B".equals(role) || promotions.stream().anyMatch(p -> p.layoutId() != layoutId)) {
+                errors.add("All promotions must target the selected Layout B revision");
+            }
+        } else if (role == null) {
+            errors.add("Choose a layout before validating its promotions");
         }
+
         List<List<Integer>> targets = new ArrayList<>();
         for (PromotionRow promotion : promotions) {
             List<ProductPrice> products = targetProducts(storeId, promotion);
@@ -134,6 +168,21 @@ public class CampaignPromotionService {
                 errors.add("Promotion " + promotion.id() + " contains an inactive or deleted product");
                 continue;
             }
+            if (campaign.layoutScoped()) {
+                if (promotion.type() == PromotionType.BUNDLE && (!"B".equals(role) || products.size() > 4)) {
+                    errors.add("Promotion " + promotion.id()
+                            + " must target a Layout B BUNDLE block with two to four products");
+                    continue;
+                }
+                if (!sellable(storeId, products)) {
+                    errors.add("Promotion " + promotion.id() + " contains a product that is not sellable");
+                    continue;
+                }
+            }
+            if (restorationTime != null) {
+                checkFrozenPrice(promotion, errors);
+                continue;
+            }
             try {
                 PromotionPricing.Price price = price(promotion, products);
                 BigDecimal cost = totalCost(products);
@@ -146,20 +195,36 @@ public class CampaignPromotionService {
                 errors.add("Promotion " + promotion.id() + ": " + exception.getMessage());
             }
         }
-        checkOverlaps(storeId, promotions, targets, errors);
+        checkOverlaps(storeId, campaignId, promotions, targets, errors, restorationTime);
         return new PromotionCheck(errors.isEmpty(), List.copyOf(errors));
     }
 
-    private void checkOverlaps(int storeId, List<PromotionRow> current, List<List<Integer>> currentTargets,
-            Set<String> errors) {
-        List<PromotionRow> external = repository.publishablePromotions(storeId,
-                current.isEmpty() ? -1 : current.get(0).campaignId());
-        var offers = new ArrayList<Offer>();
-        for (int i = 0; i < current.size(); i++) offers.add(new Offer(current.get(i), currentTargets.get(i)));
-        for (PromotionRow promotion : external) {
-            offers.add(new Offer(promotion,
-                    repository.componentProductIds(storeId, promotion)));
+    private static void checkFrozenPrice(PromotionRow promotion, Set<String> errors) {
+        if (promotion.referencePrice() == null || promotion.referenceCost() == null
+                || promotion.finalPrice() == null || promotion.activatedAt() == null) {
+            errors.add("Promotion " + promotion.id() + " has no frozen activation price");
+        } else if (promotion.finalPrice().compareTo(promotion.referenceCost()) < 0
+                && (promotion.approvedBy() == null || !promotion.allowBelowCost() || blank(promotion.belowCostReason()))) {
+            errors.add("Promotion " + promotion.id() + " is missing its frozen below-cost approval");
         }
+    }
+
+    private void checkOverlaps(int storeId, long campaignId, List<PromotionRow> current,
+            List<List<Integer>> currentTargets, Set<String> errors, Instant restorationTime) {
+        var offers = new ArrayList<Offer>();
+        for (int i = 0; i < current.size(); i++) {
+            PromotionRow promotion = current.get(i);
+            if (restorationTime == null || promotion.endsAt() != null && promotion.endsAt().isAfter(restorationTime)) {
+                offers.add(new Offer(promotion, currentTargets.get(i)));
+            }
+        }
+        if (restorationTime == null) {
+            for (PromotionRow external : repository.publishablePromotions(storeId, campaignId)) {
+                offers.add(new Offer(external, repository.componentProductIds(storeId, external)));
+            }
+        }
+        // Rollback atomically replaces the current active campaign. Only overlaps
+        // within the restored layout can stack after the transition.
         for (int i = 0; i < offers.size(); i++) {
             Offer first = offers.get(i);
             if (first.promotion().startsAt() == null || first.promotion().endsAt() == null) continue;
@@ -184,10 +249,16 @@ public class CampaignPromotionService {
                 promotion.blockNo(), promotion.productId());
     }
 
-    private void requireTarget(int storeId, long campaignId, PromotionType type, Integer productId,
-            long layoutId, int blockNo) {
-        if (!repository.isBundleLayout(storeId, campaignId, layoutId)) {
-            throw new ApiException(404, "Layout B not found");
+    private void requireTarget(int storeId, long campaignId, CampaignState campaign, PromotionType type,
+            Integer productId, long layoutId, int blockNo) {
+        String role = repository.layoutRole(storeId, campaignId, layoutId);
+        if (!"B".equals(role) && !(campaign.layoutScoped() && type == PromotionType.PRODUCT && "A".equals(role))) {
+            throw new ApiException(404, type == PromotionType.BUNDLE || !campaign.layoutScoped()
+                    ? "Layout B not found" : "Layout not found");
+        }
+        if (campaign.layoutScoped() && type == PromotionType.PRODUCT
+                && !repository.ownsProduct(storeId, productId)) {
+            throw new ApiException(404, "Product not found");
         }
         List<ProductPrice> products = repository.targetProducts(storeId, layoutId, type, blockNo, productId);
         if (type == PromotionType.PRODUCT && (productId == null || products.size() != 1
@@ -197,6 +268,27 @@ public class CampaignPromotionService {
         if (type == PromotionType.BUNDLE && products.size() < 2) {
             throw new ApiException(409, "Bundle promotion must target a BUNDLE block with at least two products");
         }
+        if (campaign.layoutScoped()) {
+            if (type == PromotionType.BUNDLE && products.size() > 4) {
+                throw new ApiException(409, "Bundle promotion must target a BUNDLE block with at most four products");
+            }
+            if (!sellable(storeId, products)) {
+                throw new ApiException(409, "A promotion product is not sellable");
+            }
+        }
+    }
+
+    private boolean sellable(int storeId, List<ProductPrice> products) {
+        List<Integer> ids = products.stream().map(ProductPrice::productId).toList();
+        var availability = storefront.availability(storeId, ids, timeZone.today());
+        return ids.stream().allMatch(id -> {
+            var row = availability.get(id);
+            return row != null && row.productActive() && !row.missingRequiredExpiry() && row.sellableQuantity() > 0;
+        });
+    }
+
+    private static void requireValid(PromotionCheck result) {
+        if (!result.valid()) throw invalid(result.errors());
     }
 
     private static PromotionPricing.Price price(PromotionRow promotion, List<ProductPrice> products) {

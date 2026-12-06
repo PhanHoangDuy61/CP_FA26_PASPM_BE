@@ -124,7 +124,8 @@ public class ProductRepository {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM campaign_promotion p
                 JOIN campaign c ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
-                WHERE p.store_id=? AND c.status='ACTIVE' AND p.starts_at<=? AND p.ends_at>?
+                WHERE p.store_id=? AND c.status='ACTIVE' AND p.layout_id=c.selected_layout_id
+                  AND p.reference_price IS NOT NULL AND p.starts_at<=? AND p.ends_at>?
                   AND ((p.promotion_type='PRODUCT' AND p.product_id=?) OR
                        (p.promotion_type='BUNDLE' AND EXISTS (
                            SELECT 1 FROM layout_placement lp

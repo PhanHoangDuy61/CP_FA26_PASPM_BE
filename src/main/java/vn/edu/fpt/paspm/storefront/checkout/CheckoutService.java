@@ -12,10 +12,10 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
@@ -24,6 +24,7 @@ import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.storefront.StorefrontRepository;
 import vn.edu.fpt.paspm.storefront.StorefrontRepository.StoreRow;
 import vn.edu.fpt.paspm.storefront.cart.CartContracts.CartLineState;
+import vn.edu.fpt.paspm.storefront.cart.CartContracts.CartLineView;
 import vn.edu.fpt.paspm.storefront.cart.CartContracts.CartView;
 import vn.edu.fpt.paspm.storefront.cart.CartService;
 
@@ -127,6 +128,10 @@ public class CheckoutService {
             }
         }
 
+        if (!sameQuotePricing(quoteItems(store.id(), quoteId), cart.items())) {
+            throw new ApiException(409, "Line prices changed; request and confirm a new quote", "CHECKOUT_QUOTE_STALE");
+        }
+
         List<Allocation> allocations = new ArrayList<>();
         Instant expiresAt = now.plusSeconds(RESERVATION_SECONDS);
         for (var item : cart.items()) {
@@ -207,11 +212,13 @@ public class CheckoutService {
         return paymentView(storeId, orderId);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredOrderException.class)
     public PaymentView createAttempt(String slug, int customerId, long orderId, String idempotencyKey) {
         int storeId = requireStore(slug).id();
         OrderView order = customerOrder(storeId, customerId, orderId);
-        expireIfNeeded(storeId, orderId, order);
+        if (expireIfNeeded(storeId, orderId, order)) {
+            throw new ExpiredOrderException("Order is not payable", "PAYMENT_REVIEW_REQUIRED");
+        }
         if (!"PENDING_PAYMENT".equals(order.fulfillmentStatus()) || !"UNPAID".equals(order.paymentStatus())) {
             throw new ApiException(409, "Order is not payable", "PAYMENT_REVIEW_REQUIRED");
         }
@@ -240,12 +247,14 @@ public class CheckoutService {
         return paymentView(storeId, orderId);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredOrderException.class)
     public OrderView cancel(String slug, int customerId, long orderId, String idempotencyKey) {
         int storeId = requireStore(slug).id();
         lockCustomer(customerId);
         OrderView order = customerOrder(storeId, customerId, orderId);
-        expireIfNeeded(storeId, orderId, order);
+        if (expireIfNeeded(storeId, orderId, order)) {
+            throw new ExpiredOrderException("Only unpaid orders can be cancelled", "ORDER_NOT_CANCELLABLE");
+        }
         order = customerOrder(storeId, customerId, orderId);
         if ("CANCELLED".equals(order.fulfillmentStatus())) return order;
         if (!"PENDING_PAYMENT".equals(order.fulfillmentStatus()) || !"UNPAID".equals(order.paymentStatus())) {
@@ -355,7 +364,7 @@ public class CheckoutService {
         Object[] args = unassigned ? new Object[] {pageSize, offset} : new Object[] {storeId, pageSize, offset};
         return jdbc.query("""
                 SELECT webhook_event_id,status,direction,amount,received_at,transfer_reference
-                FROM sepay_webhook_event WHERE """ + storeFilter + """
+                FROM sepay_webhook_event WHERE""" + " " + storeFilter + " " + """
                 ORDER BY received_at DESC,webhook_event_id DESC LIMIT ? OFFSET ?
                 """, (rs, row) -> new ReconciliationView(rs.getLong(1), rs.getString(2), rs.getString(3),
                 rs.getBigDecimal(4), rs.getTimestamp(5).toInstant(), rs.getString(6)), args);
@@ -427,24 +436,13 @@ public class CheckoutService {
                         rs.getBigDecimal(4),rs.getString(5),rs.getTimestamp(6).toInstant()),
                 transfer.transferReference()).stream().findFirst().orElse(null);
         Long eventStore = accountStore != null ? accountStore : attempt == null ? null : (long) attempt.storeId();
-        long eventId;
-        try {
-            eventId = insert("""
-                    INSERT INTO sepay_webhook_event(store_id,provider_transaction_id,direction,account_number,
-                        transfer_reference,amount,status,payload_sha256)
-                    VALUES (?,?,?,?,?,?,'RECEIVED',?)
-                    """, "webhook_event_id", eventStore, transfer.providerTransactionId(), transfer.direction(),
-                    transfer.accountNumber(), transfer.transferReference(), transfer.amount(),
-                    transfer.payloadSha256().toLowerCase(java.util.Locale.ROOT));
-        } catch (DuplicateKeyException duplicate) {
-            var duplicateEvent = jdbc.query("""
-                    SELECT webhook_event_id,status FROM sepay_webhook_event
-                    WHERE provider_transaction_id=? FOR UPDATE
-                    """, (rs, row) -> new TransferResult(rs.getLong(1), rs.getString(2), true),
-                    transfer.providerTransactionId()).stream().findFirst().orElse(null);
-            if (duplicateEvent != null) return duplicateEvent;
-            throw duplicate;
-        }
+        long eventId = insert("""
+                INSERT INTO sepay_webhook_event(store_id,provider_transaction_id,direction,account_number,
+                    transfer_reference,amount,status,payload_sha256)
+                VALUES (?,?,?,?,?,?,'RECEIVED',?)
+                """, "webhook_event_id", eventStore, transfer.providerTransactionId(), transfer.direction(),
+                transfer.accountNumber(), transfer.transferReference(), transfer.amount(),
+                transfer.payloadSha256().toLowerCase(java.util.Locale.ROOT));
 
         if (attempt == null || accountStore == null || !accountStore.equals((long) attempt.storeId())
                 || !"INCOMING".equals(transfer.direction())
@@ -580,13 +578,14 @@ public class CheckoutService {
                 tierQuantity++;
             }
             BigDecimal actual = new BigDecimal(unitCents, 2);
-            BigDecimal discount = standardPrice.subtract(actual).multiply(BigDecimal.valueOf(tierQuantity));
-            if (discount.signum() < 0) throw new ApiException(409, "Discount allocation exceeds standard price");
+            // A restored frozen offer may exceed the current catalogue price.
+            BigDecimal reference = standardPrice.max(actual);
+            BigDecimal discount = reference.subtract(actual).multiply(BigDecimal.valueOf(tierQuantity));
             jdbc.update("""
                     INSERT INTO customer_order_item(store_id,order_id,product_id,product_name,quantity,
                         unit_price,actual_unit_price,unit_cost,discount_amount,line_total)
                     VALUES (?,?,?,?,?,?,?,?,?,?)
-                    """, storeId, orderId, productId, name, tierQuantity, standardPrice, actual, cost,
+                    """, storeId, orderId, productId, name, tierQuantity, reference, actual, cost,
                     discount, actual.multiply(BigDecimal.valueOf(tierQuantity)));
             offset += tierQuantity;
         }
@@ -643,12 +642,19 @@ public class CheckoutService {
                 """, storeId, orderId, actorId, from, status, idempotencyKey);
     }
 
-    private void expireIfNeeded(int storeId, long orderId, OrderView order) {
+    private static final class ExpiredOrderException extends ApiException {
+        private ExpiredOrderException(String message, String code) {
+            super(409, message, code);
+        }
+    }
+
+    private boolean expireIfNeeded(int storeId, long orderId, OrderView order) {
         if ("PENDING_PAYMENT".equals(order.fulfillmentStatus()) && !order.expiresAt().isAfter(Instant.now())) {
-            jdbc.update("""
+            int changed = jdbc.update("""
                     UPDATE customer_order SET fulfillment_status='EXPIRED',version=version+1
                     WHERE store_id=? AND order_id=? AND fulfillment_status='PENDING_PAYMENT'
                     """, storeId, orderId);
+            if (changed == 0) return true;
             jdbc.update("""
                     INSERT INTO customer_order_status_history(store_id,order_id,actor_user_id,actor_type,
                         from_status,to_status,idempotency_key)
@@ -662,7 +668,9 @@ public class CheckoutService {
                     UPDATE payment_attempt SET status='EXPIRED'
                     WHERE store_id=? AND order_id=? AND status='PENDING'
                     """, storeId, orderId);
+            return true;
         }
+        return false;
     }
 
     private PaymentView paymentView(int storeId, long orderId) {
@@ -723,7 +731,7 @@ public class CheckoutService {
         all[queryArgs.length + 1] = Math.multiplyExact(page, size);
         return jdbc.query("""
                 SELECT order_id,fulfillment_status,payment_status,total_amount,created_at,expires_at,version
-                FROM customer_order WHERE """ + filter
+                FROM customer_order WHERE""" + " " + filter
                 + " ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new OrderSummary(rs.getLong(1), rs.getString(2), rs.getString(3),
                         rs.getBigDecimal(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6).toInstant(),
@@ -737,13 +745,31 @@ public class CheckoutService {
                 """, (rs, row) -> new Object[] {rs.getLong(1),rs.getString(2),rs.getTimestamp(3).toInstant(),
                         rs.getTimestamp(4).toInstant(),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7)},
                 storeId, customerId, quoteId).stream().findFirst().orElseThrow();
-        List<QuoteItem> items = jdbc.query("""
+        return new QuoteView(quoteId, (long) header[0], (String) header[1], (Instant) header[2],
+                (Instant) header[3], quoteItems(storeId, quoteId), (BigDecimal) header[4],
+                (BigDecimal) header[5], (BigDecimal) header[6]);
+    }
+
+    private List<QuoteItem> quoteItems(int storeId, long quoteId) {
+        return jdbc.query("""
                 SELECT product_id,product_name,quantity,unit_price,discount_amount,line_total
                 FROM checkout_quote_item WHERE store_id=? AND quote_id=? ORDER BY quote_item_id
                 """, (rs, row) -> new QuoteItem(rs.getInt(1),rs.getString(2),rs.getInt(3),
                         rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6)), storeId, quoteId);
-        return new QuoteView(quoteId, (long) header[0], (String) header[1], (Instant) header[2],
-                (Instant) header[3], items, (BigDecimal) header[4], (BigDecimal) header[5], (BigDecimal) header[6]);
+    }
+
+    private static boolean sameQuotePricing(List<QuoteItem> frozen, List<CartLineView> current) {
+        if (frozen.size() != current.size()) return false;
+        var quotedByProduct = new HashMap<Integer, QuoteItem>();
+        frozen.forEach(item -> quotedByProduct.put(item.productId(), item));
+        for (CartLineView line : current) {
+            QuoteItem quoted = quotedByProduct.get(line.productId());
+            if (quoted == null || quoted.quantity() != line.quantity()
+                    || quoted.unitPrice().compareTo(line.unitPrice()) != 0
+                    || quoted.discountAmount().compareTo(line.discountAmount()) != 0
+                    || quoted.lineTotal().compareTo(line.lineTotal()) != 0) return false;
+        }
+        return true;
     }
 
     private PaymentAccountView account(int storeId) {
@@ -783,7 +809,7 @@ public class CheckoutService {
         jdbc.query("""
                 SELECT p.promotion_id FROM campaign_promotion p JOIN campaign c
                     ON c.store_id=p.store_id AND c.campaign_id=p.campaign_id
-                WHERE p.store_id=? AND c.status='ACTIVE' FOR UPDATE
+                WHERE p.store_id=? AND c.status='ACTIVE' AND p.layout_id=c.selected_layout_id FOR UPDATE
                 """, (rs, row) -> rs.getLong(1), storeId);
     }
 

@@ -1,9 +1,24 @@
 # API Changelog
 
-## 2026-12-04 — F12 SePay Test Mode webhook
+## 2026-12-05 — Phase 6 Campaign Analytics
 
-- `POST /api/webhooks/sepay` now accepts the confirmed SePay JSON payload with HMAC-SHA256 raw-body verification, a five-minute signed timestamp window, and the SePay success acknowledgement after durable event processing.
-- Exact attempt references are matched only from the backend-generated reference in `code` or as a complete token in `content`. Mismatches and late/outgoing transfers remain reconciliation cases. The existing operation/path counts are unchanged; live SePay readiness is not claimed. See [F12 API](F12_CHECKOUT_PAYMENT_API.md).
+- Add `GET /api/dashboard/campaigns/{campaignId}/analytics` for same-Store staff. It separates confirmed F12 revenue in verified active intervals from persisted Phase 4 interactions. Independent coverage states preserve unavailable history. Existing dashboard reads and response shapes are unchanged.
+- OpenAPI grows from 146 paths / 182 operations to **147 paths / 183 operations**. [F11 API](F11_DASHBOARD_API.md) · [Phase 6 revenue decision](../decisions/2026-12-05/DEC-20261205-02-phase6-campaign-analytics.md).
+
+## 2026-12-05 — Phase 4 Storefront recommendation interactions
+
+- Add `POST /api/storefront/{storeSlug}/interactions` and optional `HomePlacement.interactionKey` for eligible recommendation blocks. Guest and End-Customer interactions use the same durable UUID and exact revision checks. F10/F11 bundle success remains unchanged.
+- The Phase 3 checked-in export has **145 paths / 181 operations**. Adding Phase 4 produces **146 paths / 182 operations**, confirmed against the isolated runtime path and operation counts. See [F09](F09_STOREFRONT_API.md) and [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-storefront-interactions.md).
+
+## 2026-12-03 — F08 unresolved rejection projection
+
+- Add nullable `CampaignView.unresolvedRejection` to campaign list, detail and lifecycle responses. Existing roles, endpoints, statuses and history remain the same. OpenAPI remains 142 paths and 177 operations.
+
+## 2026-12-03 — F08 campaign rejection and feedback history
+
+- Store Admins can reject own-Store PUBLISHED campaigns using `POST /api/campaigns/{id}/reject` with `expectedVersion` and 5–1,000 trimmed feedback characters. Success returns the DRAFT `CampaignView` and writes immutable feedback in the same transaction.
+- Same-Store Store Admins and Merchandisers can read `GET /api/campaigns/{id}/rejections`, an array ordered newest first. Entries pin the rejected campaign version and immutable selected layout revision.
+- Both additions use the existing schema. OpenAPI grows from **140 paths / 175 operations** to **142 paths / 177 operations**. [F07/F08 API](F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history) · [DEC-20261203-04](../decisions/2026-12-03/DEC-20261203-04-campaign-reject-feedback.md).
 
 ## 2026-12-03 — F07 duplicate recommendation groups
 
@@ -398,3 +413,7 @@ No endpoint, DTO, authorization or idempotency-key change. Invalid overlong orde
 ## 2026-10-26 — F04 Excel import (stacked on CSV/V12 correction)
 
 Added `POST /api/transactions/imports/excel`, StoreAdmin multipart `file`, 201 ImportSummary. Reuses all CSV validation, history/error reads, transaction atomicity and CSV_UPLOAD idempotency; no historical label changes. Accepts one nonempty worksheet, seven ordered headers and text IDs/SKU/offset timestamp. [Approved contract and templates](../features/F04/F04_EXCEL_FORMAT_CONTRACT.md). Runtime OpenAPI now includes the actual new route. Shared-money bounds reject hostile exponent expansion before setScale while preserving valid DECIMAL(12,2) values.
+
+## Phase 3 priority layout candidate
+
+Adds capacity policy GET/PUT, editable operational and Analysis campaign creation, and layout priority suggestions. Campaign and layout responses expose the source and frozen placement evidence. A new offline report version compares actual saved A/B sizes. Legacy campaign creation and historical replay stay available. The updated OpenAPI lists 145 paths and 181 HTTP operations.

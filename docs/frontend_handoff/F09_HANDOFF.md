@@ -96,3 +96,13 @@ Examples: [`F09_examples/`](F09_examples/). A bundle promotion is attached to it
 The home response includes `highlights: [{key, products}]`, using the existing public ProductCard. With an active campaign it is an empty array. With `fallbackType=DEFAULT_CATALOG`, nonempty sections may include `PUSH_PRIORITY`, `SEASONAL`, and `NEW_ARRIVALS`, in that order. Each section contains at most eight ACTIVE, non-deleted, sellable products.
 
 PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with positive remaining quantity and `pushDay <= today <= expiryDate`. Missing push days are excluded. Each product appears once, ordered by the earliest qualifying expiry then productId. SEASONAL requires an assigned season active on the Store-local date, inclusive, ordered by productId. NEW_ARRIVALS is ordered by product id descending as the order in which products were added; there is no creation timestamp. The Store calendar defaults to Asia/Ho_Chi_Minh. No inventory quantities or cost fields are exposed. See DEC-20261130-02.
+
+## Phase 3 active placements and prices
+
+Render EXPIRY, SEASONAL and PROMOTION when present in the active layout's zones. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
+
+## Phase 4 recommendation tracking
+
+Read `interactionKey?: string` from the visible block. Use the clicked block's exact key, even when a Product is repeated in another block. A Product interaction sends its visible Product ID. Bundle details and group-add omit it. Send the ID and context from an actual handler, including Guest click intent before a sign-in prompt. Submit tracking independently of navigation and cart calls. One retry on a transient delivery failure uses the original UUID and request. On stale or other rejected context, discard the event and preserve the user's action. A reload or restored Catalog/deep link creates no click and has no inherited attribution.
+
+See [F09 tracking contract](../api/F09_STOREFRONT_API.md#phase-4-recommendation-interactions--local-branch).

@@ -25,10 +25,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.edu.fpt.paspm.auth.AuthService;
@@ -55,7 +57,9 @@ class LayoutCampaignIntegrationTest {
     @Autowired AuthService auth;
     @Autowired ObjectMapper json;
     @Autowired LayoutPolicyProperties layoutPolicy;
+    @Autowired PrioritySectionRanking priorityRanking;
     @MockitoBean RecommendationService recommendations;
+    @MockitoSpyBean LayoutCampaignRepository campaignRepository;
 
     int storeId;
     int foreignStoreId;
@@ -98,6 +102,384 @@ class LayoutCampaignIntegrationTest {
         transaction(trainingDay, List.of(products.get(1)), new String[] {"10.00"}, new String[] {"4.00"});
         snapshotId = createSnapshot();
         runId = miningRun(snapshotId, "COMPLETED");
+    }
+
+    @Test
+    void priorityRankingReadsOnlyStoreLocalInventoryAndSeasonsWithoutMining() {
+        int first = products.get(0), second = products.get(1), third = products.get(2);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                today, today, first);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                today.plusDays(1), today.minusDays(1), second);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                today.plusDays(2), today.plusDays(1), third);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,push_day,initial_quantity,remaining_quantity,status)
+                VALUES (?,'BLOCKED-PRIORITY',CURRENT_TIMESTAMP,?,?,10,10,'BLOCKED')
+                """, second, today, today);
+        int high = prioritySeason("Today high", today, today, "0.6");
+        int low = prioritySeason("Today low", today.minusDays(2), today, "0.3");
+        int future = prioritySeason("Future", today.plusDays(1), today.plusDays(3), "1.0");
+        assignSeason(first, high);
+        assignSeason(first, low);
+        assignSeason(second, high);
+        assignSeason(third, low);
+        assignSeason(third, future);
+        var combined = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        assertEquals(List.of(first, second), combined.expiry().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(first, second, third), combined.seasonal().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(1, 2), combined.expiry().stream().map(row -> row.position()).toList());
+        assertEquals(today, combined.expiry().get(0).batches().get(0).expiryDate());
+        assertEquals(1, combined.expiry().get(1).batches().size(), "blocked batch must not appear in evidence");
+        assertEquals(List.of(high, low), combined.seasonal().get(0).seasons().stream().map(row -> row.seasonId()).toList());
+        assertEquals(today, combined.referenceDate());
+        assertEquals(combined.expiry(), priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.EXPIRY_ONLY).expiry());
+        assertEquals(combined.seasonal(), priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.SEASONAL_ONLY).seasonal());
+        assertEquals(List.of(), priorityRanking.rank(foreignStoreId, today, PrioritySectionRanking.Mode.COMBINED).expiry());
+        assertEquals(List.of(), priorityRanking.rank(foreignStoreId, today, PrioritySectionRanking.Mode.COMBINED).seasonal());
+        var tomorrow = priorityRanking.rank(storeId, today.plusDays(1), PrioritySectionRanking.Mode.COMBINED);
+        assertEquals(List.of(second, third), tomorrow.expiry().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(third), tomorrow.seasonal().stream().map(row -> row.productId()).toList());
+
+        // Cold start requires no ranking-specific utility or transaction data.
+        int cold = store("Priority Cold Store");
+        jdbc.update("""
+                INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,'COLD-PRI','Cold priority product','each',TRUE,10,1,'ACTIVE')
+                """, cold);
+        int coldProduct = jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=?", Integer.class, cold);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,push_day,initial_quantity,remaining_quantity,status)
+                VALUES (?,'COLD-BATCH',CURRENT_TIMESTAMP,?,?,10,10,'ACTIVE')
+                """, coldProduct, today, today);
+        assertEquals(List.of(coldProduct), priorityRanking.rank(cold, today, PrioritySectionRanking.Mode.COMBINED)
+                .expiry().stream().map(row -> row.productId()).toList());
+    }
+
+    @Test
+    void priorityGenerationKeepsEvidenceByValueAndRechecksSellingSafetyOnNewRuns() {
+        int first = products.get(0), second = products.get(1), third = products.get(2);
+        int season = prioritySeason("Priority generation", today.minusDays(1), today.plusDays(1), "0.7");
+        for (int product : List.of(first, second, third)) {
+            assignSeason(product, season);
+            jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",
+                    today.plusDays(1), today, product);
+        }
+        var saved = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        // Equal expiry and equal weight both use Product ID, independently of placement order.
+        assertEquals(List.of(first, second, third), saved.expiry().stream().map(row -> row.productId()).toList());
+        assertEquals(List.of(first, second, third), saved.seasonal().stream().map(row -> row.productId()).toList());
+
+        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", first);
+        jdbc.update("UPDATE product SET deleted_at=CURRENT_TIMESTAMP,deleted_by=? WHERE product_id=?", adminUserId, second);
+        jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", third);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,initial_quantity,remaining_quantity,status)
+                VALUES (?,'PRIORITY-MISSING-EXPIRY',CURRENT_TIMESTAMP,10,10,'ACTIVE')
+                """, third);
+        jdbc.update("UPDATE season SET weight=?,version=version+1 WHERE season_id=?", new BigDecimal("0.2"), season);
+
+        var rechecked = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        assertEquals(List.of(), rechecked.expiry());
+        assertEquals(List.of(), rechecked.seasonal());
+        assertEquals(10L, saved.expiry().get(0).batches().get(0).remainingQuantity());
+        var frozenSeason = saved.seasonal().get(0).seasons().get(0);
+        assertEquals(1L, frozenSeason.version());
+        assertEquals(0, new BigDecimal("0.7").compareTo(frozenSeason.weight()));
+    }
+
+    private int prioritySeason(String name, LocalDate start, LocalDate end, String weight) {
+        jdbc.update("""
+                INSERT INTO season(store_id,name,start_date,end_date,weight,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?)
+                """, storeId, name, start, end, new BigDecimal(weight), merchantUserId, merchantUserId);
+        return jdbc.queryForObject("SELECT season_id FROM season WHERE store_id=? AND name=?", Integer.class, storeId, name);
+    }
+
+    private void assignSeason(int productId, int seasonId) {
+        jdbc.update("INSERT INTO product_season(store_id,season_id,product_id,assigned_by) VALUES (?,?,?,?)",
+                storeId, seasonId, productId, merchantUserId);
+    }
+
+    @Test
+    void operationalCampaignHasAnEditableAAndNoAnalysisRecords() throws Exception {
+        int cold = store("Operational campaign store");
+        String editor = token("MERCHANDISER", cold);
+        String owner = token("STORE_ADMIN", cold);
+        jdbc.update("""
+                INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,'COLD-CAMPAIGN','Operational product','each',TRUE,10,1,'ACTIVE')
+                """, cold);
+        int product = jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=?", Integer.class, cold);
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,push_day,initial_quantity,remaining_quantity,status)
+                VALUES (?,'OPERATIONAL-BATCH',CURRENT_TIMESTAMP,?,?,10,10,'ACTIVE')
+                """, product, today.plusDays(1), today);
+        String request = "{\"name\":\"Operational priority campaign\",\"source\":\"OPERATIONAL\",\"priorityMode\":\"EXPIRY_ONLY\"}";
+        post("/api/campaigns/priority", owner, request).andExpect(status().isForbidden());
+        JsonNode created = read(post("/api/campaigns/priority", editor, request).andExpect(status().isCreated()));
+        assertEquals("OPERATIONAL", created.path("source").asText());
+        assertTrue(created.get("snapshotId").isNull());
+        assertTrue(created.get("miningRunId").isNull());
+        assertTrue(created.get("layoutBId").isNull());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM utility_snapshot WHERE store_id=?", Integer.class, cold));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mining_run WHERE store_id=?", Integer.class, cold));
+
+        long layoutId = created.path("layoutAId").asLong();
+        long campaignId = created.path("campaignId").asLong();
+        String layout = "/api/layouts/" + layoutId;
+        String campaign = "/api/campaigns/" + campaignId;
+        get(layout + "/priority-suggestions", editor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiry[0].productId").value(product));
+        get(layout + "/priority-suggestions", foreignToken).andExpect(status().isNotFound());
+        JsonNode saved = read(put(layout + "/placements", editor,
+                placementRequest(1, new int[] {product}, new String[] {"EXPIRY"}, new int[] {1},
+                        new int[] {1}, new Long[] {null})).andExpect(status().isOk()));
+        assertTrue(saved.path("valid").asBoolean());
+        assertEquals("PRIORITY_SECTIONS_V1", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
+        JsonNode ready = read(post(layout + "/ready", editor, "{\"expectedVersion\":2}").andExpect(status().isOk()));
+        assertEquals("READY", ready.path("status").asText());
+        JsonNode selected = read(put(campaign + "/decision", editor,
+                "{\"expectedVersion\":1,\"decision\":\"KEEP_A\"}").andExpect(status().isOk()));
+        JsonNode published = read(post(campaign + "/publish", editor,
+                "{\"expectedVersion\":" + selected.path("version").asLong() + "}").andExpect(status().isOk()));
+        post(campaign + "/activate", owner,
+                "{\"expectedVersion\":" + published.path("version").asLong() + "}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void priorityLayoutsSaveOverCapacityDraftsButCannotEnterReadyUntilCorrected() throws Exception {
+        JsonNode created = createPriorityAnalysisCampaign();
+        String policyPath = "/api/system/layouts/capacity-policy";
+        String system = token("SYSTEM_ADMIN", null);
+        JsonNode original = read(get(policyPath, system).andExpect(status().isOk()));
+        JsonNode lowered = setPriorityCapacity(system, original, 1, 1);
+        try {
+            for (String role : List.of("A", "B")) {
+                String layoutPath = "/api/layouts/" + created.path("layout" + role + "Id").asLong();
+                JsonNode saved = savePromotions(layoutPath, 1, products.get(0), products.get(1));
+                assertEquals("DRAFT", saved.path("status").asText());
+                assertFalse(saved.path("valid").asBoolean());
+                assertEquals(2, saved.path("placements").size());
+                assertTrue(saved.path("validationErrors").toString().contains("total placement capacity 1"));
+                assertTrue(saved.path("validationErrors").toString().contains("PROMOTION exceeds configured placements capacity 1"));
+                post(layoutPath + "/ready", merchantToken, transition(saved))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+                JsonNode corrected = savePromotions(layoutPath, saved.path("version").asLong(), products.get(0));
+                assertTrue(corrected.path("valid").asBoolean());
+                post(layoutPath + "/ready", merchantToken, transition(corrected))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY"));
+            }
+        } finally {
+            restorePriorityCapacity(system, original, lowered);
+        }
+    }
+
+    @Test
+    void priorityLifecycleUsesLatestCapacityAndLeavesActiveStorefrontAndHistoryUnchangedOnFailure() throws Exception {
+        JsonNode previous = createPriorityAnalysisCampaign();
+        JsonNode current = createPriorityAnalysisCampaign();
+        JsonNode pending = createPriorityAnalysisCampaign();
+        String previousPath = campaignPath(previous);
+        String currentPath = campaignPath(current);
+        String pendingPath = campaignPath(pending);
+        String previousB = "/api/layouts/" + previous.path("layoutBId").asLong();
+        JsonNode previousBSaved = savePromotions(previousB, 1, products.get(2));
+        post(previousB + "/ready", merchantToken, transition(previousBSaved)).andExpect(status().isOk());
+        JsonNode previousSelected = selectReadyPriorityLayout(previous, "A", products.get(0), products.get(1));
+        LocalDate evaluationDay = trainingDay.plusDays(1);
+        transaction(evaluationDay, List.of(products.get(0)), new String[] {"10.00"}, new String[] {"2.00"});
+        JsonNode report = read(post(previousPath + "/simulations", merchantToken,
+                simulationRequest(previousSelected.path("version").asLong(), 2, 2, evaluationDay, evaluationDay))
+                .andExpect(status().isCreated()));
+        String reportPath = "/api/campaign-reports/" + report.path("reportId").asLong();
+        selectReadyPriorityLayout(current, "B", products.get(2));
+        selectReadyPriorityLayout(pending, "B", products.get(0), products.get(1));
+        JsonNode previousPublished = read(post(previousPath + "/publish", merchantToken, transition(campaign(previous.path("campaignId").asLong())))
+                .andExpect(status().isOk()));
+        post(previousPath + "/activate", adminToken, transition(previousPublished)).andExpect(status().isOk());
+        JsonNode currentPublished = read(post(currentPath + "/publish", merchantToken, transition(campaign(current.path("campaignId").asLong())))
+                .andExpect(status().isOk()));
+        JsonNode pendingSelected = campaign(pending.path("campaignId").asLong());
+        String system = token("SYSTEM_ADMIN", null);
+        JsonNode original = read(get("/api/system/layouts/capacity-policy", system).andExpect(status().isOk()));
+        JsonNode revisionRows = storedLayoutRevisions();
+        JsonNode historyRows = storedCampaignHistory();
+        String storefront = "/api/storefront/" + jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId) + "/home";
+        JsonNode beforeReduction = read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk()));
+        JsonNode lowered = setPriorityCapacity(system, original, 1, 1);
+        JsonNode firstActive = read(get("/api/storefront/active-layout", adminToken).andExpect(status().isOk()));
+        try {
+            post(pendingPath + "/publish", merchantToken, transition(pendingSelected))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+            assertEquals(beforeReduction, read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk())));
+            assertEquals(previous.path("campaignId").asLong(), firstActive.at("/campaign/campaignId").asLong());
+            assertEquals(revisionRows, storedLayoutRevisions());
+            assertEquals(report, read(get(reportPath, merchantToken).andExpect(status().isOk())));
+            assertEquals(historyRows, storedCampaignHistory());
+        } finally {
+            restorePriorityCapacity(system, original, lowered);
+        }
+
+        JsonNode pendingPublished = read(post(pendingPath + "/publish", merchantToken, transition(pendingSelected))
+                .andExpect(status().isOk()));
+        JsonNode currentActive = read(post(currentPath + "/activate", adminToken, transition(currentPublished))
+                .andExpect(status().isOk()));
+        JsonNode currentStorefront = read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk()));
+        JsonNode currentHistory = storedCampaignHistory();
+        JsonNode lastPolicy = read(get("/api/system/layouts/capacity-policy", system).andExpect(status().isOk()));
+        JsonNode reducedAgain = setPriorityCapacity(system, lastPolicy, 1, 1);
+        try {
+            post(pendingPath + "/activate", adminToken, transition(pendingPublished))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+            post(currentPath + "/rollback", adminToken, transition(currentActive))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("total placement capacity 1")));
+            assertEquals(currentStorefront, read(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront)).andExpect(status().isOk())));
+            assertEquals(current.path("campaignId").asLong(),
+                    read(get("/api/storefront/active-layout", adminToken).andExpect(status().isOk())).at("/campaign/campaignId").asLong());
+            assertEquals("PUBLISHED", campaign(pending.path("campaignId").asLong()).path("status").asText());
+            assertEquals(revisionRows, storedLayoutRevisions());
+            assertEquals(report, read(get(reportPath, merchantToken).andExpect(status().isOk())));
+            assertEquals(currentHistory, storedCampaignHistory());
+        } finally {
+            restorePriorityCapacity(system, lastPolicy, reducedAgain);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {7, 12})
+    void rollbackKeepsFrozenPromotionAfterLivePriceAndCostChangeAcrossStorefrontCartAndCheckout(int currentPrice) throws Exception {
+        int product = products.get(0);
+        int alternative = products.get(1);
+        int expired = products.get(2);
+        jdbc.update("UPDATE product SET cost_price=9 WHERE store_id=? AND product_id=?", storeId, product);
+        JsonNode prior = createPriorityAnalysisCampaign();
+        String priorPath = campaignPath(prior);
+        long layoutA = prior.path("layoutAId").asLong();
+        long layoutB = prior.path("layoutBId").asLong();
+        savePromotions("/api/layouts/" + layoutB, 1, alternative);
+        selectReadyPriorityLayout(prior, "A", product, expired);
+        JsonNode frozenOffer = createProductPromotion(prior.path("campaignId").asLong(), layoutA, product, "20.00");
+        createProductPromotion(prior.path("campaignId").asLong(), layoutB, alternative, "50.00");
+        Instant now = Instant.now();
+        post(priorPath + "/promotions", merchantToken, json.writeValueAsString(java.util.Map.of(
+                "type", "PRODUCT", "productId", expired, "layoutId", layoutA, "blockNo", 2,
+                "discountType", "PERCENT", "discountValue", 15, "startsAt", now.minusSeconds(120).toString(),
+                "endsAt", now.minusSeconds(60).toString(), "allowBelowCost", false)))
+                .andExpect(status().isCreated());
+        JsonNode published = read(post(priorPath + "/publish", merchantToken, transition(campaign(prior.path("campaignId").asLong())))
+                .andExpect(status().isOk()));
+        post(priorPath + "/activate", adminToken, json.writeValueAsString(java.util.Map.of(
+                "expectedVersion", published.path("version").asLong(), "confirmBelowCost", true)))
+                .andExpect(status().isOk());
+        String frozenPath = priorPath + "/promotions/" + frozenOffer.path("promotionId").asLong();
+        JsonNode frozen = read(get(frozenPath, adminToken).andExpect(status().isOk()));
+        assertEquals(9, frozen.path("referenceCost").asInt());
+        assertEquals(10, frozen.path("referencePrice").asInt());
+        assertEquals(8, frozen.path("finalPrice").asInt());
+        assertEquals(adminUserId, frozen.path("approvedBy").asInt());
+
+        JsonNode replacement = createPriorityAnalysisCampaign();
+        String replacementPath = campaignPath(replacement);
+        JsonNode replacementSelected = selectReadyPriorityLayout(replacement, "A", alternative);
+        JsonNode replacementPublished = read(post(replacementPath + "/publish", merchantToken, transition(replacementSelected))
+                .andExpect(status().isOk()));
+        JsonNode activeReplacement = read(post(replacementPath + "/activate", adminToken, transition(replacementPublished))
+                .andExpect(status().isOk()));
+        put("/api/products/" + product, adminToken, """
+                {"name":"Layout product 1","categoryId":null,"unit":"each","requiresExpiry":false,
+                 "sellingPrice":%d,"costPrice":%d,"status":"ACTIVE","confirmSimilarName":true}
+                """.formatted(currentPrice, currentPrice - 1)).andExpect(status().isOk());
+
+        post(replacementPath + "/rollback", adminToken, transition(activeReplacement))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.campaign.campaignId").value(prior.path("campaignId").asLong()));
+        assertEquals(frozen, read(get(frozenPath, adminToken).andExpect(status().isOk())));
+        String slug = jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?", String.class, storeId);
+        String storefront = "/api/storefront/" + slug;
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront + "/products/" + product))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellingPrice").value(currentPrice))
+                .andExpect(jsonPath("$.promotion.promotionalPrice").value(8));
+        for (int excluded : List.of(alternative, expired)) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(storefront + "/products/" + excluded))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.promotion").doesNotExist());
+        }
+        String customer = token("END_CUSTOMER", null);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(storefront + "/cart/items")
+                .header("Authorization", bearer(customer)).header("If-Match", "\"0\"")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"productId\":" + product + ",\"quantity\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value(16));
+        JsonNode quote = read(post(storefront + "/checkout/quotes", customer, "{}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(16)));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(storefront + "/checkout/orders")
+                .header("Authorization", bearer(customer)).header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quoteId\":" + quote.path("quoteId").asLong() + "}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(16));
+    }
+
+    private JsonNode storedLayoutRevisions() {
+        return json.valueToTree(jdbc.queryForList("""
+                SELECT * FROM storefront_layout_revision WHERE store_id=? ORDER BY layout_id,version
+                """, storeId));
+    }
+
+    private JsonNode storedCampaignHistory() {
+        return json.valueToTree(jdbc.queryForList("""
+                SELECT * FROM campaign_history WHERE store_id=? ORDER BY history_id
+                """, storeId));
+    }
+
+    private JsonNode createPriorityAnalysisCampaign() throws Exception {
+        return read(post("/api/campaigns/priority", merchantToken, json.writeValueAsString(java.util.Map.of(
+                "name", "Priority " + UUID.randomUUID(), "source", "ANALYSIS", "priorityMode", "COMBINED",
+                "miningRunId", runId, "recommendationIds", List.of()))).andExpect(status().isCreated()));
+    }
+
+    private JsonNode savePromotions(String layoutPath, long version, int... ids) throws Exception {
+        String[] zones = new String[ids.length];
+        java.util.Arrays.fill(zones, "PROMOTION");
+        int[] positions = java.util.stream.IntStream.rangeClosed(1, ids.length).toArray();
+        return read(put(layoutPath + "/placements", merchantToken,
+                placementRequest(version, ids, zones, positions, positions, new Long[ids.length]))
+                .andExpect(status().isOk()));
+    }
+
+    private JsonNode selectReadyPriorityLayout(JsonNode campaign, String role, int... ids) throws Exception {
+        String layoutPath = "/api/layouts/" + campaign.path("layout" + role + "Id").asLong();
+        JsonNode saved = savePromotions(layoutPath, 1, ids);
+        post(layoutPath + "/ready", merchantToken, transition(saved)).andExpect(status().isOk());
+        return read(put(campaignPath(campaign) + "/decision", merchantToken,
+                "{\"expectedVersion\":" + campaign.path("version").asLong()
+                        + ",\"decision\":\"" + ("A".equals(role) ? "KEEP_A" : "CHOOSE_B") + "\"}").andExpect(status().isOk()));
+    }
+
+    private JsonNode setPriorityCapacity(String system, JsonNode previous, int total, int promotions) throws Exception {
+        var sections = ((com.fasterxml.jackson.databind.node.ObjectNode) previous.get("sections")).deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) sections.get("PROMOTION")).put("maxPlacements", promotions);
+        return replacePriorityCapacity(system, previous.path("version").asLong(), total, sections);
+    }
+
+    private void restorePriorityCapacity(String system, JsonNode original, JsonNode lowered) throws Exception {
+        replacePriorityCapacity(system, lowered.path("version").asLong(), original.path("totalPlacements").asInt(),
+                original.get("sections"));
+    }
+
+    private JsonNode replacePriorityCapacity(String system, long expectedVersion, int total, JsonNode sections) throws Exception {
+        return read(put("/api/system/layouts/capacity-policy", system, json.writeValueAsString(java.util.Map.of(
+                "expectedVersion", expectedVersion, "totalPlacements", total, "sections", sections)))
+                .andExpect(status().isOk()));
+    }
+
+    private static String campaignPath(JsonNode campaign) {
+        return "/api/campaigns/" + campaign.path("campaignId").asLong();
+    }
+
+    private static String transition(JsonNode row) {
+        return "{\"expectedVersion\":" + row.path("version").asLong() + "}";
     }
 
     @Test
@@ -292,6 +674,258 @@ class LayoutCampaignIntegrationTest {
         post("/api/campaigns/" + campaignId + "/publish", merchantToken,
                 "{\"expectedVersion\":" + withdrawn.path("version").asLong() + "}")
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void storeAdminRejectsWithTrimmedFeedbackBoundToThePublishedVersionAndLayout() throws Exception {
+        JsonNode published = publishKeepA();
+        long campaignId = published.path("campaignId").asLong();
+        long version = published.path("version").asLong();
+        long selectedLayout = published.path("selectedLayoutId").asLong();
+        String path = "/api/campaigns/" + campaignId;
+
+        JsonNode draft = read(post(path + "/reject", adminToken,
+                rejectionRequest(version, "  Cần xem lại bố cục.  ")).andExpect(status().isOk()));
+        assertEquals("DRAFT", draft.path("status").asText());
+        assertEquals(version + 1, draft.path("version").asLong());
+        assertTrue(draft.path("decision").isNull());
+        assertTrue(draft.path("selectedLayoutId").isNull());
+        assertTrue(draft.path("decisionReportId").isNull());
+        post(path + "/activate", adminToken, "{\"expectedVersion\":" + (version + 1) + "}")
+                .andExpect(status().isConflict());
+
+        JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+        assertEquals(1, history.size());
+        JsonNode entry = history.get(0);
+        assertTrue(entry.path("historyId").asLong() > 0);
+        assertEquals(campaignId, entry.path("campaignId").asLong());
+        assertEquals(version, entry.path("campaignVersion").asLong());
+        assertEquals(selectedLayout, entry.path("layoutId").asLong());
+        assertEquals(1, entry.path("layoutVersion").asLong());
+        assertEquals(adminUserId, entry.path("actorId").asInt());
+        assertEquals("STORE_ADMIN", entry.path("actorRole").asText());
+        assertEquals("Cần xem lại bố cục.", entry.path("feedback").asText());
+        assertEquals("PUBLISHED", entry.path("previousStatus").asText());
+        assertEquals("DRAFT", entry.path("newStatus").asText());
+        assertNotNull(Instant.parse(entry.path("occurredAt").asText()));
+        assertEquals(history, read(get(path + "/rejections", adminToken).andExpect(status().isOk())));
+    }
+
+    @Test
+    void rejectionRequiresValidFeedbackAndLeavesCampaignAndHistoryIntactOnFailure() throws Exception {
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        long version = published.path("version").asLong();
+
+        String versionOnly = "{\"expectedVersion\":" + version + "}";
+        for (String body : List.of(versionOnly, "{\"expectedVersion\":" + version + ",\"feedback\":null}",
+                "{\"expectedVersion\":" + version + ",\"feedback\":12345}",
+                "{\"expectedVersion\":" + version + ",\"feedback\":\"Valid feedback\",\"storeId\":1}",
+                "{\"feedback\":\"Valid feedback\"}",
+                "{\"expectedVersion\":\"" + version + "\",\"feedback\":\"Valid feedback\"}",
+                rejectionRequest(version, ""), rejectionRequest(version, " \t\n\u00a0"),
+                rejectionRequest(version, "  abcd  "), rejectionRequest(version, "x".repeat(1001)))) {
+            post(path + "/reject", adminToken, body).andExpect(status().isBadRequest());
+        }
+
+        post(path + "/reject", adminToken, rejectionRequest(version - 1, "Valid feedback"))
+                .andExpect(status().isConflict());
+        assertEquals(published, read(get(path, adminToken).andExpect(status().isOk())));
+        assertEquals(0, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).size());
+
+        String maximum = "x".repeat(1000);
+        post(path + "/reject", adminToken, rejectionRequest(version, "  " + maximum + "  "))
+                .andExpect(status().isOk());
+        post(path + "/reject", adminToken, rejectionRequest(version, "Valid feedback"))
+                .andExpect(status().isConflict());
+        JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+        assertEquals(1, history.size());
+        assertEquals(maximum, history.get(0).path("feedback").asText());
+    }
+
+    @Test
+    void campaignRejectionAndHistoryEnforceRoleAndStoreScope() throws Exception {
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        String body = rejectionRequest(published.path("version").asLong(), "Valid feedback");
+        String customer = token("END_CUSTOMER", null);
+        String systemAdmin = token("SYSTEM_ADMIN", null);
+        String foreignAdmin = token("STORE_ADMIN", foreignStoreId);
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path + "/reject")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/rejections"))
+                .andExpect(status().isUnauthorized());
+        for (String forbidden : List.of(merchantToken, customer, systemAdmin)) {
+            post(path + "/reject", forbidden, body).andExpect(status().isForbidden());
+        }
+        for (String forbidden : List.of(customer, systemAdmin)) {
+            get(path + "/rejections", forbidden).andExpect(status().isForbidden());
+        }
+        post(path + "/reject", foreignAdmin, body).andExpect(status().isNotFound());
+        get(path + "/rejections", foreignAdmin).andExpect(status().isNotFound());
+        get(path + "/rejections", foreignToken).andExpect(status().isNotFound());
+        assertEquals(published, read(get(path, adminToken).andExpect(status().isOk())));
+        assertEquals(0, read(get(path + "/rejections", adminToken).andExpect(status().isOk())).size());
+    }
+
+    @Test
+    void onlyPublishedCampaignsCanBeRejectedAndWithdrawalIsNotRejection() throws Exception {
+        JsonNode draft = createCampaign(List.of());
+        String draftPath = "/api/campaigns/" + draft.path("campaignId").asLong();
+        post(draftPath + "/reject", adminToken, rejectionRequest(draft.path("version").asLong(), "Valid feedback"))
+                .andExpect(status().isConflict());
+
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        JsonNode active = read(post(path + "/activate", adminToken,
+                "{\"expectedVersion\":" + published.path("version").asLong() + "}").andExpect(status().isOk()));
+        long activeVersion = active.path("version").asLong();
+        post(path + "/reject", adminToken, rejectionRequest(activeVersion, "Valid feedback"))
+                .andExpect(status().isConflict());
+        JsonNode ended = read(post(path + "/end", adminToken,
+                "{\"expectedVersion\":" + activeVersion + "}").andExpect(status().isOk()));
+        post(path + "/reject", adminToken, rejectionRequest(ended.path("version").asLong(), "Valid feedback"))
+                .andExpect(status().isConflict());
+        assertEquals(0, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).size());
+
+        JsonNode toWithdraw = publishKeepA();
+        String withdrawPath = "/api/campaigns/" + toWithdraw.path("campaignId").asLong();
+        post(withdrawPath + "/withdraw", merchantToken,
+                "{\"expectedVersion\":" + toWithdraw.path("version").asLong() + "}").andExpect(status().isOk());
+        assertEquals(0, read(get(withdrawPath + "/rejections", merchantToken).andExpect(status().isOk())).size());
+    }
+
+    @Test
+    void rejectionHistoryFollowsPublishedVersionsThroughLayoutCorrectionsActivationAndRollback() throws Exception {
+        JsonNode other = publishKeepA();
+        long otherId = other.path("campaignId").asLong();
+        String otherPath = "/api/campaigns/" + otherId;
+        JsonNode otherActive = read(post(otherPath + "/activate", adminToken,
+                "{\"expectedVersion\":" + other.path("version").asLong() + "}").andExpect(status().isOk()));
+
+        JsonNode draft = createCampaign(List.of());
+        long campaignId = draft.path("campaignId").asLong();
+        long layoutB = draft.path("layoutBId").asLong();
+        String path = "/api/campaigns/" + campaignId;
+        JsonNode first = publishCorrectedLayout(draft, layoutB, 1, products.get(0));
+        JsonNode rejected = read(post(path + "/reject", adminToken,
+                rejectionRequest(first.path("version").asLong(), "First review")).andExpect(status().isOk()));
+        JsonNode firstHistory = read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).get(0);
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), draft.get("unresolvedRejection"));
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), first.get("unresolvedRejection"));
+        assertEquals(firstHistory, rejected.get("unresolvedRejection"));
+        get(path, merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unresolvedRejection.feedback").value("First review"));
+        JsonNode page = read(get("/api/campaigns", merchantToken).andExpect(status().isOk()));
+        assertTrue(java.util.stream.StreamSupport.stream(page.path("items").spliterator(), false)
+                .anyMatch(item -> item.path("campaignId").asLong() == campaignId
+                        && item.path("unresolvedRejection").equals(firstHistory)));
+        post(path + "/publish", merchantToken, "{\"expectedVersion\":" + rejected.path("version").asLong() + "}")
+                .andExpect(status().isConflict());
+        assertEquals(firstHistory, read(get(path, merchantToken).andExpect(status().isOk())).get("unresolvedRejection"));
+
+
+        JsonNode second = publishCorrectedLayout(rejected, layoutB, 2, products.get(1));
+        JsonNode rejectedAgain = read(post(path + "/reject", adminToken,
+                rejectionRequest(second.path("version").asLong(), "Second review")).andExpect(status().isOk()));
+        JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+        assertEquals(2, history.size());
+        assertEquals(com.fasterxml.jackson.databind.node.NullNode.getInstance(), second.get("unresolvedRejection"));
+        assertEquals(history.get(0), rejectedAgain.get("unresolvedRejection"));
+        assertEquals(firstHistory, history.get(1));
+        assertEquals("Second review", history.get(0).path("feedback").asText());
+        assertEquals(first.path("version").asLong(), history.get(1).path("campaignVersion").asLong());
+        assertEquals(second.path("version").asLong(), history.get(0).path("campaignVersion").asLong());
+        assertEquals(layoutB, history.get(1).path("layoutId").asLong());
+        assertEquals(layoutB, history.get(0).path("layoutId").asLong());
+        assertEquals(2, history.get(1).path("layoutVersion").asLong());
+        assertEquals(3, history.get(0).path("layoutVersion").asLong());
+        assertTrue(history.get(0).path("historyId").asLong() > history.get(1).path("historyId").asLong());
+        assertEquals(otherActive, read(get(otherPath, adminToken).andExpect(status().isOk())));
+        get("/api/storefront/active-layout", adminToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaign.campaignId").value(otherId));
+
+        JsonNode third = publishCorrectedLayout(rejectedAgain, layoutB, 3, products.get(2));
+        JsonNode active = read(post(path + "/activate", adminToken,
+                "{\"expectedVersion\":" + third.path("version").asLong() + "}").andExpect(status().isOk()));
+        assertEquals("ACTIVE", active.path("status").asText());
+        get("/api/storefront/active-layout", adminToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.layout.layoutId").value(layoutB))
+                .andExpect(jsonPath("$.layout.version").value(4));
+        assertEquals(history, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())));
+        post(path + "/rollback", adminToken, "{\"expectedVersion\":" + active.path("version").asLong() + "}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaign.campaignId").value(otherId));
+        assertEquals(history, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())));
+
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_layout_revision WHERE layout_id=?",
+                Integer.class, layoutB));
+    }
+
+    @Test
+    void historyWriteFailureRollsBackRejection() throws Exception {
+        JsonNode published = publishKeepA();
+        long campaignId = published.path("campaignId").asLong();
+        String path = "/api/campaigns/" + campaignId;
+        String feedback = "Audit write failure";
+        doThrow(new DataIntegrityViolationException("Simulated history write failure")).when(campaignRepository)
+                .recordRejection(eq(storeId), any(), any(), eq(adminUserId), eq(feedback));
+        String body = rejectionRequest(published.path("version").asLong(), feedback);
+
+        var failure = post(path + "/reject", adminToken, body).andExpect(status().isConflict()).andReturn();
+        assertInstanceOf(DataIntegrityViolationException.class, failure.getResolvedException());
+        assertEquals(published, read(get(path, adminToken).andExpect(status().isOk())));
+        assertEquals(0, read(get(path + "/rejections", merchantToken).andExpect(status().isOk())).size());
+    }
+
+    @Test
+    void competingRejectionAndActivationAllowExactlyOneTransition() throws Exception {
+        JsonNode published = publishKeepA();
+        String path = "/api/campaigns/" + published.path("campaignId").asLong();
+        long version = published.path("version").asLong();
+        String rejection = rejectionRequest(version, "Concurrent review");
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var reject = executor.submit(() -> {
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                return post(path + "/reject", adminToken, rejection).andReturn().getResponse().getStatus();
+            });
+            var activate = executor.submit(() -> {
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                return post(path + "/activate", adminToken, "{\"expectedVersion\":" + version + "}")
+                        .andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+
+            int rejectionStatus = reject.get(15, TimeUnit.SECONDS);
+            int activationStatus = activate.get(15, TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(200, 409), java.util.Set.of(rejectionStatus, activationStatus));
+            JsonNode campaign = read(get(path, adminToken).andExpect(status().isOk()));
+            assertEquals(version + 1, campaign.path("version").asLong());
+            assertEquals(rejectionStatus == 200 ? "DRAFT" : "ACTIVE", campaign.path("status").asText());
+            JsonNode history = read(get(path + "/rejections", merchantToken).andExpect(status().isOk()));
+            assertEquals(rejectionStatus == 200 ? 1 : 0, history.size());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private JsonNode publishCorrectedLayout(JsonNode draft, long layoutB, long layoutVersion, int productId) throws Exception {
+        String layoutPath = "/api/layouts/" + layoutB;
+        put(layoutPath + "/placements", merchantToken, placementRequest(layoutVersion, new int[] {productId},
+                new String[] {"BANNER"}, new int[] {1}, new int[] {1}, new Long[] {null})).andExpect(status().isOk());
+        post(layoutPath + "/ready", merchantToken, "{\"expectedVersion\":" + (layoutVersion + 1) + "}")
+                .andExpect(status().isOk());
+        String path = "/api/campaigns/" + draft.path("campaignId").asLong();
+        JsonNode decision = read(put(path + "/decision", merchantToken,
+                "{\"expectedVersion\":" + draft.path("version").asLong() + ",\"decision\":\"CHOOSE_B\"}")
+                .andExpect(status().isOk()));
+        post(path + "/publish", merchantToken, "{\"expectedVersion\":" + draft.path("version").asLong() + "}")
+                .andExpect(status().isConflict());
+        return read(post(path + "/publish", merchantToken,
+                "{\"expectedVersion\":" + decision.path("version").asLong() + "}").andExpect(status().isOk()));
     }
 
     @Test
@@ -539,7 +1173,8 @@ class LayoutCampaignIntegrationTest {
         JsonNode paths = openApi.path("paths");
         for (String path : List.of("/api/layouts", "/api/layouts/products", "/api/layouts/{id}/placements", "/api/campaigns",
                 "/api/campaigns/{id}/simulations", "/api/campaigns/{id}/activate",
-                "/api/campaigns/{id}/rollback", "/api/storefront/active-layout", "/api/layouts/analyses", "/api/layouts/recommendations")) {
+                "/api/campaigns/{id}/rollback", "/api/campaigns/{id}/reject", "/api/campaigns/{id}/rejections",
+                "/api/storefront/active-layout", "/api/layouts/analyses", "/api/layouts/recommendations")) {
             assertTrue(paths.has(path), "Missing OpenAPI path " + path);
         }
         assertTrue(paths.path("/api/campaigns").path("post").path("responses").has("201"));
@@ -561,6 +1196,12 @@ class LayoutCampaignIntegrationTest {
         assertTrue(schemas.path("CampaignView").path("properties").path("miningRunId").path("type").toString().contains("null"));
         assertTrue(schemas.path("CampaignReportView").path("properties").has("miningRunId"));
         assertTrue(schemas.has("AnalysisOption") && schemas.has("AnalysisSummary"));
+        JsonNode rejectRequest = schemas.path("RejectCampaignRequest");
+        assertTrue(rejectRequest.path("required").toString().contains("\"expectedVersion\""));
+        assertTrue(rejectRequest.path("required").toString().contains("\"feedback\""));
+        assertFalse(rejectRequest.path("additionalProperties").asBoolean(true));
+        assertTrue(schemas.has("CampaignRejectionView"));
+
     }
 
     @Test
@@ -1557,6 +2198,10 @@ class LayoutCampaignIntegrationTest {
         return "{\"expectedCampaignVersion\":" + campaignVersion + ",\"expectedLayoutAVersion\":" + versionA
                 + ",\"expectedLayoutBVersion\":" + versionB + ",\"rangeStart\":\"" + start
                 + "\",\"rangeEnd\":\"" + end + "\"}";
+    }
+
+    private String rejectionRequest(long version, String feedback) throws Exception {
+        return json.writeValueAsString(java.util.Map.of("expectedVersion", version, "feedback", feedback));
     }
 
     private ResultActions get(String path, String token) throws Exception {

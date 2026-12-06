@@ -10,7 +10,8 @@ This handoff is for frontend integration with the current backend contract; it d
 |---|---:|---:|
 | Read layouts, policy, recommendations, campaigns, reports and active layout | Yes | Yes |
 | Create campaign, edit B, mark B READY, simulate, record decision, publish, withdraw | Yes | No |
-| Activate, end, rollback | No | Yes |
+| Reject, activate, end, rollback | No | Yes |
+| Read campaign rejection history | Yes | Yes |
 
 Suggested screens:
 
@@ -29,9 +30,18 @@ Suggested screens:
 - Promotion updates use `expectedVersion`. Offers do not stack; overlapping offers for any shared Product are a publish/activation conflict.
 - Handle `401` through existing session logic; `403` as role denial; `404` as missing or outside the current Store; `400` as request validation; and `409` as stale version, invalid state, or live eligibility conflict.
 - Withdraw only applies to PUBLISHED and returns the campaign to DRAFT while clearing its decision/selection. Editing creates a new revision; a report can be attached to a new decision only when it matches the current layout versions.
-- Lifecycle statuses: `DRAFT -> PUBLISHED -> ACTIVE -> ENDED`; `PUBLISHED -> DRAFT` is the explicit withdrawal transition. Simulation/report reads are synchronous/persisted; no endpoint needs polling.
+- Lifecycle statuses: `DRAFT -> PUBLISHED -> ACTIVE -> ENDED`. Withdrawal and rejection return a PUBLISHED campaign to DRAFT. Simulation/report reads are synchronous/persisted; no endpoint needs polling.
 - Cancel stale GET requests on route/Store change. Clear Store-scoped caches when the authenticated identity changes.
 - Keep int64 IDs/versions and decimals losslessly if the frontend's numeric adapter requires it. JSON IDs/versions are numbers, not quoted strings.
+
+## Reject and republish a campaign
+
+- Show **Reject Campaign** only to STORE_ADMIN reviewing a PUBLISHED campaign. Let the reviewer inspect the selected layout and the attached Offline Simulation when available.
+- Confirm with a feedback field. Trim feedback and validate a length of 5–1,000 Unicode characters. Send `{expectedVersion,feedback}` to `POST /api/campaigns/{id}/reject` and disable duplicate submission while the request is pending. Show validation errors near the field and reload current campaign data on a stale-version `409`.
+- Use the returned DRAFT campaign and refresh `GET /api/campaigns/{id}/rejections`. Both Store staff roles can read the array on Campaign Detail and Campaign History. Use the first record for the latest feedback and show the history in server order. Render feedback as plain text and display `occurredAt`, `campaignVersion`, and the pair `layoutId` / `layoutVersion` as the historical layout reference.
+- The Merchandiser can correct a DRAFT layout, select it with a new decision, and republish using the current campaign version. Keep rejection history visible in later campaign states. [F07/F08 API contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md#campaign-rejection-and-feedback-history)
+- Show **Changes requested** on a Merchandiser's DRAFT campaign option when `unresolvedRejection` is present. Place its feedback above the workspace tabs and link to the complete history. Render the original multiline feedback as plain text, with the actor role and ID, timestamp, rejected campaign version and layout ID/revision. Use the campaign summary field for list entries and fetch complete history from the selected campaign only.
+- Entry, selection, Refresh and successful writes load the latest server state. This screen has no realtime notifications.
 
 ## Duplicate recommendation groups
 
@@ -85,3 +95,13 @@ DEC-20261130-04. A new campaign is created from one **COMPLETED Analysis** (a mi
 **Migration notes.** Flyway V35 adds the nullable `campaign.source_mining_run_id`; no existing row is changed, so every pre-V35 campaign is a legacy campaign. A deployed frontend that still sends `{name, snapshotId, recommendationIds}` will get `400 MINING_RUN_REQUIRED` until it ships the picker; deploy backend and frontend together.
 
 Examples: request `{ "name": "Summer display comparison", "miningRunId": 214, "recommendationIds": [401, 405] }`; response and picker payloads are in the [F07/F08 API](../api/F07_F08_LAYOUT_CAMPAIGN_API.md#analysis-based-campaigns-2026-11-30-dec-20261130-04). Regenerate the OpenAPI client: new operation `listLayoutAnalyses`, new schemas `AnalysisOption` and `AnalysisSummary`, `CreateCampaignRequest.miningRunId` (optional in the schema, required by the service), nullable `miningRunId` on `CampaignView`, `CampaignSummary` and `CampaignReportView`, nullable `analysis` on `CampaignView`.
+
+## Phase 3 integration
+
+Load the layout policy and use `phase3Capacity` for the current shared caps. Create operational or analysis campaigns with `POST /api/campaigns/priority`. An operational campaign supplies only Layout A, with no Analysis and no replay. Show editable A and B for analysis campaigns, and retain `placementId` when saving existing priority occurrences. Display server validation results on the selected layout.
+
+Use the per-layout promotions endpoints with `layoutId` and target `blockNo`. Only Store Admin can confirm a below-cost activation. For `OFFLINE_REPLAY_V5`, render actual placement and distinct Product counts on each side, and show `weightedUtilityScore` with `evaluatedHuimProductCount` for B. Render zero for a completed comparison with no HUIM Products. Keep the existing renderer for historical reports.
+
+System Admin owns the capacity policy endpoint. A failed capacity validation at publish, activate or rollback leaves the storefront serving the current active layout.
+
+**Designer recovery.** Both Phase 3 roles use the existing Recommendation Library and Layout Canvas. Editorial sources appear as cards. Use the server's original priority evidence on saved placements and track manual order by `position`. Preserve `placementId` across drag, reorder and save. An over-capacity draft can be saved for correction, while Mark Ready stays blocked. Layout tabs can show non-draft revisions for review. Promotion forms require a saved target and use the existing promotion endpoints. Price estimates use the current catalogue and the backend remains authoritative at activation and checkout.

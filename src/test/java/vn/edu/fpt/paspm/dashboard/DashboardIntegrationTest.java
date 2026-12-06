@@ -215,6 +215,71 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.paths['" + BUNDLES + "'].get.operationId").value("getDashboardBundleAdditions"));
     }
 
+    @Test
+    void campaignAnalyticsSeparatesIncompleteCoverageAndEnforcesOwnStoreRoles() throws Exception {
+        long ended = campaign(store, actor, Instant.now(), "ENDED");
+        String route = "/api/dashboard/campaigns/" + ended + "/analytics";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());
+        call(get(route), token(user("SYSTEM_ADMIN", null))).andExpect(status().isForbidden());
+        call(get(route), token(user("END_CUSTOMER", null))).andExpect(status().isForbidden());
+        call(get(route), token(foreignActor)).andExpect(status().isNotFound());
+        call(get(route), merchant).andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyCoverage").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.revenueCoverage").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.storeRevenue").isEmpty())
+                .andExpect(jsonPath("$.totalClicks").isEmpty());
+        long draft = campaign(store, actor, Instant.now(), "DRAFT");
+        call(get("/api/dashboard/campaigns/" + draft + "/analytics"), admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyCoverage").value("COMPLETE"))
+                .andExpect(jsonPath("$.storeRevenue").value(0))
+                .andExpect(jsonPath("$.totalClicks").value(0))
+                .andExpect(jsonPath("$.interactionBreakdown").isArray());
+    }
+
+    @Test
+    void campaignAnalyticsCountsOnlyPersistedInteractionTypesAcrossVerifiedHistory() throws Exception {
+        Instant start = Instant.now().minusSeconds(400);
+        long campaign = campaign(store, actor, start, "ACTIVE");
+        int snapshot = jdbc.queryForObject("SELECT utility_snapshot_id FROM campaign WHERE campaign_id=?", Integer.class, campaign);
+        jdbc.update("""
+                INSERT INTO storefront_layout(store_id,campaign_id,utility_snapshot_id,role,status,version,name,created_by)
+                VALUES (?,?,?,'A','READY',1,'Layout A',?)
+                """,store,campaign,snapshot,actor);
+        long layout = jdbc.queryForObject("SELECT layout_id FROM storefront_layout WHERE campaign_id=?",Long.class,campaign);
+        jdbc.update("""
+                INSERT INTO storefront_layout_revision(store_id,layout_id,version,placements_json,content_sha256,created_by)
+                VALUES (?,?,1,'[]',?,?)
+                """,store,layout,"a".repeat(64),actor);
+        jdbc.update("""
+                INSERT INTO campaign_history(store_id,campaign_id,old_status,new_status,actor_id,occurred_at,validation_result)
+                VALUES (?,?,'PUBLISHED','ACTIVE',?,?,?)
+                """,store,campaign,actor,Timestamp.from(start),"{\"selectedLayoutId\":"+layout+"}");
+        jdbc.update("""
+                INSERT INTO campaign_history(store_id,campaign_id,old_status,new_status,actor_id,occurred_at)
+                VALUES (?,?,'ACTIVE','ENDED',?,?),(?,?,'ENDED','ACTIVE',?,?)
+                """,store,campaign,actor,Timestamp.from(start.plusSeconds(100)),
+                store,campaign,actor,Timestamp.from(start.plusSeconds(200)));
+        for (String type : List.of("BANNER","BUNDLE","CROSS_SELL","FBT")) {
+            for (String eventType : List.of("CLICK","ADD_TO_CART_CLICK")) {
+                jdbc.update("""
+                        INSERT INTO storefront_event(store_id,event_type,campaign_id,layout_id,layout_version,
+                            block_no,interaction_id,block_type)
+                        VALUES (?,?,?,?,1,1,?,?)
+                        """,store,eventType,campaign,layout,UUID.randomUUID().toString(),type);
+            }
+        }
+        event(store,campaign,start.plusSeconds(1),"BUNDLE_ADDED","MINED",9L);
+        call(get("/api/dashboard/campaigns/" + campaign + "/analytics"), admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyCoverage").value("COMPLETE"))
+                .andExpect(jsonPath("$.intervals.length()").value(2))
+                .andExpect(jsonPath("$.intervals[0].layoutId").value(layout))
+                .andExpect(jsonPath("$.intervals[1].endAt").isEmpty())
+                .andExpect(jsonPath("$.interactionCoverage").value("PARTIAL"))
+                .andExpect(jsonPath("$.totalClicks").value(4))
+                .andExpect(jsonPath("$.totalAddToCartClicks").value(4))
+                .andExpect(jsonPath("$.interactionBreakdown[*].blockType",contains("BANNER","BUNDLE","CROSS_SELL","FBT")));
+    }
+
     private ResultActions call(MockHttpServletRequestBuilder request, String token) throws Exception {
         return mvc.perform(request.header("Authorization", "Bearer " + token));
     }

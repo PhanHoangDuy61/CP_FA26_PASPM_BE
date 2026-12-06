@@ -30,8 +30,6 @@ springdoc:
 paspm:
   jwt-secret: ${JWT_SECRET}
   otp-secret: ${OTP_SECRET}
-  sepay:
-    webhook-secret: ${SEPAY_WEBHOOK_SECRET:}
   token-ttl-seconds: ${TOKEN_TTL_SECONDS:3600}
   refresh-token-absolute-ttl-seconds: ${REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS:2592000}
   refresh-token-idle-ttl-seconds: ${REFRESH_TOKEN_IDLE_TTL_SECONDS:604800}

@@ -25,7 +25,7 @@ class CartRepository {
             String unit, BigDecimal price) {}
     record BundleComponent(int productId, int requiredQuantity, int addedQuantity, boolean productActive) {}
     record BundleGroup(long id, long campaignId, long layoutId, long layoutVersion, int blockNo,
-            boolean complete, BigDecimal activeDiscount, List<BundleComponent> components) {}
+            boolean complete, BigDecimal activePrice, List<BundleComponent> components) {}
     private record BundleAllocation(long groupId, int addedQuantity) {}
     enum Event { ITEM_ADDED, ITEM_QUANTITY_CHANGED, ITEM_REMOVED, CART_CLEARED, BUNDLE_ADDED, BUNDLE_ADD_REJECTED }
 
@@ -169,11 +169,10 @@ class CartRepository {
     List<BundleGroup> bundleGroups(int storeId, long cartId, Instant now) {
         List<BundleGroup> groups = jdbc.query("""
                 SELECT g.bundle_group_id,g.campaign_id,g.layout_id,g.layout_version,g.block_no,g.complete,
-                       CASE WHEN p.promotion_id IS NULL THEN NULL
-                            ELSE p.reference_price-p.final_price END AS active_discount
+                       p.final_price AS active_price
                 FROM shopping_cart_bundle_group g
                 LEFT JOIN campaign c ON c.store_id=g.store_id AND c.campaign_id=g.campaign_id
-                    AND c.status='ACTIVE'
+                    AND c.status='ACTIVE' AND c.selected_layout_id=g.layout_id
                 LEFT JOIN campaign_promotion p ON p.store_id=g.store_id AND p.campaign_id=g.campaign_id
                     AND p.promotion_id=g.promotion_id AND p.reference_price IS NOT NULL
                     AND p.promotion_type='BUNDLE' AND p.layout_id=g.layout_id AND p.block_no=g.block_no
@@ -183,7 +182,7 @@ class CartRepository {
                 ORDER BY g.created_at,g.bundle_group_id
                 """, (rs, row) -> new BundleGroup(rs.getLong("bundle_group_id"), rs.getLong("campaign_id"),
                         rs.getLong("layout_id"), rs.getLong("layout_version"), rs.getInt("block_no"),
-                        rs.getBoolean("complete"), rs.getBigDecimal("active_discount"), List.of()),
+                        rs.getBoolean("complete"), rs.getBigDecimal("active_price"), List.of()),
                 java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), storeId, cartId);
         var result = new ArrayList<BundleGroup>();
         for (BundleGroup group : groups) {
@@ -198,7 +197,7 @@ class CartRepository {
                             rs.getInt("required_quantity"), rs.getInt("added_quantity"),
                             rs.getBoolean("product_active")), storeId, group.id());
             result.add(new BundleGroup(group.id(), group.campaignId(), group.layoutId(), group.layoutVersion(),
-                    group.blockNo(), group.complete(), group.activeDiscount(), List.copyOf(components)));
+                    group.blockNo(), group.complete(), group.activePrice(), List.copyOf(components)));
         }
         return List.copyOf(result);
     }

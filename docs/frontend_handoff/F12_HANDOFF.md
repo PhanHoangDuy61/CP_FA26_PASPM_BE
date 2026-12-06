@@ -25,7 +25,13 @@ See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130
 - [ ] Allow cancellation only for an unpaid `PENDING_PAYMENT` order. Do not offer cancel after payment or while a transfer is under review.
 - [ ] Use the order list/detail APIs scoped to the logged-in user and current `storeSlug`.
 
+The Phase 3 customer account menu opens **My Orders** at `/orders?store=<slug>`. An order detail adds `&order=<orderId>`. Selecting history from a multi-Store page prompts the customer to select a Store. The list uses the API's bare array and zero-based `page` with `pageSize=20`. A full page checks the next page before offering Next. Detail renders the order's recorded lines, separate fulfillment and payment statuses, and VND total.
+
+On the Phase 3 branch, the customer starts Checkout from the Store cart. Review shows server-priced items, combined line discounts, total and expiry. A stale response requests a new quote and requires another explicit confirmation. Order detail offers cancellation for unexpired `PENDING_PAYMENT` / `UNPAID` orders. There is no manual payment action. The SePay provider gates are deferred and the unconfigured callback continues to return 503. See the [scope decision](../decisions/DEC-20261204-02-phase3-basic-checkout-scope.md).
+
 ### Store operations
+
+The Phase 3 staff workspace links **Store Orders** at `/store/orders` for Store Admin and Merchandiser. An order detail uses `?order=<orderId>`. The list reads the own-Store array response with page size 20. Detail shows recorded prices and discounts. Update controls follow the recorded state and role. A stale version reloads details and leaves the next write to the operator.
 
 - [ ] Store Admin configures only that Store's receiving account. Never place webhook credentials in a browser request or frontend config.
 - [ ] Store Admin and Merchandiser may update progress with the current `expectedVersion`; refresh after 409.
@@ -81,6 +87,4 @@ type PaymentInstructions = {
 
 ## Provider readiness limitation
 
-The backend accepts the account-owner-confirmed SePay Test Mode JSON payload with HMAC-SHA256 only. This server-to-server callback does not use a customer JWT and is not called by the frontend. The deployment must provide `SEPAY_WEBHOOK_SECRET`; without it, the endpoint fails closed. No webhook secret or provider credential belongs in browser requests or frontend configuration.
-
-The Test Mode contract is documented and locally integration-tested, but no real transfer, production credential, live bank callback or VA provisioning is claimed. Do not make a real transfer without the account owner's explicit authorization.
+The receiving account and actual provider authentication/webhook payload must be supplied and verified by the Store account owner. Until then, webhook processing remains fail-closed. Use SePay's test-webhook facility first if no sandbox is available. Do not make a real transfer without the account owner's explicit authorization. This handoff is not evidence that a SePay sandbox, VA API or live bank callback has been tested.

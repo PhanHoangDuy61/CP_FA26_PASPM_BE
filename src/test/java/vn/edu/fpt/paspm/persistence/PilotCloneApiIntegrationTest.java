@@ -57,7 +57,7 @@ class PilotCloneApiIntegrationTest {
     }
     @Test void skuCannotBeSuppliedAndValidationKeepsExistingErrorContract()throws Exception{
         var payload=body("PILOT-"+UUID.randomUUID());create(payload);
-        mvc.perform(post("/api/products").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRODUCT_NAME_CONFIRMATION_REQUIRED"));
+        mvc.perform(post("/api/products").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRODUCT_NAME_ALREADY_EXISTS"));
         payload.put("sku","SKU-99999999999");
         mvc.perform(post("/api/products").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload))).andExpect(status().isBadRequest());
         payload.remove("sku");payload.put("sellingPrice",-1);
@@ -82,8 +82,14 @@ class PilotCloneApiIntegrationTest {
         payload.put("name","Edited metadata");payload.put("sellingPrice",new BigDecimal("75.00"));payload.put("requiresExpiry",true);
         mvc.perform(put("/api/products/{id}",id).header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload))).andExpect(status().isOk()).andExpect(jsonPath("$.stockQuantity").value(8));
         for(String state:List.of("INACTIVE","ACTIVE"))mvc.perform(patch("/api/products/{id}/status",id).header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\""+state+"\"}")).andExpect(status().isOk());
-        mvc.perform(get("/api/inventory-batches/{id}",b.path("id").asInt()).header("Authorization","Bearer "+admin)).andExpect(status().isOk()).andExpect(content().json(b.toString()));
-        mvc.perform(get("/api/products/{id}/inventory-summary",id).header("Authorization","Bearer "+admin)).andExpect(status().isOk()).andExpect(content().json(summary));
+        var expectedBatch=b.deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) expectedBatch).putArray("warnings").add("MISSING_PUSH_DAY");
+        mvc.perform(get("/api/inventory-batches/{id}",b.path("id").asInt()).header("Authorization","Bearer "+admin)).andExpect(status().isOk()).andExpect(content().json(expectedBatch.toString(), true));
+        var beforeSummary=json.readTree(summary);
+        var afterSummary=json.readTree(mvc.perform(get("/api/products/{id}/inventory-summary",id).header("Authorization","Bearer "+admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) beforeSummary).put("batchesMissingPushDay", 1);
+        assertEquals(beforeSummary, afterSummary);
     }
     @Test void simulatedFoodStoreKeepsExactInventoryFixtureAfterJpaMetadataWrites() throws Exception {
         jdbc.update("UPDATE category SET name='Simulated dairy and fresh food' WHERE category_id=?",category);

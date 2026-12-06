@@ -34,6 +34,60 @@
     }
   ],
   "paths": {
+    "/api/dashboard/campaigns/{campaignId}/analytics": {
+      "get": {
+        "tags": [
+          "F11 Retail Performance Dashboard"
+        ],
+        "summary": "Read own-Store revenue and interactions during a campaign",
+        "operationId": "getCampaignAnalytics",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAnalytics"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
     "/api/products/{id}/image": {
       "post": {
         "tags": [
@@ -4021,6 +4075,71 @@
           },
           "404": {
             "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
+    "/api/campaigns/{id}/reject": {
+      "post": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Reject a published campaign with feedback and return it to DRAFT",
+        "description": "Store Admin only. Returns 400 for invalid input, 404 for an unknown or foreign campaign, and 409 for stale versions or campaigns that are not PUBLISHED.",
+        "operationId": "rejectCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectCampaignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
           }
         }
       }
@@ -8669,6 +8788,64 @@
         }
       }
     },
+    "/api/campaigns/{id}/rejections": {
+      "get": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "List immutable rejection feedback for an own-Store campaign",
+        "description": "Store Admin and Merchandiser only. Newest first. Returns 404 for an unknown or foreign campaign.",
+        "operationId": "listCampaignRejections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CampaignRejectionView"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          }
+        }
+      }
+    },
     "/api/campaign-reports/{reportId}": {
       "get": {
         "tags": [
@@ -9032,6 +9209,62 @@
           }
         },
         "security" : [ ]
+      }
+    },
+    "/api/storefront/{storeSlug}/interactions": {
+      "post": {
+        "tags": [
+          "F09 Public Storefront"
+        ],
+        "summary": "Record recommendation interaction intent",
+        "operationId": "recordStorefrontInteraction",
+        "parameters": [
+          {
+            "name": "storeSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InteractionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": []
       }
     },
     "/api/storefront/{storeSlug}/home" : {
@@ -9454,6 +9687,16 @@
               "format": "int64",
               "exclusiveMinimum": 0
             }
+          },
+          {
+            "name": "layoutId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
           }
         ],
         "responses": {
@@ -9467,15 +9710,6 @@
               }
             }
           },
-          "403": {
-            "description": "Permission denied"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "401": {
-            "description": "Authentication required / invalid"
-          },
           "400": {
             "description": "Invalid request / verification"
           },
@@ -9487,6 +9721,15 @@
           },
           "404": {
             "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
           }
         }
       }
@@ -9588,55 +9831,17 @@
         "tags": [
           "se-pay-webhook-controller"
         ],
-        "summary": "Receive an authenticated SePay HMAC-SHA256 webhook",
-        "description": "Verifies X-SePay-Signature over the raw JSON body with the signed Unix timestamp.",
+        "summary": "SePay webhook (disabled until account contract is verified)",
         "operationId": "receiveSepayWebhook",
-        "parameters": [
-          {
-            "name": "X-SePay-Signature",
-            "in": "header",
-            "description": "sha256={hex HMAC-SHA256} over {timestamp}.{raw body}",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-SePay-Timestamp",
-            "in": "header",
-            "description": "Unix timestamp in seconds; requests older than five minutes are rejected",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SePayWebhookPayload"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookAcknowledgement"
-                }
-              }
-            }
+            "description": "OK"
           },
           "401": {
             "description": "Authentication required / invalid"
           },
-          "400": {
-            "description": "Invalid request / verification"
+          "429": {
+            "description": "Rate limit exceeded"
           },
           "403": {
             "description": "Permission denied"
@@ -9647,14 +9852,13 @@
           "409": {
             "description": "Conflict"
           },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
           "503": {
             "description": "Service configuration or required dependency unavailable"
+          },
+          "400": {
+            "description": "Invalid request / verification"
           }
-        },
-        "security": []
+        }
       }
     },
     "/api/system/payments/reconciliation/{eventId}/resolve": {
@@ -10643,85 +10847,367 @@
           }
         }
       }
+    },
+    "/api/layouts/{id}/priority-suggestions": {
+      "get": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Rank own-Store priority products for this layout",
+        "operationId": "layoutPrioritySuggestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SEASONAL_ONLY",
+                "EXPIRY_ONLY",
+                "COMBINED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ranking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      }
+    },
+    "/api/campaigns/priority": {
+      "post": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Create a campaign with editable priority Layout A",
+        "operationId": "createPriorityCampaign",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePriorityCampaignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      }
+    },
+    "/api/system/layouts/capacity-policy": {
+      "get": {
+        "tags": [
+          "layout-capacity-policy-controller"
+        ],
+        "operationId": "getLayoutCapacityPolicy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutCapacityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "layout-capacity-policy-controller"
+        ],
+        "operationId": "updateLayoutCapacityPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLayoutCapacityPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutCapacityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
-      "SePayWebhookPayload": {
+      "ActivationInterval": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Positive SePay transaction ID",
-            "example": 70001
-          },
-          "gateway": {
+          "startAt": {
             "type": "string",
-            "description": "Bank gateway name",
-            "example": "MBBank"
+            "format": "date-time"
           },
-          "transactionDate": {
-            "type": "string",
-            "description": "Bank transaction time, Asia/Ho_Chi_Minh",
-            "example": "2026-12-04 21:33:41"
+          "endAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
-          "accountNumber": {
-            "type": "string",
-            "description": "Receiving bank account number"
-          },
-          "subAccount": {
-            "type": "string",
-            "description": "Virtual-account identifier; may be empty"
-          },
-          "code": {
-            "type": "string",
-            "description": "SePay payment code; may be null"
-          },
-          "content": {
-            "type": "string",
-            "description": "Original bank transfer content"
-          },
-          "transferType": {
-            "type": "string",
-            "description": "in or out",
-            "example": "in"
-          },
-          "description": {
-            "type": "string",
-            "description": "Bank-provided transaction description"
-          },
-          "transferAmount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Positive integer VND amount",
-            "example": 200000
-          },
-          "accumulated": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Accumulated balance, may be zero"
-          },
-          "referenceCode": {
-            "type": "string",
-            "description": "Bank transaction reference, not the F12 transfer reference"
+          "layoutId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
-        },
-        "required": [
-          "accountNumber",
-          "gateway",
-          "id",
-          "transactionDate",
-          "transferAmount",
-          "transferType"
-        ]
+        }
       },
-      "WebhookAcknowledgement": {
+      "CampaignAnalytics": {
         "type": "object",
         "properties": {
-          "success": {
-            "type": "boolean"
+          "campaignId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "selectedLayoutId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivationInterval"
+            }
+          },
+          "historyCoverage": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ]
+          },
+          "revenueCoverage": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ]
+          },
+          "interactionCoverage": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ]
+          },
+          "storeRevenue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completedPaidOrders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "totalClicks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "totalAddToCartClicks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "dailyRevenue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyRevenue"
+            }
+          },
+          "interactionBreakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InteractionBreakdown"
+            }
+          }
+        }
+      },
+      "DailyRevenue": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "revenue": {
+            "type": "number"
+          }
+        }
+      },
+      "InteractionBreakdown": {
+        "type": "object",
+        "properties": {
+          "blockType": {
+            "type": "string",
+            "enum": [
+              "BANNER",
+              "BUNDLE",
+              "CROSS_SELL",
+              "FBT"
+            ]
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "addToCartClicks": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -11762,11 +12248,41 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "productId": {"type": "integer", "format": "int32"},
-          "zone": {"type": "string", "minLength": 1, "enum": ["BANNER","BUNDLE","CROSS_SELL","FBT","PROMOTION"]},
-          "blockNo": {"type": "integer", "format": "int32", "minimum": 1},
-          "position": {"type": "integer", "format": "int32", "minimum": 1},
-          "sourceRecommendationId": {"type": ["integer", "null"], "format": "int64", "description": "F06 source recommendation; null means manually added"},
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "EXPIRY",
+              "SEASONAL",
+              "BANNER",
+              "BUNDLE",
+              "CROSS_SELL",
+              "FBT",
+              "PROMOTION"
+            ],
+            "minLength": 1
+          },
+          "blockNo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "sourceRecommendationId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "F06 source recommendation; null means manually added"
+          },
           "placementId": {
             "type": [
               "integer",
@@ -11776,7 +12292,12 @@
             "description": "Existing occurrence from this layout; omit when adding a placement"
           }
         },
-        "required": ["blockNo", "position", "productId", "zone"]
+        "required": [
+          "blockNo",
+          "position",
+          "productId",
+          "zone"
+        ]
       },
       "SnapshotProductOption": {
         "type": "object",
@@ -11898,6 +12419,20 @@
           "distinctProductCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "evaluatedHuimProductCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weightedUtilityExplanation": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OPERATIONAL",
+              "ANALYSIS"
+            ]
           }
         }
       },
@@ -11909,13 +12444,19 @@
             "format": "int32"
           },
           "recommendationId": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Legacy alias of sourceRecommendationId; null means manually added",
-            "deprecated": true
+            "deprecated": true,
+            "description": "Legacy alias of sourceRecommendationId; null means manually added"
           },
           "sourceRecommendationId": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
             "description": "F06 source recommendation; null means manually added"
           },
@@ -11969,6 +12510,9 @@
             ],
             "format": "int32",
             "description": "Anchor of this placement's CROSS_SELL source recommendation; null for manual or other source types."
+          },
+          "priorityEvidence": {
+            "$ref": "#/components/schemas/PriorityPlacementEvidence"
           }
         }
       },
@@ -12058,6 +12602,68 @@
           }
         }
       },
+      "CampaignRejectionView": {
+        "type": "object",
+        "properties": {
+          "historyId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Campaign version at the time of rejection, before returning to DRAFT"
+          },
+          "layoutId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "layoutVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version of the immutable selected layout revision"
+          },
+          "actorId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actorRole": {
+            "type": "string",
+            "enum": [
+              "STORE_ADMIN"
+            ]
+          },
+          "feedback": {
+            "type": "string"
+          },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "newStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CampaignView": {
         "type": "object",
         "properties": {
@@ -12142,6 +12748,33 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          "unresolvedRejection": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "$ref": "#/components/schemas/CampaignRejectionView",
+            "description": "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OPERATIONAL",
+              "ANALYSIS"
+            ]
+          },
+          "priorityMode": {
+            "type": "string",
+            "enum": [
+              "SEASONAL_ONLY",
+              "EXPIRY_ONLY",
+              "COMBINED"
+            ]
+          },
+          "priorityReferenceDate": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -13528,6 +14161,24 @@
         "required": [
           "requestKey",
           "snapshotId"
+        ]
+      },
+      "RejectCampaignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "feedback": {
+            "type": "string",
+            "description": "Mandatory feedback of 5 to 1,000 characters after trimming"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "feedback"
         ]
       },
       "TransitionRequest": {
@@ -15528,6 +16179,9 @@
             "items": {
               "$ref": "#/components/schemas/ZonePolicy"
             }
+          },
+          "phase3Capacity": {
+            "$ref": "#/components/schemas/LayoutCapacityPolicyView"
           }
         }
       },
@@ -16055,9 +16709,42 @@
           }
         }
       },
+      "InteractionRequest": {
+        "type": "object",
+        "properties": {
+          "interactionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
+          },
+          "eventType": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "CLICK|ADD_TO_CART_CLICK"
+          },
+          "interactionKey": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "eventType",
+          "interactionId",
+          "interactionKey"
+        ]
+      },
       "HomePlacement" : {
         "type" : "object",
         "properties" : {
+          "interactionKey": {
+            "type": "string",
+            "description": "Opaque interaction context for supported recommendation blocks on the selected revision"
+          },
           "type" : {
             "type" : "string"
           },
@@ -16794,6 +17481,272 @@
             "format": "int64"
           }
         }
+      },
+      "SeasonalRank": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxWeight": {
+            "type": "number"
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonEvidence"
+            }
+          }
+        }
+      },
+      "Ranking": {
+        "type": "object",
+        "properties": {
+          "policyVersion": {
+            "type": "string"
+          },
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiry": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryRank"
+            }
+          },
+          "seasonal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonalRank"
+            }
+          }
+        }
+      },
+      "ExpiryRank": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "earliestExpiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchEvidence"
+            }
+          }
+        }
+      },
+      "CreatePriorityCampaignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 0
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OPERATIONAL",
+              "ANALYSIS"
+            ]
+          },
+          "priorityMode": {
+            "type": "string",
+            "enum": [
+              "SEASONAL_ONLY",
+              "EXPIRY_ONLY",
+              "COMBINED"
+            ]
+          },
+          "miningRunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recommendationIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "maxItems": 100,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "name",
+          "priorityMode",
+          "source"
+        ]
+      },
+      "SeasonEvidence": {
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "weight": {
+            "type": "number"
+          }
+        }
+      },
+      "PriorityPlacementEvidence": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "rankingPosition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchEvidence"
+            }
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonEvidence"
+            }
+          }
+        }
+      },
+      "BatchEvidence": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pushDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiryDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "remainingQuantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LayoutCapacityPolicyView": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPlacements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sections": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LayoutSectionCapacity"
+            }
+          },
+          "updatedBy": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdateLayoutCapacityPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPlacements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sections": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LayoutSectionCapacity"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "sections",
+          "totalPlacements"
+        ]
+      },
+      "LayoutSectionCapacity": {
+        "type": "object",
+        "properties": {
+          "maxBlocks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPlacements": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "maxBlocks",
+          "maxPlacements"
+        ]
       }
     },
     "securitySchemes": {
