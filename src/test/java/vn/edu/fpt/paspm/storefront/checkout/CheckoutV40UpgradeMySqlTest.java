@@ -95,9 +95,9 @@ class CheckoutV40UpgradeMySqlTest {
     private long settleAndComplete(OrderFixture fixture, String key) {
         int product = createProduct(fixture.storeId(), key);
         LocalDate today = timeZone.today();
-        int late = createBatch(product, "late-" + key, 4, today.plusDays(5));
+        int late = createBatch(product, "late-" + key, 2, today.plusDays(5));
         int expired = createBatch(product, "expired-" + key, 7, today.minusDays(1));
-        int early = createBatch(product, "early-" + key, 2, today.plusDays(1));
+        int early = createBatch(product, "early-" + key, 4, today.plusDays(1));
         var cart = carts.get(STORE, fixture.customerId());
         if (!cart.items().isEmpty()) {
             cart = carts.clear(STORE, fixture.customerId(), cart.version());
@@ -108,16 +108,16 @@ class CheckoutV40UpgradeMySqlTest {
         var order = checkout.createOrder(STORE, fixture.customerId(), "order-" + key, quote.quoteId());
 
         assertEquals(List.of(
-                Map.of("batch_id", early, "quantity", 2),
-                Map.of("batch_id", late, "quantity", 1)),
+                Map.of("batch_id", early, "quantity", 1),
+                Map.of("batch_id", late, "quantity", 2)),
                 jdbc.queryForList("""
                 SELECT a.batch_id,a.quantity FROM inventory_reservation_batch a
                 JOIN inventory_reservation r ON r.store_id=a.store_id AND r.reservation_id=a.reservation_id
                 JOIN inventory_batch b ON b.batch_id=a.batch_id
                 WHERE r.store_id=? AND r.order_id=? ORDER BY b.expiry_date
                 """, fixture.storeId(), order.orderId()));
-        assertEquals(2, remaining(early));
-        assertEquals(4, remaining(late));
+        assertEquals(4, remaining(early));
+        assertEquals(2, remaining(late));
         assertEquals(7, remaining(expired));
         var attempt = checkout.createAttempt(STORE, fixture.customerId(), order.orderId(), "attempt-" + key);
         var transfer = new CheckoutService.VerifiedTransfer("transfer-" + key, "INCOMING", "TESTBANK",
@@ -125,8 +125,8 @@ class CheckoutV40UpgradeMySqlTest {
         assertEquals("PROCESSED", checkout.processVerifiedTransfer(transfer).status());
         var settled = checkout.getCustomerOrder(STORE, fixture.customerId(), order.orderId());
         assertEquals("PAID", settled.paymentStatus());
-        assertEquals(0, remaining(early));
-        assertEquals(3, remaining(late));
+        assertEquals(3, remaining(early));
+        assertEquals(0, remaining(late));
         assertEquals(7, remaining(expired));
 
         for (String status : List.of("PREPARING", "READY", "COMPLETED")) {
@@ -136,8 +136,8 @@ class CheckoutV40UpgradeMySqlTest {
         }
         assertEquals("PAID", settled.paymentStatus());
         assertEquals(AMOUNT, settled.totalAmount());
-        assertEquals(0, remaining(early));
-        assertEquals(3, remaining(late));
+        assertEquals(3, remaining(early));
+        assertEquals(0, remaining(late));
         assertEquals(7, remaining(expired));
         return order.orderId();
     }

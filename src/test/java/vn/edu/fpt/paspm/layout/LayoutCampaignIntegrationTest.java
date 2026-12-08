@@ -567,7 +567,18 @@ class LayoutCampaignIntegrationTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(error));
         JsonNode created = createCampaign(List.of(bundle, first));
         String layout = "/api/layouts/" + created.path("layoutBId").asLong();
-        get(layout + "/preview", merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(true));
+        get(layout + "/preview", merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.sections[6].zone").value("FBT"))
+                .andExpect(jsonPath("$.sections[6].blocks.length()").value(1))
+                .andExpect(jsonPath("$.sections[6].blocks[0].blockNo").value(1))
+                .andExpect(jsonPath("$.sections[6].blocks[0].products.length()").value(2))
+                .andExpect(jsonPath("$.sections[6].blocks[0].products[0].productId").value(a))
+                .andExpect(jsonPath("$.sections[6].blocks[0].products[1].productId").value(b));
+        get("/api/layouts/" + created.path("layoutAId").asLong() + "/preview", merchantToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sections[6].blocks").isEmpty())
+                .andExpect(jsonPath("$.sections[4].blocks").isEmpty());
         put(layout + "/placements", merchantToken, placements(1, bundle, first, otherSource))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors[0]").value(error));
         post(layout + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isConflict());

@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.TreeMap;
 import vn.edu.fpt.paspm.common.StrictIntegerDeserializer;
 import vn.edu.fpt.paspm.common.StrictLongDeserializer;
 import vn.edu.fpt.paspm.recommendation.RecommendationContracts.RecType;
@@ -130,7 +131,31 @@ public final class LayoutContracts {
             BigDecimal priorityCoverage,
             @Schema(description = "Number of distinct displayed products, including zero for an empty layout")
             int priorityCoverageDenominator,
-            int placementCount, int distinctProductCount, Integer evaluatedHuimProductCount, String weightedUtilityExplanation, CampaignSource source) {}
+            int placementCount, int distinctProductCount, Integer evaluatedHuimProductCount, String weightedUtilityExplanation, CampaignSource source) {
+        @com.fasterxml.jackson.annotation.JsonProperty("sections")
+        @Schema(accessMode = Schema.AccessMode.READ_ONLY)
+        public List<LayoutSection> sections() {
+            var zones = new java.util.LinkedHashMap<String, TreeMap<Integer, List<PlacementView>>>();
+            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "BANNER", "BUNDLE",
+                    "CROSS_SELL", "FBT", "PROMOTION")) {
+                zones.put(zone, new TreeMap<>());
+            }
+            for (var placement : placements) {
+                if (role == LayoutRole.A && ("BUNDLE".equals(placement.zone()) || "FBT".equals(placement.zone()))) {
+                    continue;
+                }
+                zones.computeIfAbsent(placement.zone(), zone -> new TreeMap<>())
+                        .computeIfAbsent(placement.blockNo(), number -> new java.util.ArrayList<>()).add(placement);
+            }
+            return zones.entrySet().stream().map(zone -> new LayoutSection(zone.getKey(),
+                    zone.getValue().entrySet().stream().map(block -> new LayoutBlock(block.getKey(),
+                            block.getValue().stream().sorted(java.util.Comparator.comparingInt(PlacementView::position))
+                                    .toList())).toList())).toList();
+        }
+    }
+
+    public record LayoutSection(String zone, List<LayoutBlock> blocks) {}
+    public record LayoutBlock(int blockNo, List<PlacementView> products) {}
 
     public record RecommendationOption(long recommendationId, int snapshotId, RecType type,
             List<Integer> productIds, BigDecimal utility, long version,

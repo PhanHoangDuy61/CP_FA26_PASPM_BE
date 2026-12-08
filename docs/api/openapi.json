@@ -10125,7 +10125,7 @@
         "tags": [
           "customer-checkout-controller"
         ],
-        "summary": "Create or replay a transfer payment attempt",
+        "summary": "Bank transfer attempts are disabled",
         "operationId": "createCustomerPaymentAttempt",
         "parameters": [
           {
@@ -10155,36 +10155,20 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created",
+          "503": {
+            "description": "SEPAY_DISABLED",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaymentView"
+                  "type": "object",
+                  "required": ["error", "code"],
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "type": "string", "enum": ["SEPAY_DISABLED"] }
+                  }
                 }
               }
             }
-          },
-          "401": {
-            "description": "Authentication required / invalid"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "403": {
-            "description": "Permission denied"
-          },
-          "404": {
-            "description": "Resource not found or outside the authenticated Store"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "503": {
-            "description": "Service configuration or required dependency unavailable"
-          },
-          "400": {
-            "description": "Invalid request / verification"
           }
         }
       }
@@ -10398,7 +10382,7 @@
         "tags": [
           "store-checkout-controller"
         ],
-        "summary": "Advance fulfillment with optimistic versioning",
+        "summary": "Advance fulfillment or complete payment at pickup",
         "operationId": "updateStoreOrderStatus",
         "parameters": [
           {
@@ -10597,7 +10581,7 @@
         "tags": [
           "customer-checkout-controller"
         ],
-        "summary": "Read payment status and bank transfer instructions",
+        "summary": "Read pickup payment status",
         "operationId": "getCustomerOrderPayment",
         "parameters": [
           {
@@ -12325,6 +12309,29 @@
       "LayoutView": {
         "type": "object",
         "properties": {
+          "sections": {
+            "type": "array",
+            "readOnly": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone": { "type": "string" },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "blockNo": { "type": "integer", "format": "int32" },
+                      "products": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/PlacementView" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "layoutId": {
             "type": "integer",
             "format": "int64"
@@ -17330,32 +17337,32 @@
             "type": "string"
           },
           "attemptStatus": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "bankCode": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "accountNumber": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "accountName": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "amount": {
-            "type": "number"
+            "type": ["number", "null"]
           },
           "transferReference": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "transferDescription": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "createdAt": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "expiresAt": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           }
         }
@@ -17415,7 +17422,7 @@
         "properties": {
           "expectedVersion": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64", "minimum": 0
           },
           "status": {
             "type": "string",

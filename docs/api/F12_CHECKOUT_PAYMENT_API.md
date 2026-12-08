@@ -20,7 +20,7 @@ Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout
 | `GET /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `page` (0), `pageSize` (20, 1–100) | 200 `OrderSummary[]` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}` | END_CUSTOMER | — | 200 `OrderView` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` | END_CUSTOMER | — | 200 `PaymentView` |
-| `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 201 `PaymentView`; retries with the same key replay the same attempt |
+| `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 503 `SEPAY_DISABLED` |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/cancel` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `OrderView`; only an unexpired, unpaid `PENDING_PAYMENT` order can be cancelled |
 
 Customer order history returns a bare array sorted newest first. It contains `orderId`, `createdAt`, `expiresAt`, `fulfillmentStatus`, `paymentStatus`, `totalAmount` and `version`. An empty page is `[]`. For recorded Product names, quantities, prices and discounts, read the scoped order detail. Unknown, foreign-customer and foreign-Store orders return 404.
@@ -31,9 +31,9 @@ Customer order history returns a bare array sorted newest first. It contains `or
 
 The order copies the accepted product, standard price, discount, actual line total, cost snapshot and display labels. It does not derive a price from a client-supplied amount. Zero-total orders are rejected with `409 ZERO_TOTAL_NOT_PAYABLE`; F12 does not create unpaid-for orders.
 
-Creating a payment attempt for an expired order returns `409 PAYMENT_REVIEW_REQUIRED` and commits expiration of the order, hold and any pending attempt.
+The payment-attempt endpoint returns `503 SEPAY_DISABLED` even for an expired order and leaves its state unchanged. Reading the order's payment status via `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` processes an expired hold. Attempting to complete an expired pickup returns `409 ORDER_STATUS_CONFLICT`.
 
-`PaymentView` contains `paymentStatus`, the current attempt (if any), `bankCode`, `accountNumber`, `accountName`, `amount`, `transferReference`, `transferDescription`, `createdAt` and `expiresAt`. It exposes only the receiving account deliberately configured for the order's Store. The frontend renders transfer instructions/QR from these server values; it must not calculate an amount or infer success from a redirect.
+`PaymentView` returns the order ID and payment status. Transfer and payment attempt fields are null during pickup payment.
 
 ## Store staff and account configuration
 
@@ -65,7 +65,7 @@ Reconciliation is audit-only. Resolving a webhook event records the operator, ti
 
 The adapter records a durable event before acknowledging it. Provider transaction IDs are unique. A repeated callback returns the original accepted result and cannot consume inventory twice. Processing is a bounded database transaction with no outbound provider call.
 
-Automatic payment confirmation requires all of: incoming transfer; exact Store receiving account; exact attempt reference; exact amount; `PENDING_PAYMENT` order; active 15-minute reservation; and a previously unused provider transaction ID. An exact match changes the attempt to `PAID`, the order payment state to `PAID`, order status to `CONFIRMED`, and the reservation to `CONSUMED`, while deducting its FEFO batch allocations once.
+Historical transfer flow (disabled on the public checkout API): automatic payment confirmation requires all of: incoming transfer; exact Store receiving account; exact attempt reference; exact amount; `PENDING_PAYMENT` order; active 15-minute reservation; and a previously unused provider transaction ID. An exact match changes the attempt to `PAID`, the order payment state to `PAID`, order status to `CONFIRMED`, and the reservation to `CONSUMED`, while deducting its held batch allocations once.
 
 Wrong account, outgoing transfer, wrong/missing reference, short/overpayment, multiple transfers and callbacks received after the reservation expires become `MANUAL_REVIEW`. They do not set PAID and do not deduct inventory. A payment received after expiry remains a manual case even if its provider transaction timestamp is earlier.
 
@@ -123,6 +123,14 @@ Order fulfillment and payment state are separate fields. Terminal order, payment
 | 401 / 403 | Missing/invalid JWT or role denied |
 | 404 | Unknown or foreign Store/order/event |
 | 409 | `CHECKOUT_QUOTE_STALE`, `INSUFFICIENT_SELLABLE_STOCK`, `ZERO_TOTAL_NOT_PAYABLE`, `ORDER_VERSION_CONFLICT`, `ORDER_NOT_CANCELLABLE`, `PAYMENT_REVIEW_REQUIRED`, or idempotency conflict |
-| 503 | Store payment account or webhook authentication is not configured |
+| 503 | New transfer attempts are disabled (`SEPAY_DISABLED`), or the webhook adapter is unavailable |
 
 Do not log account numbers, webhook contents, HMAC/API keys, customer details, QR data or payment references. Return only customer/order fields required by the caller's role.
+
+## Thanh toán tại điểm nhận hàng
+
+`PATCH /api/store/orders/{orderId}/status` với `Idempotency-Key` và body `{"status":"COMPLETED","expectedVersion":0}` cho phép Store Admin hoàn tất đơn `PENDING_PAYMENT/UNPAID`. Dùng version hiện tại của đơn. Backend trừ tồn từ các lô giữ theo FIFO, ghi `PAID/COMPLETED` và tạo giao dịch F04 trong cùng transaction. Hết hạn, thiếu tồn hoặc có lịch sử yêu cầu chuyển khoản cần đối soát thì trả 409. Gửi lại cùng key không ghi nhận lần hai. Đơn đã thanh toán theo luồng cũ tiếp tục theo các trạng thái giao hàng hiện có.
+
+API tạo payment attempt trả 503 `SEPAY_DISABLED`. API đọc thanh toán trả trạng thái và để null các trường chuyển khoản. Webhook tiếp tục trả 503.
+
+FIFO áp dụng khi giữ tồn cho đơn mới. Đơn còn hiệu lực từ trước thời điểm deploy tiếp tục dùng allocation đã giữ. Thời hạn giữ tồn tối đa 15 phút và có thể ngắn hơn nếu chạm hạn lô.

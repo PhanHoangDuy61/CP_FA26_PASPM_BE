@@ -63,7 +63,7 @@ PASPM is **one web application**: a React single-page app and a single Spring Bo
 | 17 | Storefront public API | Anonymous read by `storeSlug` (= `store.slug`), ACTIVE Stores only, non-deleted ACTIVE products, effective promotion display | Existing API plus additive offer fields on current branch |
 | 18 | Cart service plus `storefront_event` | Customer cart, item/bundle events, per-add bundle groups and temporary promotion pricing | Part 1/2 plus promotion changes on current branch; no reservation or checkout |
 | 19 | Dashboard | Aggregates for F11: snapshot weighted utility, `comparison_report` results, `storefront_event` bundle counts | Backend implemented on the stacked F11 branch |
-| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FEFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Implementation on `Duy/feat/f12-sepay-checkout`; live provider adapter NOT_READY |
+| 20 | F12 checkout and payment | Five-minute quotes, customer orders, FIFO reservations, payment attempts, verified SePay settlement, reconciliation and manual refunds | Implementation on `Duy/feat/f12-sepay-checkout`; live provider adapter NOT_READY |
 
 ## 3. Module (package) map
 
@@ -85,7 +85,7 @@ Root package: `vn.edu.fpt.paspm`. Java migrations live in `db.migration`.
 | `storefront` | F09 | `StorefrontController`, `StorefrontService`, `StorefrontRepository` | DONE (MVP). Separate public controller; reads the active selected layout and rechecks recommendation blocks |
 | `storefront.cart` | F10 | Five ordinary cart operations, whole-bundle add and storefront events | Parts 1 and 2 implemented on `Khoi/feat/f10-bundle-add` |
 | `dashboard` | F11 | Frozen READY snapshot headers and Store-local bundle activity; F08 report reads stay in `layout` | Backend implemented on `Khoi/feat/f11-dashboard-api` |
-| `storefront.checkout` | F12 | Checkout quotes, customer orders, FEFO reservations, SePay normalization/settlement boundary, reconciliation and manual refunds | Implementation and H2 tests on the feature branch; live provider contract NOT_READY |
+| `storefront.checkout` | F12 | Checkout quotes, customer orders, FIFO reservations, SePay normalization/settlement boundary, reconciliation and manual refunds | Implementation and H2 tests on the feature branch; live provider contract NOT_READY |
 
 Dependency rules:
 - Downstream modules read upstream data through **frozen artifacts**: F05 reads the snapshot, F06 reads the run and its patterns, F07/F08 read the recommendations and snapshot. They never read live mutable data for historical results.
@@ -152,7 +152,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V31 | F10 `shopping_cart`, `shopping_cart_item`, `storefront_event` |
 | V32 | Adds `PROMOTION` to the placement zone constraint and creates Store/campaign/layout-scoped `campaign_promotion`, including frozen reference price/cost/final price, effective period, version and below-cost audit |
 | V33 | Adds `shopping_cart_bundle_group` and `shopping_cart_bundle_component` to persist each bundle-add attempt, per-component contribution, exact layout revision and optional promotion |
-| V34 | F12 checkout quotes, order snapshots/items/status history, FEFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
+| V34 | F12 checkout quotes, order snapshots/items/status history, FIFO reservations/allocations, payment attempts, SePay webhook events/reconciliation, manual refunds and per-Store receiving-account configuration |
 | V35 | F07/F08 `campaign.source_mining_run_id` (nullable, immutable by code) with the Store-safe FK `(store_id, source_mining_run_id) → mining_run(store_id, run_id)` and `ix_campaign_source_run`; legacy campaigns stay NULL — DEC-20261130-04 |
 | V36 *(Java)* | F06 allows nullable review reason on finalized recommendations and review history; reviewer, time, status, version and eligibility evidence remain required/preserved |
 | V37 *(Java)* | F02 persists a normalized Product name key, backfills live Products, and adds unique `(store_id, name_key)`; soft-deleted Products have a NULL key and release the name — DEC-20261201-03 |
@@ -369,3 +369,7 @@ V41 extends the existing `storefront_event` table. CLICK and ADD_TO_CART_CLICK a
 ### Phase 6 analytics read model
 
 The F11 service reconstructs half-open ACTIVE intervals from `campaign_history` and groups accepted `storefront_event` interaction rows by their original Campaign and block type. F12 successful settlement, completion and `manual_refund` evidence determine recognized net Store revenue. No migration is required. Coverage is bounded by successful V34/V41 installation and the available lifecycle evidence.
+
+### Thanh toán tại điểm nhận hàng
+
+DEC-20261208-01: F12 giữ tồn theo FIFO (received_at, batch_id). Thao tác hoàn tất của Store Admin khóa đơn và phần giữ tồn, trừ số lượng trên lô, ghi thanh toán và tạo giao dịch F04 atomically. LayoutView cung cấp thêm projection sections/block/products, được tạo từ placement cùng zone và blockNo.

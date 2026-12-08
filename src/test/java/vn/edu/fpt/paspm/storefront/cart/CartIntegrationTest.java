@@ -23,7 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.edu.fpt.paspm.auth.AuthService;
-import vn.edu.fpt.paspm.storefront.checkout.CheckoutService;
 import vn.edu.fpt.paspm.user.UserRepository;
 import vn.edu.fpt.paspm.utility.UtilityTimeZone;
 
@@ -47,7 +46,6 @@ class CartIntegrationTest {
     @Autowired UserRepository users;
     @Autowired UtilityTimeZone timeZone;
     @Autowired ObjectMapper json;
-    @Autowired CheckoutService checkout;
 
     private int storeId;
     private String base;
@@ -611,14 +609,6 @@ class CartIntegrationTest {
         jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?",
                 adminStoreTokenId);
         String admin = auth.token(users.findById(adminStoreTokenId)).accessToken();
-        mvc.perform(put("/api/store/payments/sepay/account").header("Authorization", "Bearer " + admin)
-                        .contentType("application/json")
-                        .content("{\"bankCode\":\"TESTBANK\",\"accountNumber\":\"123456789\",\"accountName\":\"PASPM TEST\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(true));
-        mvc.perform(post(checkoutUrl + "/orders/" + orderId + "/payment-attempts")
-                        .header("Authorization", "Bearer " + customer).header("Idempotency-Key", "attempt-1"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.attemptStatus").value("PENDING"))
-                .andExpect(jsonPath("$.amount").value(20));
         mvc.perform(patch("/api/inventory-batches/"
                         + jdbc.queryForObject("SELECT batch_id FROM inventory_batch WHERE product_id=?",
                                 Integer.class, product))
@@ -626,36 +616,18 @@ class CartIntegrationTest {
                         .content("{\"remainingQuantity\":1}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVENTORY_BATCH_RESERVED"));
 
-        String transferReference = jdbc.queryForObject("""
-                SELECT transfer_reference FROM payment_attempt WHERE store_id=? AND order_id=?
-                """, String.class, storeId, orderId);
-        var transfer = new CheckoutService.VerifiedTransfer("provider-tx-1", "INCOMING", "TESTBANK",
-                "123456789", transferReference, new BigDecimal("20.00"), "a".repeat(64));
-        var processed = checkout.processVerifiedTransfer(transfer);
-        assertEquals("PROCESSED", processed.status());
-        var duplicate = checkout.processVerifiedTransfer(transfer);
-        assertTrue(duplicate.duplicate());
+        for (int replay = 0; replay < 2; replay++) {
+            mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                            .header("Idempotency-Key", "order-completed").contentType("application/json")
+                            .content("{\"expectedVersion\":0,\"status\":\"COMPLETED\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("COMPLETED"))
+                    .andExpect(jsonPath("$.paymentStatus").value("PAID"));
+        }
         assertEquals(3, jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE product_id=?",
                 Integer.class, product));
         assertEquals("CONSUMED", jdbc.queryForObject("""
                 SELECT status FROM inventory_reservation WHERE store_id=? AND order_id=?
                 """, String.class, storeId, orderId));
-        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
-                        .header("Idempotency-Key", "order-preparing").contentType("application/json")
-                        .content("{\"expectedVersion\":1,\"status\":\"PREPARING\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("PREPARING"));
-        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
-                        .header("Idempotency-Key", "order-ready").contentType("application/json")
-                        .content("{\"expectedVersion\":2,\"status\":\"READY\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("READY"));
-        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
-                        .header("Idempotency-Key", "order-completed").contentType("application/json")
-                        .content("{\"expectedVersion\":3,\"status\":\"COMPLETED\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("COMPLETED"));
-        mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
-                        .header("Idempotency-Key", "order-completed").contentType("application/json")
-                        .content("{\"expectedVersion\":3,\"status\":\"COMPLETED\"}"))
-                .andExpect(status().isOk());
         assertEquals(1, count("sales_transaction"));
         assertEquals(20, jdbc.queryForObject("SELECT total_amount FROM sales_transaction WHERE source_order_id=?",
                 BigDecimal.class, Long.toString(orderId)).doubleValue());
@@ -728,7 +700,9 @@ class CartIntegrationTest {
 
         mvc.perform(post(checkoutUrl + "/orders/" + orderId + "/payment-attempts")
                         .header("Authorization", "Bearer " + customer).header("Idempotency-Key", "expired-attempt"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYMENT_REVIEW_REQUIRED"));
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SEPAY_DISABLED"));
+        mvc.perform(get(checkoutUrl + "/orders/" + orderId + "/payment").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk());
         mvc.perform(get(checkoutUrl + "/orders/" + orderId).header("Authorization", "Bearer " + customer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("EXPIRED"));
         assertEquals("EXPIRED", jdbc.queryForObject(

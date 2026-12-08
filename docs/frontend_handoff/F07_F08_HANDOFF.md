@@ -105,3 +105,7 @@ Use the per-layout promotions endpoints with `layoutId` and target `blockNo`. On
 System Admin owns the capacity policy endpoint. A failed capacity validation at publish, activate or rollback leaves the storefront serving the current active layout.
 
 **Designer recovery.** Both Phase 3 roles use the existing Recommendation Library and Layout Canvas. Editorial sources appear as cards. Use the server's original priority evidence on saved placements and track manual order by `position`. Preserve `placementId` across drag, reorder and save. An over-capacity draft can be saved for correction, while Mark Ready stays blocked. Layout tabs can show non-draft revisions for review. Promotion forms require a saved target and use the existing promotion endpoints. Price estimates use the current catalogue and the backend remains authoritative at activation and checkout.
+
+## Cập nhật dữ liệu theo khu vực
+
+A và B có thêm `sections → blocks → products` trong LayoutView. A trả BUNDLE và FBT rỗng. Dùng một blockNo chung cho các sản phẩm cùng card FBT khi lưu lại Layout B. Chuyển lựa chọn F06 qua API tạo campaign với miningRunId và recommendationIds đã duyệt của cùng Analysis.

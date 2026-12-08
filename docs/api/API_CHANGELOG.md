@@ -417,3 +417,8 @@ Added `POST /api/transactions/imports/excel`, StoreAdmin multipart `file`, 201 I
 ## Phase 3 priority layout candidate
 
 Adds capacity policy GET/PUT, editable operational and Analysis campaign creation, and layout priority suggestions. Campaign and layout responses expose the source and frozen placement evidence. A new offline report version compares actual saved A/B sizes. Legacy campaign creation and historical replay stay available. The updated OpenAPI lists 145 paths and 181 HTTP operations.
+
+## 2026-12-08 — Layout sections and pickup payment
+
+- LayoutView adds grouped sections for both layouts.
+- Store Admin can complete an unpaid pickup order and settle held FIFO inventory atomically. New bank transfer attempts return 503.

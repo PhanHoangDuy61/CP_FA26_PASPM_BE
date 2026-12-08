@@ -63,18 +63,18 @@ public class CustomerCheckoutController {
     }
 
     @GetMapping("/orders/{orderId}/payment")
-    @Operation(operationId = "getCustomerOrderPayment", summary = "Read payment status and bank transfer instructions")
+    @Operation(operationId = "getCustomerOrderPayment", summary = "Read pickup payment status")
     public PaymentView payment(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @PathVariable long orderId) {
         return checkout.payment(storeSlug, customerId(jwt), orderId);
     }
 
     @PostMapping("/orders/{orderId}/payment-attempts")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createCustomerPaymentAttempt", summary = "Create or replay a transfer payment attempt")
+    @Operation(operationId = "createCustomerPaymentAttempt", summary = "Bank transfer attempts are disabled")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "SEPAY_DISABLED")
     public PaymentView attempt(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @PathVariable long orderId, @RequestHeader("Idempotency-Key") String idempotencyKey) {
-        return checkout.createAttempt(storeSlug, customerId(jwt), orderId, key(idempotencyKey));
+        throw new ApiException(503, "Bank transfer is unavailable. Pay at pickup.", "SEPAY_DISABLED");
     }
 
     @PostMapping("/orders/{orderId}/cancel")
