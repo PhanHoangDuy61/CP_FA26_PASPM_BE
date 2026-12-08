@@ -1,0 +1,9 @@
+**
+!pom.xml
+!src/
+!src/main/
+!src/main/**
+!third_party/
+!third_party/spmf/
+!third_party/spmf/**
+!THIRD_PARTY_NOTICES.md
