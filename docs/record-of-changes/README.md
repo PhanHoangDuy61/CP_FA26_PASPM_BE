@@ -63,3 +63,5 @@ Bản ghi implementation 01 được tổng hợp từ source và bằng chứng
 - Quy ước này là hướng dẫn trong repository cho các phiên sau; không có tác vụ tự động đọc chat hoặc theo dõi bên ngoài repository được cài đặt.
 
 [Feature index](../features/README.md) · [API changelog](../api/API_CHANGELOG.md) · [Testing](../testing/README.md) · [Documentation index](../README.md).
+
+- [2026-12-08 — Layout sections and basic checkout](2026-12-08/README.md)

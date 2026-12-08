@@ -53,7 +53,8 @@ public class StoreCheckoutController {
 
     @PatchMapping("/orders/{orderId}/status")
     @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
-    @Operation(operationId = "updateStoreOrderStatus", summary = "Advance fulfillment with optimistic versioning")
+    @Operation(operationId = "updateStoreOrderStatus", summary = "Advance fulfillment or complete payment at pickup",
+            description = "Store Admin can send COMPLETED on an unpaid pending pickup order to collect payment, consume held inventory and create the F04 sale atomically.")
     public OrderView status(@AuthenticationPrincipal Jwt jwt, Authentication authentication,
             @PathVariable long orderId, @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody OrderStatusRequest request) {

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -19,7 +20,7 @@ public final class CheckoutContracts {
             @JsonDeserialize(using = StrictLongDeserializer.class) Long quoteId) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
-    public record OrderStatusRequest(@NotNull @Positive
+    public record OrderStatusRequest(@NotNull @PositiveOrZero
             @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedVersion,
             @NotBlank String status) {}
 

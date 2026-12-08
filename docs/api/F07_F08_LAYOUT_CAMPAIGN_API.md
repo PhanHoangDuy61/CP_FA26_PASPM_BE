@@ -351,3 +351,7 @@ Promotions belong to a specific layout. A Merchandiser can configure Product pro
 A structurally well-formed Phase 3 placement request may save an over-capacity draft. Read `valid` and `validationErrors` on the response. Mark Ready is still subject to validation. Publish, Activate and Rollback recheck current caps and return 409 on violation. The same rule applies to Layout A and Layout B. Saving draft corrections or updating the capacity policy does not mutate an earlier layout revision.
 
 Rollback applies the eligible selected layout's previously frozen promotion values, using the original effective interval. Storefront, cart and checkout use the frozen payable amount within that interval. Expired and unselected offers remain ineffective. If restoration fails validation, the existing active storefront and effective offers remain in place.
+
+## Nội dung theo khu vực
+
+`LayoutView.sections` là danh sách `{zone, blocks}`. Mỗi block có `blockNo` và `products` (các placement theo `position`). Các khu vực rỗng có `blocks: []`. A dùng thông tin sản phẩm Catalog của baseline/các placement hiện hành và trả rỗng cho BUNDLE và FBT. B giữ nhóm theo cặp zone và blockNo đã lưu. Mảng placements hiện có vẫn là nguồn dữ liệu để chỉnh và lưu layout.

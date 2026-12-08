@@ -88,3 +88,7 @@ type PaymentInstructions = {
 ## Provider readiness limitation
 
 The receiving account and actual provider authentication/webhook payload must be supplied and verified by the Store account owner. Until then, webhook processing remains fail-closed. Use SePay's test-webhook facility first if no sandbox is available. Do not make a real transfer without the account owner's explicit authorization. This handoff is not evidence that a SePay sandbox, VA API or live bank callback has been tested.
+
+## Cập nhật thanh toán tại cửa hàng
+
+Store Admin gửi `COMPLETED` với version và idempotency key qua API cập nhật đơn hiện có khi đã thu tiền và giao hàng. Đơn chưa thanh toán cần còn giữ tồn hợp lệ. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503.

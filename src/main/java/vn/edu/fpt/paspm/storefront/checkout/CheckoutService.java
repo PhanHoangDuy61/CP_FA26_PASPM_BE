@@ -209,7 +209,8 @@ public class CheckoutService {
         int storeId = requireStore(slug).id();
         OrderView order = customerOrder(storeId, customerId, orderId);
         expireIfNeeded(storeId, orderId, order);
-        return paymentView(storeId, orderId);
+        return new PaymentView(orderId, customerOrder(storeId, customerId, orderId).paymentStatus(),
+                null, null, null, null, null, null, null, null, null);
     }
 
     @Transactional(noRollbackFor = ExpiredOrderException.class)
@@ -271,6 +272,13 @@ public class CheckoutService {
     @Transactional
     public OrderView updateStatus(int storeId, long orderId, int actorId, String role, long expectedVersion,
             String status, String idempotencyKey) {
+        if ("COMPLETED".equals(status) && !"STORE_ADMIN".equals(role)) {
+            throw new ApiException(403, "Only Store Admin can complete an order");
+        }
+        jdbc.query("""
+                SELECT order_id FROM customer_order WHERE store_id=? AND order_id=? FOR UPDATE
+                """, (rs, row) -> rs.getLong(1), storeId, orderId).stream().findFirst()
+                .orElseThrow(() -> new ApiException(404, "Order not found"));
         var prior = jdbc.query("""
                 SELECT to_status FROM customer_order_status_history
                 WHERE store_id=? AND order_id=? AND idempotency_key=?
@@ -282,6 +290,10 @@ public class CheckoutService {
         }
         OrderView order = storeOrder(storeId, orderId);
         if (order.version() != expectedVersion) throw new ApiException(409, "Order version changed", "ORDER_VERSION_CONFLICT");
+        if ("PENDING_PAYMENT".equals(order.fulfillmentStatus()) && "COMPLETED".equals(status)) {
+            completePickup(storeId, orderId, actorId, order, idempotencyKey);
+            return storeOrder(storeId, orderId);
+        }
         boolean valid = switch (order.fulfillmentStatus()) {
             case "CONFIRMED" -> "PREPARING".equals(status);
             case "PREPARING" -> "READY".equals(status);
@@ -487,30 +499,10 @@ public class CheckoutService {
             return new TransferResult(eventId, "MANUAL_REVIEW", false);
         }
 
-        List<Allocation> allocations = jdbc.query("""
-                SELECT rb.product_id,rb.batch_id,rb.quantity,b.remaining_quantity,b.status,b.expiry_date
-                FROM inventory_reservation_batch rb
-                JOIN inventory_batch b ON b.batch_id=rb.batch_id AND b.product_id=rb.product_id
-                WHERE rb.store_id=? AND rb.reservation_id=? ORDER BY b.expiry_date,b.batch_id FOR UPDATE
-                """, (rs, row) -> new Allocation(rs.getInt(1),rs.getInt(2),rs.getInt(3),
-                        rs.getObject(6, LocalDate.class),rs.getInt(4),rs.getString(5)),
-                attempt.storeId(), reservation.reservationId());
-        LocalDate today = now.atZone(storeZone).toLocalDate();
-        boolean stockValid = !allocations.isEmpty() && allocations.stream().allMatch(allocation ->
-                allocation.remaining() >= allocation.quantity() && "ACTIVE".equals(allocation.batchStatus())
-                        && (allocation.expiryDate() == null || !allocation.expiryDate().isBefore(today)));
-        if (!stockValid) {
+        if (!consumeHeldStock(attempt.storeId(), reservation.reservationId(), now)) {
             markManualReview(eventId, attempt);
             return new TransferResult(eventId, "MANUAL_REVIEW", false);
         }
-        for (Allocation allocation : allocations) {
-            jdbc.update("UPDATE inventory_batch SET remaining_quantity=remaining_quantity-?,updated_at=CURRENT_TIMESTAMP WHERE batch_id=?",
-                    allocation.quantity(), allocation.batchId());
-        }
-        jdbc.update("""
-                UPDATE inventory_reservation SET status='CONSUMED',version=version+1
-                WHERE store_id=? AND reservation_id=? AND status='HELD'
-                """, attempt.storeId(), reservation.reservationId());
         jdbc.update("""
                 UPDATE payment_attempt SET status='PAID',provider_transaction_id=?
                 WHERE store_id=? AND payment_attempt_id=? AND status='PENDING'
@@ -530,6 +522,60 @@ public class CheckoutService {
                 WHERE webhook_event_id=?
                 """, eventId);
         return new TransferResult(eventId, "PROCESSED", false);
+    }
+
+    private boolean consumeHeldStock(int storeId, long reservationId, Instant now) {
+        List<Allocation> allocations = jdbc.query("""
+                SELECT rb.product_id,rb.batch_id,rb.quantity,b.remaining_quantity,b.status,b.expiry_date
+                FROM inventory_reservation_batch rb
+                JOIN inventory_batch b ON b.batch_id=rb.batch_id AND b.product_id=rb.product_id
+                WHERE rb.store_id=? AND rb.reservation_id=? ORDER BY b.batch_id FOR UPDATE
+                """, (rs, row) -> new Allocation(rs.getInt(1),rs.getInt(2),rs.getInt(3),
+                        rs.getObject(6, LocalDate.class),rs.getInt(4),rs.getString(5)),
+                storeId, reservationId);
+        LocalDate today = now.atZone(storeZone).toLocalDate();
+        boolean stockValid = !allocations.isEmpty() && allocations.stream().allMatch(allocation ->
+                allocation.remaining() >= allocation.quantity() && "ACTIVE".equals(allocation.batchStatus())
+                        && (allocation.expiryDate() == null || !allocation.expiryDate().isBefore(today)));
+        if (!stockValid) return false;
+        for (Allocation allocation : allocations) {
+            jdbc.update("UPDATE inventory_batch SET remaining_quantity=remaining_quantity-?,updated_at=CURRENT_TIMESTAMP WHERE batch_id=?",
+                    allocation.quantity(), allocation.batchId());
+        }
+        jdbc.update("""
+                UPDATE inventory_reservation SET status='CONSUMED',version=version+1
+                WHERE store_id=? AND reservation_id=? AND status='HELD'
+                """, storeId, reservationId);
+        return true;
+    }
+
+    private void completePickup(int storeId, long orderId, int actorId, OrderView order, String key) {
+        Instant now = Instant.now();
+        var reservation = jdbc.query("""
+                SELECT reservation_id,status,expires_at FROM inventory_reservation
+                WHERE store_id=? AND order_id=? FOR UPDATE
+                """, (rs, row) -> new ReservationRow(rs.getLong(1), rs.getString(2),
+                        rs.getTimestamp(3).toInstant()), storeId, orderId).stream().findFirst().orElse(null);
+        if (!"UNPAID".equals(order.paymentStatus()) || !order.expiresAt().isAfter(now)
+                || reservation == null || !"HELD".equals(reservation.status())
+                || !reservation.expiresAt().isAfter(now)) {
+            throw new ApiException(409, "Order has no valid inventory reservation", "ORDER_STATUS_CONFLICT");
+        }
+        Integer attempts = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM payment_attempt WHERE store_id=? AND order_id=?
+                """, Integer.class, storeId, orderId);
+        if (attempts != null && attempts > 0) {
+            throw new ApiException(409, "Existing transfer attempts require reconciliation", "PAYMENT_REVIEW_REQUIRED");
+        }
+        if (!consumeHeldStock(storeId, reservation.reservationId(), now)) {
+            throw new ApiException(409, "Reserved stock is no longer sellable", "INSUFFICIENT_SELLABLE_STOCK");
+        }
+        changeOrderStatus(storeId, orderId, actorId, order.version(), "COMPLETED", key);
+        jdbc.update("""
+                UPDATE customer_order SET payment_status='PAID',paid_amount=total_amount
+                WHERE store_id=? AND order_id=?
+                """, storeId, orderId);
+        createSaleTransaction(storeId, orderId);
     }
 
     private void createSaleTransaction(int storeId, long orderId) {
@@ -597,7 +643,7 @@ public class CheckoutService {
                 SELECT batch_id,remaining_quantity,expiry_date
                 FROM inventory_batch WHERE product_id=? AND status='ACTIVE' AND remaining_quantity>0
                     AND (expiry_date IS NULL OR expiry_date>=?)
-                ORDER BY CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END,expiry_date,received_at,batch_id
+                ORDER BY received_at,batch_id
                 FOR UPDATE
                 """, (rs, row) -> new BatchRow(rs.getInt(1), rs.getInt(2),
                         rs.getObject(3, LocalDate.class)), productId, today);

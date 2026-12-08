@@ -89,3 +89,7 @@ Verified on2026-10-20: Java17 clean verify210 PASS (63 F06 +147 regression), iso
 
 ## 2026-11-16 — Season-ended badge
 Read `seasonEnded` and `endedSeasons: Array<{seasonId: number; name: string; endDate: string}>` from recommendation views. Display each ended season and preserve the existing explanation. These are additive live warning fields based on frozen season dates; they do not change historical eligibility and do not trigger any automatic mining or generation.
+
+## Bàn giao sang Layout B
+
+Đọc các đề xuất đủ điều kiện qua GET /api/layouts/recommendations?miningRunId=… và gửi các recommendationIds đã chọn qua POST /api/campaigns. Hiển thị và chọn theo nhóm Recommendation. Một Product có thể xuất hiện ở các nhóm khác nhau. Sử dụng quy tắc nhóm trùng của F07 cho các tập sản phẩm giống nhau trong cùng khu vực.
