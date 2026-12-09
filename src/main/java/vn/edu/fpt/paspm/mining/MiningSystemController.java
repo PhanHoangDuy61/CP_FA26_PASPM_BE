@@ -1,6 +1,7 @@
 package vn.edu.fpt.paspm.mining;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -32,7 +33,10 @@ public class MiningSystemController {
     public record ManualRequest(@NotNull @Positive @JsonDeserialize(using=StrictIntegerDeserializer.class) Integer storeId,
         @NotNull @Positive @JsonDeserialize(using=StrictIntegerDeserializer.class) Integer snapshotId,@NotNull UUID requestKey) {}
     @PostMapping("/requests") @ResponseStatus(HttpStatus.ACCEPTED)
-    @Operation(operationId = "createSystemMiningRequest")
+        @ApiResponse(responseCode = "429",
+                description = "A user may create at most 3 manual Mining requests per Store-local date. A new request after the limit returns {code: MINING_DAILY_LIMIT_EXCEEDED, error}. Scheduled requests run as SYSTEM_SCHEDULER and are not counted against a person.")
+    @Operation(operationId = "createSystemMiningRequest",
+            description = "A user may create at most 3 persisted manual Mining requests per Store-local date across Stores. A new request after the limit returns 429 MINING_DAILY_LIMIT_EXCEEDED. Scheduled requests run as SYSTEM_SCHEDULER and are not counted against a person.")
     public MiningContracts.RequestView create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ManualRequest request) {
         return mining.createAdministrative(jwt,request.storeId(),request.snapshotId(),request.requestKey());
     }

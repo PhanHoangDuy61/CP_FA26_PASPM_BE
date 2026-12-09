@@ -476,6 +476,94 @@ class CatalogIntegrationTest {
     }
 
     @Test
+    void activeCategoryLimitCountsOnlyActiveCategoriesAndIsStoreScoped() throws Exception {
+        List<Integer> activeIds = new ArrayList<>();
+        for (int i = 0; i < 29; i++) activeIds.add(createCategory("Category cap " + i));
+
+        String inactiveResponse = mvc.perform(post("/api/categories")
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Inactive category\",\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int inactiveId = json.readTree(inactiveResponse).get("id").asInt();
+
+        createCategory("Category cap 29");
+        mvc.perform(post("/api/categories")
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Category cap 30\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CATEGORY_ACTIVE_LIMIT_EXCEEDED"));
+
+        mvc.perform(patch("/api/categories/{id}/status", activeIds.get(0))
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
+        mvc.perform(patch("/api/categories/{id}/status", inactiveId)
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        assertEquals(30, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM category WHERE store_id=? AND status='ACTIVE'", Integer.class, firstStoreId));
+
+        mvc.perform(post("/api/categories")
+                        .header("Authorization", "Bearer " + otherStoreToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Store B category\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void productLimitCountsInactiveButNotSoftDeletedProductsAndIsStoreScoped() throws Exception {
+        int actor = jdbc.queryForObject("""
+                SELECT u.user_id FROM app_user u JOIN role r ON r.role_id=u.role_id
+                WHERE u.store_id=? AND r.code='STORE_ADMIN'
+                ORDER BY u.user_id DESC LIMIT 1
+                """, Integer.class, firstStoreId);
+        List<Object[]> existing = new ArrayList<>();
+        for (int i = 0; i < 499; i++) {
+            String name = "Quota product " + i;
+            existing.add(new Object[] {firstStoreId, "QUOTA-" + i, name,
+                    name.toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    i == 498 ? "INACTIVE" : "ACTIVE"});
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO product(store_id,sku,name,name_key,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,?,?,?,'each',FALSE,1,1,?)
+                """, existing);
+        jdbc.update("""
+                INSERT INTO product(store_id,sku,name,name_key,unit,requires_expiry,selling_price,cost_price,status,deleted_at,deleted_by)
+                VALUES (?, 'QUOTA-DELETED', 'Soft deleted quota product', NULL, 'each', FALSE, 1, 1, 'INACTIVE', CURRENT_TIMESTAMP, ?)
+                """, firstStoreId, actor);
+
+        int fiveHundredth = createProduct("ignored", "Fresh milk new", false);
+        assertEquals(500, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM product WHERE store_id=? AND deleted_at IS NULL", Integer.class, firstStoreId));
+        mvc.perform(patch("/api/products/{id}/status", fiveHundredth)
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/products")
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productBody("ignored", "Banana cap", null, "each", false, 1, 1, "ACTIVE", null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_STORE_LIMIT_EXCEEDED"));
+
+        mvc.perform(delete("/api/products/{id}", fiveHundredth).header("Authorization", "Bearer " + storeAdminToken))
+                .andExpect(status().isNoContent());
+        createProduct("ignored", "Fresh milk replacement", false);
+        assertEquals(500, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM product WHERE store_id=? AND deleted_at IS NULL", Integer.class, firstStoreId));
+
+        mvc.perform(post("/api/products")
+                        .header("Authorization", "Bearer " + otherStoreToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productBody("ignored", "Store B product", null, "each", false, 1, 1, "ACTIVE", null)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void openApiListsF02Endpoints() throws Exception {
         var result = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/categories']").exists())

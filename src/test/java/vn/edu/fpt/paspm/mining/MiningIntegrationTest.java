@@ -58,6 +58,13 @@ class MiningIntegrationTest {
         long occurrence=jdbc.queryForObject("SELECT MAX(occurrence_id) FROM mining_schedule_occurrence",Long.class);
         occurrenceDispatcher.poll();
         Long request=jdbc.queryForObject("SELECT request_id FROM mining_schedule_occurrence WHERE occurrence_id=?",Long.class,occurrence);assertNotNull(request);
+        assertEquals(actor,jdbc.queryForObject("SELECT requested_by FROM mining_request WHERE request_id=?",Integer.class,request));
+        int merchantId=jdbc.queryForObject("""
+                SELECT u.user_id FROM app_user u JOIN role r ON r.role_id=u.role_id
+                WHERE u.store_id=? AND r.code='MERCHANDISER'
+                ORDER BY u.user_id DESC LIMIT 1
+                """,Integer.class,store);
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM mining_request WHERE requested_by=?",Integer.class,merchantId));
         await(request);occurrenceDispatcher.reconcile();
         assertEquals("COMPLETED",jdbc.queryForObject("SELECT status FROM mining_schedule_occurrence WHERE occurrence_id=?",String.class,occurrence));
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM mining_request WHERE store_id=?",Integer.class,store));
@@ -195,6 +202,96 @@ class MiningIntegrationTest {
         long runId=jdbc.queryForObject("SELECT MIN(run_id) FROM mining_run WHERE request_id=?",Long.class,created.path("requestId").asLong());
         getJson("/api/system/mining/stores/"+store+"/runs/"+runId+"/benchmark",system).andExpect(status().isNotFound());
     }
+
+    @Test void dailyMiningQuotaCountsEachCommittedRequestOnceForItsUserAndStoreDate() throws Exception {
+        org.mockito.Mockito.doNothing().when(miningEngine).requireAvailable();
+        org.mockito.Mockito.doThrow(new SpmfMiningEngine.ExecutionFailure("TIMED_OUT", "Quota timeout fixture"))
+            .when(miningEngine).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyInt());
+
+        String firstPayload=payload(UUID.randomUUID().toString());
+        long firstId=json.readTree(postJson("/api/system/mining/requests",system,firstPayload)
+            .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).path("requestId").asLong();
+        terminal(firstId);
+        org.mockito.Mockito.doReturn(new MiningEngine.Output(Map.of(),1,1,"quota-test"))
+            .when(miningEngine).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyInt());
+
+        List<Long> ids=new ArrayList<>(List.of(firstId));
+        for(int i=1;i<3;i++){
+            ids.add(json.readTree(postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString()))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).path("requestId").asLong());
+        }
+        postJson("/api/system/mining/requests",system,firstPayload).andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.requestId").value(firstId));
+        assertEquals(3,jdbc.queryForObject("SELECT COUNT(*) FROM mining_request WHERE requested_by=?",Integer.class,systemUserId()));
+        assertEquals("FAILED",jdbc.queryForObject("SELECT status FROM mining_request WHERE request_id=?",String.class,firstId));
+        assertEquals("TIMED_OUT",jdbc.queryForObject("SELECT status FROM mining_run WHERE request_id=?",String.class,firstId));
+
+        postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString()))
+            .andExpect(status().is(429))
+            .andExpect(jsonPath("$.code").value("MINING_DAILY_LIMIT_EXCEEDED"))
+            .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("3")));
+
+        long otherUser=json.readTree(postJson("/api/mining/requests",merchant,
+                "{\"requestKey\":\""+UUID.randomUUID()+"\",\"snapshotId\":"+snapshot+"}")
+            .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).path("requestId").asLong();
+        await(otherUser);
+
+        ZoneId zone=ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate previousDate=LocalDate.now(zone).minusDays(1);
+        Instant previousDay=previousDate.atTime(12,0).atZone(zone).toInstant();
+        jdbc.update("UPDATE mining_request SET created_at=? WHERE requested_by=?",
+                java.sql.Timestamp.from(previousDay),systemUserId());
+        assertEquals(previousDate,previousDay.atZone(zone).toLocalDate());
+        Instant todayStart=previousDate.plusDays(1).atStartOfDay(zone).toInstant();
+        Instant tomorrowStart=previousDate.plusDays(2).atStartOfDay(zone).toInstant();
+        assertEquals(0,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mining_request
+                WHERE requested_by=? AND created_at>=? AND created_at<?
+                """,Integer.class,systemUserId(),java.sql.Timestamp.from(todayStart),java.sql.Timestamp.from(tomorrowStart)));
+        long nextDay=json.readTree(postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString()))
+            .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).path("requestId").asLong();
+        await(nextDay);
+        assertEquals(1,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mining_request
+                WHERE requested_by=? AND created_at>=? AND created_at<?
+                """,Integer.class,systemUserId(),
+                java.sql.Timestamp.from(todayStart),java.sql.Timestamp.from(tomorrowStart)));
+    }
+
+    @Test void concurrentMiningSubmissionsCannotRacePastTheDailyQuota() throws Exception {
+        org.mockito.Mockito.doNothing().when(miningEngine).requireAvailable();
+        org.mockito.Mockito.doReturn(new MiningEngine.Output(Map.of(),1,1,"quota-concurrency-test"))
+            .when(miningEngine).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyInt());
+        for(int i=0;i<2;i++){
+            long id=json.readTree(postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString()))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).path("requestId").asLong();
+            await(id);
+        }
+
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try {
+            var first=executor.submit(()->{
+                start.await();
+                return postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString())).andReturn().getResponse();
+            });
+            var second=executor.submit(()->{
+                start.await();
+                return postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString())).andReturn().getResponse();
+            });
+            start.countDown();
+            var responses=List.of(first.get(20,java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(20,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1,responses.stream().filter(response->response.getStatus()==202).count());
+            assertEquals(1,responses.stream().filter(response->response.getStatus()==429).count());
+            var rejected=responses.stream().filter(response->response.getStatus()==429).findFirst().orElseThrow();
+            assertEquals("MINING_DAILY_LIMIT_EXCEEDED",json.readTree(rejected.getContentAsString()).path("code").asText());
+            assertEquals(3,jdbc.queryForObject("SELECT COUNT(*) FROM mining_request WHERE requested_by=?",Integer.class,systemUserId()));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     @Test void configuredLegacyAlgorithmStillCreatesOnlyEfimAndBenchmarkRoutesAreAbsent() throws Exception {
         long version=jdbc.queryForObject("SELECT config_version FROM mining_config_head WHERE config_id=1",Long.class);
         jdbc.update("UPDATE mining_config_version SET algorithm='HUI_MINER' WHERE config_version=?",version);
@@ -407,6 +504,7 @@ class MiningIntegrationTest {
         try{
             for(int i=0;i<10;i++){
                 var result=json.readTree(postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString())).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+                ageOutDailyQuota(result.path("requestId").asLong());
                 if(i==0)assertTrue(entered.await(2,java.util.concurrent.TimeUnit.SECONDS));
                 if(i==9)assertEquals("PENDING",result.path("status").asText());
                 ids.add(result.path("requestId").asLong());
@@ -635,7 +733,16 @@ class MiningIntegrationTest {
         mvc.perform(put("/api/system/mining/config").header("Authorization","Bearer "+system).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
     }
     String payload(String key){return "{\"requestKey\":\""+key+"\",\"storeId\":"+store+",\"snapshotId\":"+snapshot+"}";}
+    void ageOutDailyQuota(long requestId){
+        jdbc.update("UPDATE mining_request SET created_at=? WHERE request_id=?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(2))),requestId);
+    }
     String token(String role,Integer s){var u=users.createPendingUser("Mining QA",UUID.randomUUID()+"@example.test",role,s,null,null);jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?",u.id());return auth.token(users.findById(u.id())).accessToken();}
+    int systemUserId(){return jdbc.queryForObject("""
+            SELECT u.user_id FROM app_user u JOIN role r ON r.role_id=u.role_id
+            WHERE r.code='SYSTEM_ADMIN' AND u.store_id IS NULL
+            ORDER BY u.user_id DESC LIMIT 1
+            """,Integer.class);}
     org.springframework.test.web.servlet.ResultActions postJson(String path,String token,String body)throws Exception{return mvc.perform(post(path).header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON).content(body));}
     org.springframework.test.web.servlet.ResultActions getJson(String path,String token)throws Exception{return mvc.perform(get(path).header("Authorization","Bearer "+token));}
 }

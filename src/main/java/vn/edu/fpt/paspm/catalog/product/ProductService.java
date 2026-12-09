@@ -13,6 +13,7 @@ import vn.edu.fpt.paspm.catalog.CatalogAccess;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.ProductPage;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.ProductRequest;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.ProductView;
+import vn.edu.fpt.paspm.catalog.CatalogLimits;
 import vn.edu.fpt.paspm.catalog.category.CategoryRepository;
 import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.utility.UtilityTimeZone;
@@ -33,13 +34,15 @@ public class ProductService {
     private final ProductRepository products;
     private final CategoryRepository categories;
     private final CatalogAccess access;
+    private final CatalogLimits limits;
 
     private final UtilityTimeZone timeZone;
     private final ProductImageService images;
 
-    public ProductService(ProductRepository products, CategoryRepository categories, CatalogAccess access,
+    public ProductService(ProductRepository products, CategoryRepository categories, CatalogAccess access, CatalogLimits limits,
                           UtilityTimeZone timeZone, ProductImageService images) {
-        this.products = products; this.categories = categories; this.access = access; this.timeZone = timeZone; this.images = images;
+        this.products = products; this.categories = categories; this.access = access; this.limits = limits;
+        this.timeZone = timeZone; this.images = images;
     }
 
     public ProductPage list(Jwt jwt, String search, Integer categoryId, String status,
@@ -67,6 +70,7 @@ public class ProductService {
         validateRequest(storeId, 0, request, null);
         requireUniqueName(storeId, 0, request.name());
         requireNameConfirmation(storeId, 0, request.name(), request.confirmSimilarName());
+        limits.requireProductSlot(storeId);
         return products.create(storeId, request.name(), request.categoryId(), request.unit(),
                 request.requiresExpiry(), request.sellingPrice(), request.costPrice(), request.status(),
                 request.imageUrl(), request.description());

@@ -8,6 +8,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import static vn.edu.fpt.paspm.mining.MiningContracts.*;
 import vn.edu.fpt.paspm.utility.UtilityMatrixContracts.SnapshotView;
@@ -22,7 +23,10 @@ public class MiningController {
     @GetMapping("/snapshots") @Operation(operationId="listStoreMiningSnapshots", summary="List this Store's READY frozen snapshots; numerical eligibility is validated on submission")
     public Page<SnapshotView> snapshots(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int pageSize){return service.snapshots(jwt,page,pageSize);}
     @PostMapping("/requests") @ResponseStatus(HttpStatus.ACCEPTED) @PreAuthorize("hasRole('MERCHANDISER')")
-    @Operation(operationId="createStoreMiningRequest", summary="Submit this Store READY snapshot using the current System Admin EFIM/minUtil policy")
+    @ApiResponse(responseCode = "429",
+            description = "A user may create at most 3 manual Mining requests per Store-local date. A new request after the limit returns {code: MINING_DAILY_LIMIT_EXCEEDED, error}.")
+    @Operation(operationId="createStoreMiningRequest", summary="Submit this Store READY snapshot using the current System Admin EFIM/minUtil policy",
+            description="A user may create at most 3 persisted manual Mining requests per Store-local date. A new request after the limit returns 429 MINING_DAILY_LIMIT_EXCEEDED. Same-key retries reuse the existing request.")
     public RequestView create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody StoreCreateRequest request){return service.createMerchandiser(jwt,request);}
     @GetMapping("/requests") @Operation(summary="List this Store's mining requests, newest first")
     public Page<RequestView> requests(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int pageSize){return service.requests(jwt,page,pageSize);}

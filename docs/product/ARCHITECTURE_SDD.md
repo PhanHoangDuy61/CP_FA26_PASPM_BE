@@ -266,10 +266,11 @@ flowchart LR
 |---|---|
 | Authentication | Access JWT (Bearer). Refresh token in an HttpOnly cookie, rotated on use, bound to CSRF. The cookies are `__Host-PASPM-REFRESH` / `__Host-PASPM-CSRF` when `paspm.refresh-cookie-secure=true` (the default). With `false`, they are the unprefixed `PASPM-REFRESH` / `PASPM-CSRF`, allowed only on localhost. `token_version` revokes sessions |
 | Authorization | Role check on each operation. Store scope comes from the token: another Store's resource returns 404, a role violation 403 |
-| Errors | `{"error":"…"}` with the HTTP status code (`UNSUPPORTED_SCORING_VERSION` and `STORE_INACTIVE` also add `"code"`). Unknown JSON fields return 400 `Invalid request fields` |
+| Errors | `{"error":"…"}` with the HTTP status code (`UNSUPPORTED_SCORING_VERSION`, `STORE_INACTIVE`, catalogue-cap conflicts and the Mining daily limit also add `"code"`). Unknown JSON fields return 400 `Invalid request fields` |
 | Store status | One central guard in the JWT converter and at token issuance/refresh: users of an INACTIVE Store get 403 `STORE_INACTIVE`. System Admin new work and user assignment for an INACTIVE Store: 409. Scheduler: SKIPPED `STORE_INACTIVE` |
 | Media | `MediaStorage` (local filesystem under `PASPM_MEDIA_ROOT`, Docker volume `paspm_media`). Keys are relative; files get UUID names; old files are deleted after commit, new files on rollback. Public GET only for current images of ACTIVE Stores |
 | Time | Instants are stored in UTC (`connectionTimeZone=UTC`). Store-local dates use `Asia/Ho_Chi_Minh` (`paspm.store-time-zone`) |
+| Admission limits | Category/Product changes serialize on the owning Store row; Mining submissions lock the authenticated `app_user` row before counting that user's requests in READ COMMITTED, then create the request in the same transaction. Scheduled requests use `SYSTEM_SCHEDULER` outside the manual submission path. |
 | Numbers | Money: 2 decimals. Utility: 6 decimals HALF_UP. W: 2 decimals HALF_UP. Scaled totals are int64 |
 | Async work | Database-backed queues, leases, fencing, polled progress. No message broker |
 | Auditing | Review history, campaign history, the System Admin request-policy audit log |

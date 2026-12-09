@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import vn.edu.fpt.paspm.catalog.CatalogAccess;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.CategoryRequest;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.CategoryView;
+import vn.edu.fpt.paspm.catalog.CatalogLimits;
 import vn.edu.fpt.paspm.common.ApiException;
 
 @Service
@@ -17,9 +18,10 @@ public class CategoryService {
     private static final Set<String> STATUSES = Set.of("ACTIVE", "INACTIVE");
     private final CategoryRepository categories;
     private final CatalogAccess access;
+    private final CatalogLimits limits;
 
-    public CategoryService(CategoryRepository categories, CatalogAccess access) {
-        this.categories = categories; this.access = access;
+    public CategoryService(CategoryRepository categories, CatalogAccess access, CatalogLimits limits) {
+        this.categories = categories; this.access = access; this.limits = limits;
     }
 
     public List<CategoryView> list(Jwt jwt) { return categories.findAll(access.currentStoreId(jwt)); }
@@ -30,6 +32,8 @@ public class CategoryService {
     public CategoryView create(Jwt jwt, CategoryRequest request) {
         int storeId = access.currentStoreId(jwt);
         validateStatus(request.status());
+        limits.lockStore(storeId);
+        if ("ACTIVE".equals(request.status())) limits.requireActiveCategorySlot(storeId);
         return categories.create(storeId, request.name(), request.status());
     }
 
@@ -37,6 +41,11 @@ public class CategoryService {
     public CategoryView update(Jwt jwt, int id, CategoryRequest request) {
         int storeId = access.currentStoreId(jwt);
         validateStatus(request.status());
+        limits.lockStore(storeId);
+        CategoryView current = requireCategory(storeId, id);
+        if (!"ACTIVE".equals(current.status()) && "ACTIVE".equals(request.status())) {
+            limits.requireActiveCategorySlot(storeId);
+        }
         if (!categories.update(storeId, id, request.name(), request.status())) throw missing();
         return requireCategory(storeId, id);
     }
@@ -45,6 +54,11 @@ public class CategoryService {
     public CategoryView updateStatus(Jwt jwt, int id, String status) {
         int storeId = access.currentStoreId(jwt);
         validateStatus(status);
+        limits.lockStore(storeId);
+        CategoryView current = requireCategory(storeId, id);
+        if (!"ACTIVE".equals(current.status()) && "ACTIVE".equals(status)) {
+            limits.requireActiveCategorySlot(storeId);
+        }
         if (!categories.updateStatus(storeId, id, status)) throw missing();
         return requireCategory(storeId, id);
     }

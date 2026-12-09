@@ -1,5 +1,13 @@
 # F02 Product and Inventory API Contract
 
+## Current limits — 2026-12-09
+
+Decision: [DEC-20261209-01](../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md). These are server-enforced per-Store limits; Store scope is resolved from the authenticated identity.
+
+- A Store may have at most **30 ACTIVE categories**. Create ACTIVE and INACTIVE→ACTIVE are checked; ACTIVE→INACTIVE is allowed and releases a slot. Updates that do not increase the count are allowed.
+- A Store may have at most **500 non-deleted Products** (`deleted_at IS NULL`), regardless of Product status. Soft-deleted Products do not count. The current API has no restore operation.
+- At the limit, the existing `409 {"code":"…","error":"…"}` envelope is used: `CATEGORY_ACTIVE_LIMIT_EXCEEDED` or `PRODUCT_STORE_LIMIT_EXCEEDED`. The message includes the current count and limit. Counts for other Stores do not affect the request.
+
 ## Current contract update — 2026-12-01 (unique Product names)
 
 Decision: [DEC-20261201-03](../decisions/2026-12-01/DEC-20261201-03-unique-product-name.md). Migration **V37**. Product create/update request and response shapes are unchanged.
@@ -98,12 +106,12 @@ The approved ERD is `docs/diagrams/PASPM_Complete_ERD_F02_Inventory_Batch_v3.dra
 |---|---|---|---|
 | `GET /api/categories` | list Store categories; raw `CategoryView[]` | none → array | 200, 401, 403 |
 | `GET /api/categories/{id}` | detail; path id int32 | none → `CategoryView` | 200, 404 foreign/absent, 401, 403 |
-| `POST /api/categories` | create | `CategoryRequest` → `CategoryView` | 201, 400 invalid, 401, 403 |
-| `PUT /api/categories/{id}` | replace name/status fields | `CategoryRequest` → `CategoryView` | 200, 400 invalid status/name, 404, 401, 403 |
-| `PATCH /api/categories/{id}/status` | activate/deactivate | `{status:"ACTIVE"|"INACTIVE"}` → `CategoryView` | 200, 400 invalid, 404, 401, 403 |
+| `POST /api/categories` | create | `CategoryRequest` → `CategoryView` | 201, 400 invalid, 409 `CATEGORY_ACTIVE_LIMIT_EXCEEDED` when creating ACTIVE at capacity, 401, 403 |
+| `PUT /api/categories/{id}` | replace name/status fields | `CategoryRequest` → `CategoryView` | 200, 400 invalid status/name, 404, 409 `CATEGORY_ACTIVE_LIMIT_EXCEEDED` only when activating at capacity, 401, 403 |
+| `PATCH /api/categories/{id}/status` | activate/deactivate | `{status:"ACTIVE"|"INACTIVE"}` → `CategoryView` | 200, 400 invalid, 404, 409 `CATEGORY_ACTIVE_LIMIT_EXCEEDED` on activation at capacity, 401, 403 |
 | `GET /api/products` | search/filter/sort/page; see query list below | none → `ProductPage` | 200, 400 invalid filter/sort/page, 404 foreign category, 401, 403 |
 | `GET /api/products/{id}` | product detail and derived stock | none → `ProductView` | 200, 404 foreign/absent, 401, 403 |
-| `POST /api/products` | create; backend generates SKU and stock remains batch-derived | `ProductRequest` → `ProductView` | 201, 400 invalid/unsupported `sku`, 404 category outside Store, 409 `PRODUCT_NAME_ALREADY_EXISTS` or near-name confirmation, 401, 403 |
+| `POST /api/products` | create; backend generates SKU and stock remains batch-derived | `ProductRequest` → `ProductView` | 201, 400 invalid/unsupported `sku`, 404 category outside Store, 409 `PRODUCT_STORE_LIMIT_EXCEEDED`, `PRODUCT_NAME_ALREADY_EXISTS` or near-name confirmation, 401, 403 |
 | `PUT /api/products/{id}` | update editable Product fields; SKU and stock remain unchanged | `ProductRequest` → `ProductView` | 200, 400 invalid/unsupported `sku` or enabling expiry while an existing batch has no expiry, 404 Product/category, 409 `PRODUCT_NAME_ALREADY_EXISTS` or near-name confirmation, 401, 403 |
 | `PATCH /api/products/{id}/status` | activate/deactivate Product (a soft-deleted product is 404 and stays INACTIVE) | `{status:"ACTIVE"|"INACTIVE"}` → `ProductView` | 200, 400 invalid, 404, 401, 403 |
 | `DELETE /api/products/{id}` | soft-delete a Product of the caller's own Store; no restore | none → no body | **204**, 401, 403 (not STORE_ADMIN), 404 unknown / foreign Store / already deleted, **409** `PRODUCT_HAS_SELLABLE_STOCK` or `PRODUCT_IN_LIVE_CAMPAIGN` |

@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-12-09 — F02 Store caps and F05 daily Mining quota
+
+- Add HTTP 409 limit errors `CATEGORY_ACTIVE_LIMIT_EXCEEDED` and `PRODUCT_STORE_LIMIT_EXCEEDED`; add HTTP 429 `MINING_DAILY_LIMIT_EXCEEDED`. Existing request and success response shapes, routes, RBAC and Store isolation are unchanged.
+- No migration and no OpenAPI path/operation count change. OpenAPI response descriptions document the machine-readable codes and applicable limits. See [F02](F02_PRODUCT_INVENTORY_API.md), [F05](F05_MINING_API.md), [DEC-20261209-01](../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md) and [ROC-20261209-001](../record-of-changes/2026-12-09/01-store-and-mining-limits.md).
+
 ## 2026-12-05 — Phase 6 Campaign Analytics
 
 - Add `GET /api/dashboard/campaigns/{campaignId}/analytics` for same-Store staff. It separates confirmed F12 revenue in verified active intervals from persisted Phase 4 interactions. Independent coverage states preserve unavailable history. Existing dashboard reads and response shapes are unchanged.

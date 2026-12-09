@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.CategoryRequest;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.CategoryView;
 import vn.edu.fpt.paspm.catalog.CatalogContracts.StatusRequest;
@@ -38,21 +39,30 @@ public class CategoryController {
     @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
     public CategoryView get(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) { return categories.get(jwt, id); }
 
-    @Operation(operationId = "createCategory", summary = "Create a category in the authenticated Store")
+    @Operation(operationId = "createCategory", summary = "Create a category in the authenticated Store",
+            description = "A Store may have at most 30 ACTIVE categories. Creating ACTIVE at capacity returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED.")
+    @ApiResponse(responseCode = "409",
+            description = "Creating an ACTIVE category when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}. INACTIVE categories do not count.")
     @PostMapping("/api/categories")
     @ResponseStatus(HttpStatus.CREATED)
     public CategoryView create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CategoryRequest request) {
         return categories.create(jwt, request);
     }
 
-    @Operation(operationId = "updateCategory", summary = "Update a Store category")
+    @Operation(operationId = "updateCategory", summary = "Update a Store category",
+            description = "Activating an INACTIVE category when the Store already has 30 ACTIVE categories returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Other updates and deactivation remain allowed.")
+    @ApiResponse(responseCode = "409",
+            description = "Changing an INACTIVE category to ACTIVE when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}.")
     @PutMapping("/api/categories/{id}")
     public CategoryView update(@AuthenticationPrincipal Jwt jwt, @PathVariable int id,
                                @Valid @RequestBody CategoryRequest request) {
         return categories.update(jwt, id, request);
     }
 
-    @Operation(operationId = "updateCategoryStatus", summary = "Activate or deactivate a Store category")
+    @Operation(operationId = "updateCategoryStatus", summary = "Activate or deactivate a Store category",
+            description = "A Store may have at most 30 ACTIVE categories. Activation at capacity returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED; deactivation is allowed.")
+    @ApiResponse(responseCode = "409",
+            description = "Activating a category when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}; deactivation is always allowed.")
     @PatchMapping("/api/categories/{id}/status")
     public CategoryView updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable int id,
                                      @Valid @RequestBody StatusRequest request) {

@@ -4,12 +4,14 @@
 Creates through the public REST API, so the business rules apply:
   * one account per role: System Admin (bootstrap account, must already exist), Store Admin,
     Merchandiser, End Customer (OTP codes are read from Mailpit)
-  * one category and the FoodMart products (data from FoodMart_Product_Direct_Insert.sql, which is only
-    PARSED here; the SQL file itself is not executed) and one inventory batch per product.
+  * one category and up to 500 selected FoodMart products (data from FoodMart_Product_Direct_Insert.sql, which is only
+    PARSED here; the SQL file itself is not executed) and one inventory batch per product. The required co-purchase
+    product codes are retained; the full 1,559-product benchmark fixture remains unchanged.
     The backend generates every SKU (DEC-20261119-07): a product is created as "FoodMart Item NNNN" for the
     dataset code FOODMART-NNNN, its server SKU is read back and written to mapping.csv
-  * import-ready copies of the three transaction CSV files (only the sku column is replaced through mapping.csv;
-    the originals in scripts/seed/data are never modified), imported through POST /api/transactions/imports/csv.
+  * import-ready copies of the three transaction CSV files (the sku column is replaced through mapping.csv and rows
+    for products outside the selected demo subset are omitted; originals in scripts/seed/data remain unchanged),
+    imported through POST /api/transactions/imports/csv.
     mapping.csv and the copies go to SEED_OUTPUT_DIR (default scripts/seed/out/<store slug>/, git-ignored)
   * Weight v2 / F06 demo data (skip with SEED_WEIGHT_V2=0): a deterministic share of the products requires expiry
     and its batches carry expiry dates and push days; four seasons assigned to product groups (Merchandiser);
@@ -329,7 +331,19 @@ def ensure_catalog(token):
         if page >= res["totalPages"]:
             break
 
-    wanted = read_products()
+    all_products = read_products()
+    wanted = fm.select_demo_products(all_products)
+    if len(all_products) > len(wanted):
+        summary["catalogue subset"] = (
+            f"{len(wanted)} products selected from {len(all_products)} FoodMart products; "
+            "required co-purchase products retained")
+    current_product_count = sum(len(products) for products in by_name.values())
+    missing_products = sum(1 for product in wanted if product["name"] not in by_name)
+    if current_product_count + missing_products > fm.DEMO_PRODUCT_LIMIT:
+        sys.exit(
+            f"ERROR: Store already has {current_product_count} non-deleted products; "
+            f"seeding {missing_products} missing demo products would exceed the {fm.DEMO_PRODUCT_LIMIT}-product limit. "
+            "Use a fresh demo database; existing products were not deleted.")
     mapping, views, created = {}, {}, 0
     for p in wanted:
         code = p["code"]
@@ -348,7 +362,7 @@ def ensure_catalog(token):
             created += 1
         views[code] = view
         mapping[code] = fm.Mapped(code, view["sku"], view["id"], view["name"])
-    summary["products"] = f"{created} created, {len(wanted) - created} already present (of {len(wanted)} in the SQL file)"
+    summary["products"] = f"{created} created, {len(wanted) - created} already present (of {len(wanted)} selected)"
 
     batches = dated = with_push = undated_legacy = 0
     for p in wanted:
@@ -387,12 +401,12 @@ def ensure_catalog(token):
 
 
 def write_import_files(mapping):
-    """mapping.csv plus import-ready copies of the transaction CSVs (only the sku column replaced)."""
+    """Write the selected SKU mapping and only transaction rows backed by seeded demo Products."""
     out = OUTPUT_ROOT / STORE_SLUG
     fm.write_mapping(out / "mapping.csv", mapping)
     files = {}
     for name in CSV_FILES:
-        rows = fm.rewrite_csv(DATA / name, out / name, mapping)
+        rows = fm.rewrite_csv(DATA / name, out / name, mapping, skip_unmapped=True)
         files[name] = out / name
         summary[f"import-ready {name}"] = f"{rows} rows -> {out / name}"
     summary["mapping"] = f"{len(mapping)} products -> {out / 'mapping.csv'}"

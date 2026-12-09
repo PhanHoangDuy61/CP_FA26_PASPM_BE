@@ -1,6 +1,9 @@
 package vn.edu.fpt.paspm.mining;
 
 import java.util.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.sql.Timestamp;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -13,17 +16,22 @@ import vn.edu.fpt.paspm.catalog.CatalogAccess;
 import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.utility.UtilitySnapshotRepository;
 import vn.edu.fpt.paspm.utility.UtilityMatrixContracts.SnapshotView;
+import vn.edu.fpt.paspm.utility.UtilityTimeZone;
 import static vn.edu.fpt.paspm.mining.MiningContracts.*;
 
 @Service
 public class MiningService {
+    private static final int MAX_DAILY_REQUESTS = 3;
     private final MiningRepository repository;private final MiningInputBuilder builder;private final MiningEngine engine;
     private final MiningWorker worker;private final UtilitySnapshotRepository snapshots;private final CatalogAccess access;
-    private final AuthService auth;private final JdbcTemplate jdbc;private final TransactionTemplate capture;
+    private final AuthService auth;private final JdbcTemplate jdbc;private final TransactionTemplate capture;private final UtilityTimeZone timeZone;
+    private record QuotaCapture(MiningRepository.Stored stored,boolean created) {}
     public MiningService(MiningRepository repository,MiningInputBuilder builder,MiningEngine engine,MiningWorker worker,
-        UtilitySnapshotRepository snapshots,CatalogAccess access,AuthService auth,JdbcTemplate jdbc,PlatformTransactionManager manager){
+        UtilitySnapshotRepository snapshots,CatalogAccess access,AuthService auth,JdbcTemplate jdbc,PlatformTransactionManager manager,
+        UtilityTimeZone timeZone){
         this.repository=repository;this.builder=builder;this.engine=engine;this.worker=worker;this.snapshots=snapshots;this.access=access;this.auth=auth;this.jdbc=jdbc;
-        capture=new TransactionTemplate(manager);capture.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.timeZone=timeZone;
+        capture=new TransactionTemplate(manager);capture.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     public RequestView create(Jwt jwt,CreateRequest request){
         int store=access.currentStoreId(jwt);
@@ -67,9 +75,11 @@ public class MiningService {
         vn.edu.fpt.paspm.security.StoreStatusGuard.requireActiveForNewWork(jdbc,store);
         if(snapshots.find(store,snapshotId)==null)throw new ApiException(404,"Utility snapshot not found");
         engine.requireAvailable();
-        MiningRepository.Stored created;
+        int actor=auth.current(jwt).id();
+        QuotaCapture captured;
         try {
-            created=capture.execute(tx->{
+            captured=capture.execute(tx->{
+                lockMiningActor(actor);
                 var lambdaPolicy=merchant?repository.lambdaPolicyForUpdate():null;
                 long version=jdbc.queryForObject("SELECT config_version FROM mining_config_head WHERE config_id=1 FOR UPDATE",Long.class);
                 if(version==0)throw new ApiException(409,"Configure mining policy before execution");
@@ -87,15 +97,41 @@ public class MiningService {
                         throw new ApiException(409,"The lambda policy changed: this snapshot exceeds the current lambda maximum. Create a new snapshot within the current permitted range before submitting mining.");
                 }
                 int threshold=prepared.threshold();
-                var saved=repository.create(store,auth.current(jwt).id(),policy,hash,snapshot,input,threshold);
+                var existing=repository.byKeyForUpdate(store,key);
+                if(existing!=null)return new QuotaCapture(sameStored(existing,hash),false);
+                enforceDailyMiningLimit(actor);
+                var saved=repository.create(store,actor,policy,hash,snapshot,input,threshold);
                 jdbc.update("UPDATE mining_request SET config_version=? WHERE store_id=? AND request_id=?",version,store,saved.view().requestId());
-                return saved;
+                return new QuotaCapture(saved,true);
             });
         } catch(DuplicateKeyException e) { var raced=repository.byKey(store,key); if(raced==null)throw e;return same(raced,hash); }
-        worker.enqueue(store,Objects.requireNonNull(created).view().requestId());
-        return repository.find(store,created.view().requestId()).view();
+        Objects.requireNonNull(captured);
+        if(captured.created())worker.enqueue(store,captured.stored().view().requestId());
+        return repository.find(store,captured.stored().view().requestId()).view();
     }
-    private RequestView same(MiningRepository.Stored previous,String hash){if(!previous.payloadHash().equals(hash))throw new ApiException(409,"requestKey already used for a different mining request");return previous.view();}
+    private RequestView same(MiningRepository.Stored previous,String hash){return sameStored(previous,hash).view();}
+    private MiningRepository.Stored sameStored(MiningRepository.Stored previous,String hash){
+        if(!previous.payloadHash().equals(hash))throw new ApiException(409,"requestKey already used for a different mining request");
+        return previous;
+    }
+    private void lockMiningActor(int actor){
+        if(jdbc.query("SELECT user_id FROM app_user WHERE user_id=? FOR UPDATE",(rs,row)->rs.getInt(1),actor).isEmpty())
+            throw new ApiException(401,"Authenticated mining user not found");
+    }
+    private void enforceDailyMiningLimit(int actor){
+        LocalDate today=timeZone.today();
+        Instant start=today.atStartOfDay(timeZone.zone()).toInstant();
+        Instant end=today.plusDays(1).atStartOfDay(timeZone.zone()).toInstant();
+        Long requestCount=jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mining_request
+                WHERE requested_by=? AND created_at>=? AND created_at<?
+                """,Long.class,actor,Timestamp.from(start),Timestamp.from(end));
+        if(requestCount>=MAX_DAILY_REQUESTS){
+            throw new ApiException(429,"User has already submitted "+requestCount
+                    +" mining requests for "+today+"; the daily limit is "+MAX_DAILY_REQUESTS,
+                    "MINING_DAILY_LIMIT_EXCEEDED");
+        }
+    }
     public Page<SnapshotView> snapshots(Jwt jwt,int page,int size){pagination(page,size);return repository.snapshots(access.currentStoreId(jwt),page,size,snapshots);}
     public Page<RequestView> requests(Jwt jwt,int page,int size){pagination(page,size);return repository.requests(access.currentStoreId(jwt),page,size);}
     public RequestView request(Jwt jwt,long id){return repository.find(access.currentStoreId(jwt),id).view();}
