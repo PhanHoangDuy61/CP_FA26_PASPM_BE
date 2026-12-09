@@ -504,6 +504,7 @@ class MiningIntegrationTest {
         try{
             for(int i=0;i<10;i++){
                 var result=json.readTree(postJson("/api/system/mining/requests",system,payload(UUID.randomUUID().toString())).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+                ageOutDailyQuota(result.path("requestId").asLong());
                 if(i==0)assertTrue(entered.await(2,java.util.concurrent.TimeUnit.SECONDS));
                 if(i==9)assertEquals("PENDING",result.path("status").asText());
                 ids.add(result.path("requestId").asLong());
@@ -732,6 +733,10 @@ class MiningIntegrationTest {
         mvc.perform(put("/api/system/mining/config").header("Authorization","Bearer "+system).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
     }
     String payload(String key){return "{\"requestKey\":\""+key+"\",\"storeId\":"+store+",\"snapshotId\":"+snapshot+"}";}
+    void ageOutDailyQuota(long requestId){
+        jdbc.update("UPDATE mining_request SET created_at=? WHERE request_id=?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(2))),requestId);
+    }
     String token(String role,Integer s){var u=users.createPendingUser("Mining QA",UUID.randomUUID()+"@example.test",role,s,null,null);jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?",u.id());return auth.token(users.findById(u.id())).accessToken();}
     int systemUserId(){return jdbc.queryForObject("""
             SELECT u.user_id FROM app_user u JOIN role r ON r.role_id=u.role_id

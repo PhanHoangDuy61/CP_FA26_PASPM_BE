@@ -233,7 +233,11 @@ class MiningMultiJvmMySqlTest {
     long submit(Node n,UUID key)throws Exception{
         String body=json.writeValueAsString(Map.of("requestKey",key,"storeId",store,"snapshotId",snapshot));
         var result=http.exchange(url(n)+"/api/system/mining/requests",HttpMethod.POST,new HttpEntity<>(body,admin),JsonNode.class);
-        assertEquals(HttpStatus.ACCEPTED,result.getStatusCode());return result.getBody().path("requestId").asLong();
+        assertEquals(HttpStatus.ACCEPTED,result.getStatusCode());
+        long requestId=result.getBody().path("requestId").asLong();
+        jdbc.update("UPDATE mining_request SET created_at=? WHERE request_id=?",
+                Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2))),requestId);
+        return requestId;
     }
     Lease lease(long id){return jdbc.queryForObject("SELECT lease_owner,lease_fence,lease_until,status FROM mining_request WHERE request_id=?",(r,n)->new Lease(r.getString(1),r.getLong(2),r.getTimestamp(3),r.getString(4)),id);}
     void waitTerminal(long id,int millis)throws Exception{waitFor(()->!List.of("PENDING","RUNNING").contains(lease(id).status),millis,"terminal request "+id);assertEquals("COMPLETED",lease(id).status);}

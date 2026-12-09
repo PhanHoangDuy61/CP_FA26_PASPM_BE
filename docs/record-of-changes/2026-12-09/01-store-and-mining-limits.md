@@ -35,7 +35,8 @@ Implement the three Product Owner-approved caps in [DEC-20261209-01](../../decis
 | `src/main/java/vn/edu/fpt/paspm/mining/MiningService.java` | Modified | Per-user daily quota and transaction serialization |
 | `src/main/java/vn/edu/fpt/paspm/mining/MiningRepository.java` | Modified | Locking idempotency lookup |
 | `src/test/java/vn/edu/fpt/paspm/catalog/CatalogIntegrationTest.java` | Modified | Catalog limit and Store isolation cases |
-| `src/test/java/vn/edu/fpt/paspm/mining/MiningIntegrationTest.java` | Modified | Daily quota, replay, timeout, timezone, concurrency and scheduler cases |
+| `src/test/java/vn/edu/fpt/paspm/mining/MiningIntegrationTest.java` | Modified | Daily quota, replay, timeout, timezone, concurrency, scheduler and isolated queue stress cases |
+| `src/test/java/vn/edu/fpt/paspm/mining/MiningMultiJvmMySqlTest.java` | Modified | Keep multi-process queue stress independent from daily quota |
 | `scripts/seed/foodmart_mapping.py`, `scripts/seed/seed_demo.py`, `scripts/seed/tests/test_foodmart_mapping.py` | Modified | Bounded subset, filtered CSV copies, and focused seed tests |
 | `docs/decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md` | Added | Approved business decision |
 | `docs/api/`, `docs/frontend_handoff/`, `docs/features/`, `docs/product/`, `scripts/seed/README.md` | Modified | Limit contracts, guidance and seed caveats |
@@ -54,6 +55,8 @@ No route, request DTO, success response, role, migration, or scheduler behavior 
 | `.\mvnw.cmd -o -B test "-Dtest=<84 registered backend suites>"` | H2/offline Maven | PASS, 620 tests, 0 failures/errors/skips; includes CatalogIntegrationTest 15/15 and OpenAPI/export dependencies through registered suites | Local Maven output |
 | `.\mvnw.cmd -o -B test "-Dtest=TransactionExcelImportIntegrationTest#openApiDocumentsBothMultipartImportRoutes" "-Dpaspm.test.export-openapi=true"` | H2 | PASS, 1 test, 0 failures/errors/skips; runtime export completed, curated diff kept only relevant limit descriptions | Local Maven output |
 | `python scripts\seed\tests\test_foodmart_mapping.py`, `py -3 scripts\seed\tests\test_foodmart_mapping.py`, `py -3.12 scripts\seed\tests\test_foodmart_mapping.py` | Windows | NOT RUN; no Python executable exists in the configured 3.12/3.14 locations, while `python.exe`/`python3.exe` are Microsoft Store aliases | Local shell output |
+| `gh run view 48255404656` PR CI | GitHub Actions | Backend foundation, MySQL/Flyway, and SPMF security PASS. Full suite ran 1,140 tests and exposed 3 expected-202-vs-429 failures in queue saturation tests that submit more than 3 requests/day. Updated those stress-test fixtures to move their created requests outside the quota date; the quota's own boundary and concurrency tests remain unchanged. | [PR #77](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/pull/77), run 48255404656 |
+| `.\\mvnw.cmd -o -B test "-Dtest=MiningIntegrationTest#boundedQueueLeavesExcessWorkForDurableRetry"` | Local H2 | NOT RUN to completion: application startup returned 503 `SPMF_JAR_NOT_FOUND` because no SPMF JAR is available locally. The source compiled. | Local Maven output |
 
 Additional verification and final status are recorded after completion.
 
@@ -64,9 +67,9 @@ Additional verification and final status are recorded after completion.
 
 ## 7. Limitations and next actions
 
-- Python seed tests, MySQL group, the complete SPMF-backed MiningIntegrationTest suite, and live demo seeding remain NOT RUN in this environment.
+- Python seed tests and live demo seeding remain NOT RUN locally. Full PR CI rerun after queue-test fixture updates is pending; merge is blocked until the required suite is green.
 - No migration was needed or added.
 
 ## 8. Delivery
 
-UNRELEASED on the feature branch. No commit, push or merge performed.
+Committed as `eb8b3f6` on `whisa/feat/store-mining-limits`, pushed to origin, and opened as [PR #77](https://github.com/PhanHoangDuy61/CP_FA26_PASPM_BE/pull/77). A follow-up commit updates queue stress fixtures after CI exposed their conflict with the new daily quota. UNRELEASED until required CI passes and the PR is merged.
