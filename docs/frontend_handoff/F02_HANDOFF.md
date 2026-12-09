@@ -1,5 +1,13 @@
 # F02 Product and Inventory Frontend Handoff
 
+## Backend update — 2026-12-09 (Store catalogue caps) — read this first
+
+Decision: [DEC-20261209-01](../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md). No request or success response shape changed.
+
+- A Store supports at most **30 ACTIVE categories**. Creating an ACTIVE category or activating an INACTIVE one can return `409` with `code: "CATEGORY_ACTIVE_LIMIT_EXCEEDED"`; the error explains the current count and limit. Deactivation always remains allowed. INACTIVE categories do not count.
+- A Store supports at most **500 non-deleted Products**, including INACTIVE Products. Creating another can return `409` with `code: "PRODUCT_STORE_LIMIT_EXCEEDED"`. A soft-deleted Product does not count; F02 has no restore route.
+- These are Store-local server checks. The backend derives the Store from the JWT; never submit a client-selected Store ID. On either 409, show the returned `error` and refresh catalogue counts. Do not retry with another Store or change Product status to work around the cap.
+
 ## Backend update — 2026-11-24 (expiry boundary, push-day warning, product delete) — read this first
 
 Rules: [DEC-20261124-01](../decisions/2026-11-24/DEC-20261124-01-batch-expiry-boundary-effective-status.md), [DEC-20261124-02](../decisions/2026-11-24/DEC-20261124-02-push-day-missing-warning.md), [DEC-20261124-03](../decisions/2026-11-24/DEC-20261124-03-product-soft-delete.md). Exact DTOs: [F02 API](../api/F02_PRODUCT_INVENTORY_API.md). **All response changes are additive; no request field changed.** This repository contains backend code only.

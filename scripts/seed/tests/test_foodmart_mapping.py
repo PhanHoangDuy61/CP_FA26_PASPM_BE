@@ -34,6 +34,12 @@ class NameTest(unittest.TestCase):
         self.assertIsNone(fm.code_from_name("Fresh milk"))
         self.assertIsNone(fm.code_from_name("FoodMart Item 7"))
 
+    def test_demo_product_selection_respects_the_cap_and_keeps_copurchase_products(self):
+        products = [{"code": f"FOODMART-{number:04d}"} for number in range(1, 1560)]
+        selected = fm.select_demo_products(products)
+        self.assertEqual(fm.DEMO_PRODUCT_LIMIT, len(selected))
+        self.assertTrue(fm.DEMO_REQUIRED_CODES.issubset({product["code"] for product in selected}))
+
 
 class RewriteTest(unittest.TestCase):
     def setUp(self):
@@ -71,6 +77,15 @@ class RewriteTest(unittest.TestCase):
         with self.assertRaisesRegex(fm.MappingError, "FOODMART-9999"):
             fm.rewrite_csv(self.src, self.dst, MAPPING)
         self.assertFalse(self.dst.exists())
+
+    def test_demo_copy_omits_rows_for_products_outside_the_selected_subset(self):
+        unknown = "FMTEST-000003,2026-10-01T09:10:00+07:00,FOODMART-9999,1,1,1,COMPLETED"
+        write(self.src, "\n".join([HEADER, LINES[0], unknown]) + "\n")
+        rows = fm.rewrite_csv(self.src, self.dst, MAPPING, skip_unmapped=True)
+        self.assertEqual(rows, 1)
+        self.assertEqual(self.dst.read_text(encoding="utf-8").splitlines(), [
+            HEADER, LINES[0].replace("FOODMART-0214", "SKU-00000000007")
+        ])
 
     def test_an_unexpected_header_or_a_quoted_field_is_rejected(self):
         write(self.src, "order,sku\r\nA,FOODMART-0214\r\n")

@@ -2,9 +2,9 @@
 
 Since 2026-11-20 the backend generates every Product SKU (`SKU-` + the 11-digit product ID, DEC-20261119-07), so the
 FoodMart codes `FOODMART-NNNN` of the dataset (NNNN = the SPMF FoodMart item ID) can no longer be sent as SKUs.
-`seed_demo.py` creates each product with the name `FoodMart Item NNNN`, reads back its SKU, writes `mapping.csv`
-and uses `rewrite_csv` to make copies of the transaction files whose `sku` column holds the server SKUs. The original
-files are never modified; only the `sku` column of the copy differs, every other byte is kept.
+`seed_demo.py` selects a bounded subset, creates products with names `FoodMart Item NNNN`, reads back their SKUs,
+writes `mapping.csv` and uses `rewrite_csv` to make import copies with server SKUs. In bounded-demo mode, transaction
+rows for unselected Products are omitted. The original files are never modified.
 """
 import csv
 import re
@@ -13,6 +13,12 @@ from pathlib import Path
 
 HEADER = "source_order_id,occurred_at,sku,quantity,unit_price,unit_cost,status"
 SKU_COLUMN = 2
+DEMO_PRODUCT_LIMIT = 500
+DEMO_REQUIRED_CODES = frozenset({
+    "FOODMART-0212", "FOODMART-1219", "FOODMART-1557", "FOODMART-1513", "FOODMART-0750",
+    "FOODMART-0041", "FOODMART-0092", "FOODMART-0551", "FOODMART-0151",
+    "FOODMART-1342", "FOODMART-1525",
+})
 _NAME = re.compile(r"^FoodMart Item (\d{4})$")
 
 
@@ -42,6 +48,23 @@ def ordered_codes(mapping):
     return sorted(mapping)
 
 
+def select_demo_products(products, limit=DEMO_PRODUCT_LIMIT, required_codes=DEMO_REQUIRED_CODES):
+    """Keep the repeatable REST demo within the live Product cap while preserving its co-purchase baskets."""
+    by_code = {product["code"]: product for product in products}
+    missing = required_codes - by_code.keys()
+    if missing:
+        raise MappingError("FoodMart demo data is missing required co-purchase products: " + ", ".join(sorted(missing)))
+    if limit < len(required_codes):
+        raise MappingError("Demo Product limit is smaller than the required co-purchase fixture")
+
+    selected = {code: by_code[code] for code in required_codes}
+    for product in products:
+        if len(selected) >= limit:
+            break
+        selected.setdefault(product["code"], product)
+    return [selected[code] for code in sorted(selected)]
+
+
 def write_mapping(path, mapping):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,10 +82,10 @@ def read_mapping(path):
                 for row in csv.DictReader(f)}
 
 
-def rewrite_csv(source, target, mapping):
-    """Copy `source` to `target` replacing only the `sku` column by the mapped server SKU. Returns the data row count.
+def rewrite_csv(source, target, mapping, skip_unmapped=False):
+    """Map Product SKUs, optionally omitting rows whose Products are outside a bounded demo selection.
 
-    Fails (and writes nothing) on an unexpected header, a quoted field or an unmapped code."""
+    Strict mode fails (and writes nothing) on an unexpected header, a quoted field or an unmapped code."""
     data = Path(source).read_bytes().decode("utf-8")
     lines = data.split("\n")
     if lines[0].rstrip("\r") != HEADER:
@@ -80,6 +103,8 @@ def rewrite_csv(source, target, mapping):
             raise MappingError(f"{source}:{number}: expected 7 fields, found {len(fields)}")
         mapped = mapping.get(fields[SKU_COLUMN])
         if mapped is None:
+            if skip_unmapped:
+                continue
             raise MappingError(f"{source}:{number}: {fields[SKU_COLUMN]} has no product in mapping.csv")
         fields[SKU_COLUMN] = mapped.sku
         out.append(",".join(fields) + cr)

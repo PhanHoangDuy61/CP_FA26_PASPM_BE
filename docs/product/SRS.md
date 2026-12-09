@@ -133,6 +133,7 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 - FR-02.5: A Store Admin soft-deletes a product of their own Store with `DELETE /api/products/{id}` (204; another Store's or unknown product 404). It is refused with 409 `PRODUCT_HAS_SELLABLE_STOCK` while ACTIVE, non-expired batches hold units, or `PRODUCT_IN_LIVE_CAMPAIGN` while a PUBLISHED or ACTIVE campaign layout (A or B) places it. A deleted product keeps its row, SKU (never reused), batches and every historical reference, becomes INACTIVE and is excluded from catalogue queries before pagination. There is no restore. F04 still resolves its SKU and warns on those rows; seasons keep the assignment (labelled deleted) and reject new ones.
 
 - FR-02.6: Store Admins upload or clear images for live products in their own Store. PNG/JPEG, magic-byte and decode checks, at most 4000×4000 px and 2 MiB by default. Anonymous GET serves the current file of a non-deleted product in an ACTIVE Store. External HTTP(S) URLs remain supported. [DEC-20261130-01](../decisions/2026-11-30/DEC-20261130-01-f02-product-image-upload.md)
+- FR-02.7 (DEC-20261209-01): a Store has at most 30 ACTIVE categories and 500 non-deleted Products. Creating or activating a category checks the ACTIVE count; deactivation releases a slot. Product ACTIVE/INACTIVE status does not affect the count; soft-deleted Products do not count. A Store's count is isolated from other Stores.
 
 ### F03 — Utility profiling, Weight v2 (DONE)
 
@@ -169,6 +170,7 @@ Each line gives the behaviour an agent must preserve. Exact request and response
   - the System Admin submits for a selected Store and READY snapshot;
   - the Merchandiser submits for its own Store;
   - submissions are idempotent by `requestKey`.
+  - each authenticated user may create at most 3 manual Mining requests per Store-local date (the configured `paspm.store-time-zone`, default `Asia/Ho_Chi_Minh`); each persisted request counts once in every state, including failure or timeout. An idempotent replay does not add a request. Scheduled Mining runs as `SYSTEM_SCHEDULER` and does not use a person's quota.
 - FR-05.3: Input bounds are checked before the request is queued:
   - ≤ 1,600 distinct products and ≤ 20,000 matrix rows;
   - EFIM int32 guard on transaction utility, product TWU and converted minUtil, each with its own 400 message;
@@ -321,6 +323,9 @@ BR-01 to BR-13 keep Report 3 numbering. BR-14 onward are new proposals in this d
 | BR-39 | F12 reserves FIFO batches for at most 15 minutes and no later than the batch expiry-day boundary. Official stock deduction, paid status and F04 sale are recorded atomically at pickup. | DEC-20261130-03 |
 | BR-40 | Only an exact incoming transfer for the configured Store account, attempt reference and amount can auto-confirm. Exceptions/late transfers go to manual review; no auto-refund or client redirect proof. | DEC-20261130-03 |
 | BR-41 | One F04 sale is created at order completion using actual paid unit-price tiers. Existing history is immutable; F03 consolidates same-Product F12 rows by exact total margin and keeps current cost eligibility. | DEC-20261130-03 |
+| BR-42 | Each Store has at most 30 ACTIVE categories. Creating or activating one checks the Store-local count; deactivation releases a slot; updates without an increase are allowed. | DEC-20261209-01 |
+| BR-43 | Each Store has at most 500 Products where `deleted_at IS NULL`, regardless of ACTIVE/INACTIVE status. Soft-deleted Products do not count; no restore API exists. | DEC-20261209-01 |
+| BR-44 | Each user may submit at most 3 persisted manual Mining requests per Store-local calendar date. Every persisted state counts once; requestKey replay adds no count; Scheduled Mining under `SYSTEM_SCHEDULER` is excluded. | DEC-20261209-01 |
 
 ## 5. Non-functional requirements
 
@@ -339,7 +344,9 @@ All limits are configurable unless noted.
 | Area | Limit |
 |---|---|
 | Import | 5 MiB, 10,000 non-blank rows per file |
+| Store catalogue | 30 ACTIVE categories; 500 non-deleted Products per Store |
 | Mining input | 1,600 distinct products; 20,000 matrix rows; int32 guard |
+| Manual Mining submissions | 3 persisted requests per user per Store-local date |
 | Mining run | 256 MiB heap, 60 s, 4 MiB output, 64 KiB log, 2,000 patterns |
 | Recommendations | 10,000 candidates per generation or ranked scope |
 | Paging | page ≥ 0, pageSize 1–100 (the user list names it `size`) |

@@ -1,5 +1,9 @@
 # F05 — EFIM Mining (legacy HUI-Miner history)
 
+## Backend update — 2026-12-09 (per-user daily cap)
+
+[DEC-20261209-01](../../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md) caps persisted manual submissions at three per authenticated user per configured Store-local date, regardless of terminal state or target Store. Idempotent requestKey retries reuse one persisted request. The transaction locks the `app_user` row before counting/inserting; excess requests return 429 `MINING_DAILY_LIMIT_EXCEEDED`. Scheduled requests remain on the scheduler-specific path as `SYSTEM_SCHEDULER` and are excluded from a person's quota. No schema migration, mining algorithm/configuration or scheduler activation change was made.
+
 ## Current policy on dev — 23 operations
 
 The EFIM-only change `cd90e58`, included on `dev` by `2a944c5`, fixes all new manual and scheduled mining requests to one EFIM run. The minUtil configuration no longer accepts an algorithm. Comparison input and both benchmark routes are removed. Existing HUI-Miner runs, comparison results, runtime metrics and stored schedule metadata remain readable; historical schedule comparison flags do not affect new occurrences. No database migration or historical rewrite is planned. See the [current API contract](../../api/F05_MINING_API.md#current-contract-2026-11-16).

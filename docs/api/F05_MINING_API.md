@@ -4,6 +4,16 @@
 
 This section supersedes every older contract below where it conflicts. The current backend creates **EFIM-only** mining requests and has no benchmark or algorithm-comparison operation.
 
+## Current contract update — 2026-12-09 (daily submission limit)
+
+Decision: [DEC-20261209-01](../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md). Each authenticated user may create at most **3 persisted manual Mining requests per Store-local date**, across all Stores they may target. The date uses `paspm.store-time-zone` through `UtilityTimeZone` (default `Asia/Ho_Chi_Minh`); timestamps remain UTC.
+
+- Every persisted request counts once, regardless of `PENDING`, `RUNNING`, `COMPLETED`, `FAILED` or a `TIMED_OUT` run. A timeout/failure after persistence consumes one attempt.
+- Replaying the same `requestKey` with the same payload returns the existing request and does not enqueue or count again. A new key is a new request and is rejected once three are already persisted. Requests rejected before persistence are not counted.
+- The check and insert are serialized by locking the authenticated `app_user` row in the same READ COMMITTED transaction. The count is per user, not per Store or role.
+- Scheduled requests continue through the scheduler-specific path as `SYSTEM_SCHEDULER`; they do not consume a person's quota. The scheduler stays disabled by the existing 503 gate.
+- The fourth new manual submission returns HTTP **429** using the common error envelope, for example `{"code":"MINING_DAILY_LIMIT_EXCEEDED","error":"User has already submitted 3 mining requests for 2026-12-09; the daily limit is 3"}`. Request/response DTOs and RBAC are unchanged.
+
 ## Lossless EFIM numeric bounds — 2026-11-17
 
 For new requests, F05 preserves the existing scale-6/GCD conversion and applies signed-int32 checks to the values EFIM 2.67a actually accumulates: each serialized transaction utility, each Product's transaction-weighted utility (TWU), and the converted positive `minUtil`. A violation returns HTTP 400 with one of: `Transaction utility exceeds SPMF int32 capacity`, `Product <productId> TWU exceeds SPMF int32 capacity`, or `Converted minUtil exceeds SPMF int32 capacity`. Product TWU is accumulated with checked signed-64-bit arithmetic before comparison. A dataset is no longer rejected only because its global normalized total exceeds int32.
@@ -26,8 +36,8 @@ The frozen F03 snapshot is never rounded. A whole-unit request stores `conversio
 | Operation | Current behavior |
 |---|---|
 | `PUT /api/system/mining/config` | Accepts `minUtilMode`, `minUtilValue`, `expectedVersion`; algorithm is fixed to EFIM. `algorithm` is an unknown field (400). GET reports effective `algorithm: EFIM`, including before the first minUtil configuration. |
-| `POST /api/mining/requests` | MERCHANDISER only, own Store, body `{requestKey,snapshotId}`; the new request has one EFIM run. |
-| `POST /api/system/mining/requests` | SYSTEM_ADMIN only, body `{storeId,snapshotId,requestKey}`; `compareAlgorithms` is not accepted. The new request has one EFIM run and `comparisonStatus: NOT_REQUESTED`. |
+| `POST /api/mining/requests` | MERCHANDISER only, own Store, body `{requestKey,snapshotId}`; the new request has one EFIM run and is subject to the 3-per-user daily cap. |
+| `POST /api/system/mining/requests` | SYSTEM_ADMIN only, body `{storeId,snapshotId,requestKey}`; `compareAlgorithms` is not accepted. The new request has one EFIM run, `comparisonStatus: NOT_REQUESTED` and is subject to the same per-user cap across Stores. |
 | Schedule create/update | Request body has no `compareAlgorithms`; sending it is a 400. New schedule and occurrence writes store comparison disabled. Existing stored compare flags remain readable as legacy metadata but never affect future runs. |
 | Benchmark routes | Neither `/api/mining/runs/{id}/benchmark` nor `/api/system/mining/stores/{storeId}/runs/{runId}/benchmark` is mapped; requests return 404. |
 | Historical reads | Existing requests, HUI-Miner runs, comparison statuses, metrics and patterns remain readable. HUI-Miner execution support remains for already-created legacy work; no new API or scheduled submission selects it. `RunView` runtime/memory fields remain per-run execution telemetry, not a benchmark endpoint. |
@@ -575,7 +585,7 @@ Application exceptions use the existing format:
 {"error":"Mining run not found"}
 ```
 
-404 covers unknown/foreign records. Example 409: `{"error":"requestKey already used for a different mining request"}`. Example 400: `{"error":"Percentage minUtil must be in (0,100]"}`. Examples captured from Swagger are in `F05_examples/error_*_response.json`. Security middleware may return an empty 401 body; do not require a JSON error body for every 401.
+404 covers unknown/foreign records. Example 409: `{"error":"requestKey already used for a different mining request"}`. Example 400: `{"error":"Percentage minUtil must be in (0,100]"}`. The daily cap returns 429 `{"code":"MINING_DAILY_LIMIT_EXCEEDED","error":"…"}`. Examples captured from Swagger are in `F05_examples/error_*_response.json`. Security middleware may return an empty 401 body; do not require a JSON error body for every 401.
 
 POST validation may fail with 400 before creating a request. Once accepted, execution failures are durable run statuses rather than a later HTTP error on the original POST. Examples: SPMF_FAILED, TIMED_OUT, OUTPUT_LIMIT, INVALID_OUTPUT, INVALID_METRICS, INTERRUPTED, EXECUTION_FAILED. GET itself still returns200 for an owned FAILED/TIMED_OUT run. Messages are sanitized and do not expose process logs, server paths, credentials or tokens.
 

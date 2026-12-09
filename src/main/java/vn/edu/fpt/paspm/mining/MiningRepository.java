@@ -21,6 +21,7 @@ public class MiningRepository {
     record Stored(RequestView view,MiningInputBuilder.Dataset input,String payloadHash) {}
     Stored find(int store,long id){return jdbc.query("SELECT * FROM mining_request WHERE store_id=? AND request_id=?",this::stored,store,id).stream().findFirst().orElseThrow(()->new ApiException(404,"Mining request not found"));}
     Stored byKey(int store,UUID key){return jdbc.query("SELECT * FROM mining_request WHERE store_id=? AND request_key=?",this::stored,store,key.toString()).stream().findFirst().orElse(null);}
+    Stored byKeyForUpdate(int store,UUID key){return jdbc.query("SELECT * FROM mining_request WHERE store_id=? AND request_key=? FOR UPDATE",this::stored,store,key.toString()).stream().findFirst().orElse(null);}
     private Stored stored(ResultSet rs,int row)throws SQLException{
         var input=json.read(rs.getString("frozen_input"),MiningInputBuilder.Dataset.class);
         var snapshot=json.read(rs.getString("utility_config_snapshot"),SnapshotView.class);

@@ -1,5 +1,9 @@
 # F02 — Product, Category and Inventory
 
+## Backend update — 2026-12-09 (Store catalogue caps)
+
+[DEC-20261209-01](../../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md) adds a per-Store cap of 30 ACTIVE categories and 500 non-deleted Products. Category create/activation and Product create are checked under a lock on the owning Store row; deactivation and updates that do not increase counts remain allowed. Product status does not affect the count; soft deletion releases capacity. No restore endpoint or schema migration was added. Errors are 409 `CATEGORY_ACTIVE_LIMIT_EXCEEDED` and `PRODUCT_STORE_LIMIT_EXCEEDED`.
+
 ## Current backend update — 2026-11-24 (on `dev`, PR #28 / `82b0ced`)
 
 Rules: [DEC-20261124-01](../../decisions/2026-11-24/DEC-20261124-01-batch-expiry-boundary-effective-status.md), [DEC-20261124-02](../../decisions/2026-11-24/DEC-20261124-02-push-day-missing-warning.md), [DEC-20261124-03](../../decisions/2026-11-24/DEC-20261124-03-product-soft-delete.md). Migration V28. Contract: [F02 API](../../api/F02_PRODUCT_INVENTORY_API.md); frontend notes: [F02 handoff](../../frontend_handoff/F02_HANDOFF.md).

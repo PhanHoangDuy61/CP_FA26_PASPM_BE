@@ -1,5 +1,11 @@
 # F05 integration update — 2026-11-15
 
+## Backend update — 2026-12-09 (daily Mining cap)
+
+Each user can submit **3 persisted manual Mining requests per Store-local date** (`paspm.store-time-zone`, default `Asia/Ho_Chi_Minh`), across Stores. A repeated transport retry with the same `requestKey` and payload returns the existing request and does not consume another slot; a deliberate rerun uses a new key and counts as a new request. Persisted requests count in every state, including failure and timeout. Scheduled work runs as `SYSTEM_SCHEDULER` and does not use a person's quota.
+
+On the fourth new submission, handle HTTP **429** with `code: "MINING_DAILY_LIMIT_EXCEEDED"` and display the Backend `error` message. Keep the existing key when retrying a network-uncertain request; do not generate a new key to evade the cap. No request/response field, role or scheduler gate changed. See the [F05 API contract](../api/F05_MINING_API.md#current-contract-2026-11-16).
+
 ## Current policy — 2026-11-16
 
 New mining requests are EFIM-only. Configure minUtil without an algorithm field; submit manual work with `{storeId,snapshotId,requestKey}` or `{snapshotId,requestKey}` for Merchandiser. Do not send `compareAlgorithms`; it is rejected for new requests and schedules. Both benchmark routes have been removed (404). Historical HUI-Miner runs and comparison results remain readable, and schedule response comparison flags are legacy-only. Run-level runtime and memory fields are execution telemetry, not a benchmark API.
@@ -14,7 +20,7 @@ This replaces the prior decision "System Admin is the only mining submitter". Do
 
 Render stage and algorithm, not a simulated time-based percentage. Use percent from the response; it measures completed work and may reset on recovery. FAILED can be below 100%. Historical requests may still have comparison status and a COMPARING stage. Show attemptNo (request fence, not RunView.attemptNo). Handle LEGACY timing as unavailable. Stop polling on terminal request status; elapsedMs is current-stage age, not total duration. Queue-full leaves durable work pending; never resubmit with a different key merely because progress is slow.
 
-401: sign in; 403: role/read-group restriction; 404: absent or foreign Store record; 409: display Backend conflict including the instruction to create a valid snapshot; 503: dependency unavailable or scheduler intentionally disabled. Use current REQUESTS gate configuration for System Admin progress. No scheduler activation or automatic F06 regeneration is added.
+401: sign in; 403: role/read-group restriction; 404: absent or foreign Store record; 409: display Backend conflict including the instruction to create a valid snapshot; **429 `MINING_DAILY_LIMIT_EXCEEDED`: display the returned limit message and wait until the next Store-local date**; 503: dependency unavailable or scheduler intentionally disabled. Use current REQUESTS gate configuration for System Admin progress. No scheduler activation or automatic F06 regeneration is added.
 
 ---
 ## Earlier handoff (historical; submission restrictions superseded above)
