@@ -129,6 +129,7 @@ SKU is backend-generated for new Products from their database Product ID and rem
 
 ## Inventory rules
 
+- F12 checkout holds and consumes batches FEFO ([DEC-20261219-02](../decisions/2026-12-19/DEC-20261219-02-fefo-allocation.md)): earliest `expiryDate` first, then oldest `receivedAt`, then lowest batch ID; batches without an expiry date go after every dated batch. Expired and `BLOCKED` batches are never held. A held batch cannot be blocked, reduced below its held quantity or given an expiry date that ends an active 15-minute hold (`409 INVENTORY_BATCH_RESERVED`).
 - `totalQuantity` sums every batch's remaining quantity, including blocked and expired stock. No batch yields zero.
 - *(2026-11-24, DEC-20261124-01)* **Expired = today is after `expiryDate`** (Store-local `Asia/Ho_Chi_Minh`); a batch expiring today is still active. **EXPIRED wins over BLOCKED.**
 - `expiredQuantity` sums batches with a non-null expiry date before today, **whatever their stored status**.

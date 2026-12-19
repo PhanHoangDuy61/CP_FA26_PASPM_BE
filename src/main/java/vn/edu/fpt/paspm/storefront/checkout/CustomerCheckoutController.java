@@ -41,7 +41,10 @@ public class CustomerCheckoutController {
 
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createCheckoutOrder", summary = "Create an order from a confirmed quote")
+    @Operation(operationId = "createCheckoutOrder", summary = "Create an order from a confirmed quote",
+            description = "Holds sellable batches FEFO (DEC-20261219-02): earliest expiry date, then oldest receipt, then lowest batch ID; "
+                    + "batches without an expiry date last; expired and BLOCKED batches are never held. The hold lasts at most 15 minutes "
+                    + "and ends at the expiry-day boundary of the earliest-expiring held batch.")
     public OrderView createOrder(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest request) {

@@ -1,5 +1,10 @@
 # API Changelog
 
+## 2026-12-19 — F12 FEFO batch allocation
+
+- Checkout holds and pickup/online settlement consume batches FEFO: earliest expiry date, then `received_at`, then batch ID; batches without an expiry date last; expired and `BLOCKED` batches never. Supersedes the FIFO order of DEC-20261208-01.
+- No route, request or response change; OpenAPI stays **147 paths / 183 operations** (the `createCheckoutOrder` description now states the rule). See [F12](F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261219-02](../decisions/2026-12-19/DEC-20261219-02-fefo-allocation.md).
+
 ## 2026-12-19 — F12 Store Admin-only order status and enforced transitions
 
 - **Breaking for MERCHANDISER:** `PATCH /api/store/orders/{orderId}/status` is `STORE_ADMIN` only; Merchandiser gets 403 and keeps read-only order list/detail.

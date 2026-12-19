@@ -590,7 +590,9 @@ public class CheckoutService {
                 SELECT rb.product_id,rb.batch_id,rb.quantity,b.remaining_quantity,b.status,b.expiry_date
                 FROM inventory_reservation_batch rb
                 JOIN inventory_batch b ON b.batch_id=rb.batch_id AND b.product_id=rb.product_id
-                WHERE rb.store_id=? AND rb.reservation_id=? ORDER BY b.batch_id FOR UPDATE
+                WHERE rb.store_id=? AND rb.reservation_id=?
+                ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,b.batch_id
+                FOR UPDATE
                 """, (rs, row) -> new Allocation(rs.getInt(1),rs.getInt(2),rs.getInt(3),
                         rs.getObject(6, LocalDate.class),rs.getInt(4),rs.getString(5)),
                 storeId, reservationId);
@@ -696,13 +698,18 @@ public class CheckoutService {
         }
     }
 
+    /**
+     * Holds sellable batches FEFO (DEC-20261219-02, supersedes the FIFO rule of DEC-20261208-01): earliest expiry
+     * date first, then oldest received_at, then lowest batch_id; batches without an expiry date go after every dated
+     * batch. Only ACTIVE, unexpired batches with stock are eligible. consumeHeldStock locks in the same order.
+     */
     private List<Allocation> allocate(int storeId, int productId, int requested, Instant now) {
         LocalDate today = now.atZone(storeZone).toLocalDate();
         var batches = jdbc.query("""
                 SELECT batch_id,remaining_quantity,expiry_date
                 FROM inventory_batch WHERE product_id=? AND status='ACTIVE' AND remaining_quantity>0
                     AND (expiry_date IS NULL OR expiry_date>=?)
-                ORDER BY received_at,batch_id
+                ORDER BY CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END,expiry_date,received_at,batch_id
                 FOR UPDATE
                 """, (rs, row) -> new BatchRow(rs.getInt(1), rs.getInt(2),
                         rs.getObject(3, LocalDate.class)), productId, today);

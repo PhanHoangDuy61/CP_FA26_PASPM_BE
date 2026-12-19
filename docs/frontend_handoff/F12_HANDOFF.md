@@ -105,4 +105,4 @@ The receiving account and actual provider authentication/webhook payload must be
 
 ## Cập nhật thanh toán tại cửa hàng
 
-Store Admin chuyển đơn chưa thanh toán qua `PREPARING` và `READY`, rồi gửi `COMPLETED` với version và idempotency key khi đã thu tiền và giao hàng. Khi đơn đã sang `PREPARING`, tồn giữ không còn hết hạn sau 15 phút. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503.
+Store Admin chuyển đơn chưa thanh toán qua `PREPARING` và `READY`, rồi gửi `COMPLETED` với version và idempotency key khi đã thu tiền và giao hàng. Khi đơn đã sang `PREPARING`, tồn giữ không còn hết hạn sau 15 phút. Backend chọn lô theo FEFO (DEC-20261219-02); frontend không gửi hay hiển thị batch. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503.
