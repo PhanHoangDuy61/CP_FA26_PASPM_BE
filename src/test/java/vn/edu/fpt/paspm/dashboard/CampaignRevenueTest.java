@@ -165,6 +165,49 @@ class CampaignRevenueTest {
     }
 
     @Test
+    void payAtPickupCompletionCountsAsPaymentAndCompletionEvidence() {
+        Instant pickup = START.plusSeconds(600);
+        long orderId = order(store, "COMPLETED", "PAID", pickup, "100.00");
+        jdbc.update("""
+                INSERT INTO customer_order_status_history(store_id,order_id,actor_user_id,actor_type,
+                  from_status,to_status,idempotency_key,created_at) VALUES (?,?,?,'USER','PENDING_PAYMENT','COMPLETED',?,?)
+                """, store.storeId(), orderId, store.adminId(), "pickup-" + orderId, timestamp(pickup));
+
+        Revenue result = summary(new Window(START, END));
+
+        assertThat(result.complete()).isTrue();
+        assertThat(result.storeRevenue()).isEqualByComparingTo("100.00");
+        assertThat(result.completedPaidOrders()).isEqualTo(1L);
+        assertThat(result.dailyRevenue()).containsExactly(day("2026-12-01", "100.00"));
+    }
+
+    @Test
+    void payOnDeliveryStepsCountTheStoreAdminCompletionAsPayment() {
+        Instant completed = MIDNIGHT.plusSeconds(60);
+        long orderId = order(store, "COMPLETED", "PAID", completed.plusSeconds(1), "250.00");
+        userTransition(orderId, "PENDING_PAYMENT", "PREPARING", START.plusSeconds(60));
+        userTransition(orderId, "PREPARING", "READY", START.plusSeconds(120));
+        userTransition(orderId, "READY", "COMPLETED", completed);
+
+        Revenue result = summary(new Window(START, END));
+
+        assertThat(result.complete()).isTrue();
+        assertThat(result.storeRevenue()).isEqualByComparingTo("250.00");
+        assertThat(result.completedPaidOrders()).isEqualTo(1L);
+        assertThat(result.dailyRevenue()).containsExactly(day("2026-12-02", "250.00"));
+    }
+
+    @Test
+    void transferOrderWithoutSettlementEvidenceStaysUnavailableEvenWithStaffCompletion() {
+        long orderId = order(store, "COMPLETED", "PAID", MIDNIGHT, "2000.00");
+        userTransition(orderId, "CONFIRMED", "PREPARING", START);
+        userTransition(orderId, "PREPARING", "READY", START.plusSeconds(60));
+        userTransition(orderId, "READY", "COMPLETED", MIDNIGHT);
+
+        assertUnavailable(summary(new Window(START, END)));
+    }
+
+    @Test
     void missingCompletionEvidenceMakesTheWholeResultUnavailable() {
         long missingCompletion = order(store, "COMPLETED", "PAID", null, "2000.00");
         recordPayment(store, missingCompletion, START);
@@ -244,6 +287,13 @@ class CampaignRevenueTest {
                 """, fixture.storeId(), fixture.customerId(), quoteId, key, fulfillment, payment, amount, amount, paid,
                 created, expires, completedAt == null ? null : timestamp(completedAt));
         return jdbc.queryForObject("SELECT order_id FROM customer_order WHERE idempotency_key=?", Long.class, key);
+    }
+
+    private void userTransition(long orderId, String from, String to, Instant at) {
+        jdbc.update("""
+                INSERT INTO customer_order_status_history(store_id,order_id,actor_user_id,actor_type,
+                  from_status,to_status,idempotency_key,created_at) VALUES (?,?,?,'USER',?,?,?,?)
+                """, store.storeId(), orderId, store.adminId(), from, to, from + "-" + to + "-" + orderId, timestamp(at));
     }
 
     private void recordPayment(Fixture fixture, long orderId, Instant at) {

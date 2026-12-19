@@ -34,3 +34,7 @@ Account credentials, bank/account type, sandbox/live webhook schema, webhook aut
 ## Thanh toán tại điểm nhận hàng
 
 Áp dụng DEC-20261208-01. Store Admin hoàn tất đơn chưa trả tiền bằng thao tác thu tiền tại điểm nhận hàng. Backend sử dụng lô đã giữ theo FIFO, cập nhật tồn kho và tạo giao dịch F04 trong cùng transaction. Các mục FEFO và chuyển khoản trong phần lịch sử mô tả quy trình cũ.
+
+## Trạng thái đơn do Store Admin điều khiển
+
+Áp dụng [DEC-20261219-01](../../decisions/2026-12-19/DEC-20261219-01-order-status-store-admin.md). Chỉ Store Admin được đổi trạng thái đơn; Merchandiser chỉ xem. Đơn chưa thanh toán đi `PENDING_PAYMENT → PREPARING → READY → COMPLETED`, và Store Admin được hủy ở ba trạng thái đầu. `COMPLETED` thu tiền, trừ đúng các lô đã giữ và tạo một giao dịch F04 trong cùng transaction. Đơn đã thanh toán online giữ luồng `CONFIRMED → PREPARING → READY → COMPLETED`. Chuyển trạng thái khác trả 409 `ORDER_STATUS_CONFLICT`. Bảng đầy đủ nằm trong [API contract](../../api/F12_CHECKOUT_PAYMENT_API.md#order-state-machine-store-admin).

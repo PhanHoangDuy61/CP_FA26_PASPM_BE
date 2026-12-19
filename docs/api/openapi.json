@@ -10387,7 +10387,8 @@
         "tags": [
           "store-checkout-controller"
         ],
-        "summary": "Advance fulfillment or complete payment at pickup",
+        "summary": "Move an order to its next status (Store Admin only)",
+        "description": "Unpaid orders: PENDING_PAYMENT -> PREPARING -> READY -> COMPLETED; COMPLETED collects payment, consumes the held inventory and creates one F04 sale atomically. Unpaid PENDING_PAYMENT, PREPARING and READY orders can be CANCELLED, which releases the hold. Paid orders: CONFIRMED -> PREPARING -> READY -> COMPLETED. Any other transition returns 409 ORDER_STATUS_CONFLICT; MERCHANDISER gets 403.",
         "operationId": "updateStoreOrderStatus",
         "parameters": [
           {

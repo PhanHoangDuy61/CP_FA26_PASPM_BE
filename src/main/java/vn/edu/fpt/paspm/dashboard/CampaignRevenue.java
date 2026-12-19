@@ -90,13 +90,23 @@ class CampaignRevenue {
     }
 
     private List<OrderEvidence> orderEvidence(int storeId, Instant asOf, Instant latestOrderCreatedAt) {
-        // F12 records accepted settlement as a SYSTEM transition. The staff completion transition
-        // takes precedence over the later timestamp recorded by the same transaction on the order.
+        // Transfer orders record accepted settlement as a SYSTEM PENDING_PAYMENT -> CONFIRMED transition.
+        // Pay-at-pickup orders (DEC-20261208-01, DEC-20261219-01) leave PENDING_PAYMENT through a USER
+        // transition while unpaid and are paid by the Store Admin completion, so that completion is also
+        // their payment evidence. The staff completion transition takes precedence over the later
+        // timestamp recorded by the same transaction on the order.
         return jdbc.query("""
-                SELECT o.created_at, p.created_at AS paid_at,
+                SELECT o.created_at,
+                    COALESCE(p.created_at, CASE WHEN EXISTS (SELECT 1 FROM customer_order_status_history u
+                        WHERE u.store_id=o.store_id AND u.order_id=o.order_id AND u.actor_type='USER'
+                          AND u.from_status='PENDING_PAYMENT' AND u.to_status IN ('PREPARING','COMPLETED'))
+                      THEN (SELECT MIN(c.created_at) FROM customer_order_status_history c
+                        WHERE c.store_id=o.store_id AND c.order_id=o.order_id AND c.actor_type='USER'
+                          AND c.to_status='COMPLETED') END) AS paid_at,
                     COALESCE((SELECT MIN(c.created_at) FROM customer_order_status_history c
                         WHERE c.store_id=o.store_id AND c.order_id=o.order_id AND c.actor_type='USER'
-                          AND c.from_status='READY' AND c.to_status='COMPLETED'), o.completed_at) AS completed_at,
+                          AND c.from_status IN ('READY','PENDING_PAYMENT') AND c.to_status='COMPLETED'),
+                      o.completed_at) AS completed_at,
                     MIN(r.created_at) AS first_refund_at, o.payment_status, o.total_amount, o.paid_amount,
                     COALESCE(SUM(r.amount), 0) AS all_refunds,
                     SUM(CASE WHEN r.created_at<=? THEN r.amount ELSE 0 END) AS refunds_as_of

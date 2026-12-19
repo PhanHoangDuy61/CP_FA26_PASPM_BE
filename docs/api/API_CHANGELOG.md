@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-19 — F12 Store Admin-only order status and enforced transitions
+
+- **Breaking for MERCHANDISER:** `PATCH /api/store/orders/{orderId}/status` is `STORE_ADMIN` only; Merchandiser gets 403 and keeps read-only order list/detail.
+- Unpaid orders follow `PENDING_PAYMENT → PREPARING → READY → COMPLETED` (completion collects payment, consumes the hold and creates one F04 sale); Store Admin may set `CANCELLED` on an unpaid `PENDING_PAYMENT`, `PREPARING` or `READY` order. Paid orders keep `CONFIRMED → PREPARING → READY → COMPLETED`. `PENDING_PAYMENT → COMPLETED` and every other transition return `409 ORDER_STATUS_CONFLICT`.
+- No request/response shape change, no migration, OpenAPI stays **147 paths / 183 operations** (operation summary/description updated). See [F12](F12_CHECKOUT_PAYMENT_API.md#order-state-machine-store-admin) and [DEC-20261219-01](../decisions/2026-12-19/DEC-20261219-01-order-status-store-admin.md).
+
 ## 2026-12-09 — F02 Store caps and F05 daily Mining quota
 
 - Add HTTP 409 limit errors `CATEGORY_ACTIVE_LIMIT_EXCEEDED` and `PRODUCT_STORE_LIMIT_EXCEEDED`; add HTTP 429 `MINING_DAILY_LIMIT_EXCEEDED`. Existing request and success response shapes, routes, RBAC and Store isolation are unchanged.

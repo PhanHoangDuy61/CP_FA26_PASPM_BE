@@ -57,7 +57,9 @@ public class InventoryBatchRepository {
                 SELECT COALESCE(SUM(rb.quantity),0)
                 FROM inventory_reservation_batch rb
                 JOIN inventory_reservation r ON r.store_id=rb.store_id AND r.reservation_id=rb.reservation_id
-                WHERE rb.store_id=? AND rb.batch_id=? AND r.status='HELD' AND r.expires_at>CURRENT_TIMESTAMP(6)
+                WHERE rb.store_id=? AND rb.batch_id=? AND r.status='HELD' AND (r.expires_at>CURRENT_TIMESTAMP(6)
+                    OR EXISTS (SELECT 1 FROM customer_order o WHERE o.store_id=r.store_id
+                        AND o.order_id=r.order_id AND o.fulfillment_status IN ('PREPARING','READY')))
                 """, Integer.class, storeId, batchId);
         return quantity == null ? 0 : quantity;
     }
