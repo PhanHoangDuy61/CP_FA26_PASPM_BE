@@ -4,13 +4,17 @@ stateDiagram-v2
     PENDING_PAYMENT --> CONFIRMED: exact verified transfer
     PENDING_PAYMENT --> CANCELLED: customer cancels while unpaid
     PENDING_PAYMENT --> EXPIRED: hold deadline
-    CONFIRMED --> PREPARING: Store staff
-    PREPARING --> READY: Store staff
-    READY --> COMPLETED: STORE_ADMIN confirms pickup/receipt
+    PENDING_PAYMENT --> PREPARING: STORE_ADMIN, unpaid
+    PENDING_PAYMENT --> CANCELLED: STORE_ADMIN, unpaid
+    CONFIRMED --> PREPARING: STORE_ADMIN, paid
+    PREPARING --> READY: STORE_ADMIN
+    PREPARING --> CANCELLED: STORE_ADMIN, unpaid
+    READY --> COMPLETED: STORE_ADMIN (unpaid collects payment)
+    READY --> CANCELLED: STORE_ADMIN, unpaid
   }
   state "Order payment" as Payment {
     [*] --> UNPAID
-    UNPAID --> PAID: exact automatic match
+    UNPAID --> PAID: exact automatic match or pickup completion
     UNPAID --> REVIEW_REQUIRED: mismatch or late transfer
     PAID --> PARTIALLY_REFUNDED: manual refund record
     PAID --> REFUNDED: full manual refund
@@ -25,7 +29,7 @@ stateDiagram-v2
   }
   state "Reservation" as Reservation {
     [*] --> HELD
-    HELD --> CONSUMED: exact payment
+    HELD --> CONSUMED: exact payment or pickup completion
     HELD --> RELEASED: cancellation
     HELD --> EXPIRED: 15 minutes or expiry-day boundary
   }

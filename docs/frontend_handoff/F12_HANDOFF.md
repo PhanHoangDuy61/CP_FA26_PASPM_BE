@@ -31,11 +31,25 @@ On the Phase 3 branch, the customer starts Checkout from the Store cart. Review 
 
 ### Store operations
 
-The Phase 3 staff workspace links **Store Orders** at `/store/orders` for Store Admin and Merchandiser. An order detail uses `?order=<orderId>`. The list reads the own-Store array response with page size 20. Detail shows recorded prices and discounts. Update controls follow the recorded state and role. A stale version reloads details and leaves the next write to the operator.
+The Phase 3 staff workspace links **Store Orders** at `/store/orders` for Store Admin and Merchandiser. An order detail uses `?order=<orderId>`. The list reads the own-Store array response with page size 20. Detail shows recorded prices and discounts. A stale version reloads details and leaves the next write to the operator.
+
+**Breaking for MERCHANDISER ([DEC-20261219-01](../decisions/2026-12-19/DEC-20261219-01-order-status-store-admin.md)).** Merchandiser sees orders read-only: no status buttons. `PATCH .../status` returns 403 for that role. Store Admin sees only the next valid action for the current state:
+
+| Fulfillment / payment | Store Admin actions |
+|---|---|
+| `PENDING_PAYMENT` / `UNPAID` | Start preparing (`PREPARING`), Cancel (`CANCELLED`) |
+| `PREPARING` / `UNPAID` | Mark ready (`READY`), Cancel |
+| `READY` / `UNPAID` | Collect payment and complete (`COMPLETED`), Cancel |
+| `CONFIRMED` / `PAID` | Start preparing |
+| `PREPARING` / `PAID` | Mark ready |
+| `READY` / `PAID` | Complete |
+| `COMPLETED`, `CANCELLED`, `EXPIRED` | none |
+
+On `409 ORDER_STATUS_CONFLICT` (the order moved on, or its hold expired) or `409 ORDER_VERSION_CONFLICT`, reload the order and show its new state. On 403, hide the controls.
 
 - [ ] Store Admin configures only that Store's receiving account. Never place webhook credentials in a browser request or frontend config.
-- [ ] Store Admin and Merchandiser may update progress with the current `expectedVersion`; refresh after 409.
-- [ ] Only Store Admin can confirm `COMPLETED`, record a manual refund or resolve Store-assigned payment exceptions.
+- [ ] Only Store Admin may update order status, with the current `expectedVersion`; refresh after 409. Merchandiser is read-only.
+- [ ] Only Store Admin can record a manual refund or resolve Store-assigned payment exceptions.
 - [ ] System Admin handles only reconciliation events that cannot be attributed to a Store.
 - [ ] Resolving an exception records an audit decision; it does not change payment to PAID or issue a refund.
 
@@ -91,4 +105,4 @@ The receiving account and actual provider authentication/webhook payload must be
 
 ## Cập nhật thanh toán tại cửa hàng
 
-Store Admin gửi `COMPLETED` với version và idempotency key qua API cập nhật đơn hiện có khi đã thu tiền và giao hàng. Đơn chưa thanh toán cần còn giữ tồn hợp lệ. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503.
+Store Admin chuyển đơn chưa thanh toán qua `PREPARING` và `READY`, rồi gửi `COMPLETED` với version và idempotency key khi đã thu tiền và giao hàng. Khi đơn đã sang `PREPARING`, tồn giữ không còn hết hạn sau 15 phút. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503.

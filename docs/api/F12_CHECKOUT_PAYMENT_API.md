@@ -41,7 +41,7 @@ The payment-attempt endpoint returns `503 SEPAY_DISABLED` even for an expired or
 |---|---|---|---|
 | `GET /api/store/orders` | STORE_ADMIN, MERCHANDISER | `page`, `pageSize`, optional order `status` | 200 own-Store `OrderSummary[]` |
 | `GET /api/store/orders/{orderId}` | STORE_ADMIN, MERCHANDISER | — | 200 own-Store `OrderView` |
-| `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN, MERCHANDISER | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderView` |
+| `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN (MERCHANDISER → 403) | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderView` |
 | `POST /api/store/orders/{orderId}/refunds` | STORE_ADMIN | `Idempotency-Key`; `{"amount":10000.00,"reason":"...","reference":"..."}` | 201 `RefundView` |
 | `GET /api/store/payments/sepay/account` | STORE_ADMIN | — | 200 configured account or an unconfigured view |
 | `PUT /api/store/payments/sepay/account` | STORE_ADMIN | `{"bankCode":"...","accountNumber":"...","accountName":"..."}` | 200 account view |
@@ -50,7 +50,23 @@ The payment-attempt endpoint returns `503 SEPAY_DISABLED` even for an expired or
 | `GET /api/system/payments/reconciliation` | SYSTEM_ADMIN | `page`, `pageSize` | 200 events not attributable to a Store |
 | `POST /api/system/payments/reconciliation/{eventId}/resolve` | SYSTEM_ADMIN | `Idempotency-Key`; `{"resolution":"ACKNOWLEDGED","reason":"...","reference":"..."}` | 200 resolved event |
 
-Order status updates require the current `expectedVersion`; stale versions return `409 ORDER_VERSION_CONFLICT`. Progress is monotonic: `CONFIRMED → PREPARING → READY → COMPLETED`. Only `STORE_ADMIN` may set `COMPLETED`. The successful update and its immutable status-history row commit together.
+Order status updates are `STORE_ADMIN` only ([DEC-20261219-01](../decisions/2026-12-19/DEC-20261219-01-order-status-store-admin.md)); `MERCHANDISER` gets 403 and keeps read-only list/detail access. They require the current `expectedVersion`; stale versions return `409 ORDER_VERSION_CONFLICT`. A repeated `Idempotency-Key` with the same `status` returns the current order without a second change; the same key with another `status` returns `409 IDEMPOTENCY_KEY_CONFLICT`. The successful update and its immutable status-history row commit together.
+
+### Order state machine (Store Admin)
+
+| Current status | Payment | `status` accepted | Effect |
+|---|---|---|---|
+| `PENDING_PAYMENT` | `UNPAID` | `PREPARING` | Requires an unexpired hold and no transfer attempt (else 409 `ORDER_STATUS_CONFLICT` / `PAYMENT_REVIEW_REQUIRED`). The hold then lasts until `COMPLETED` or `CANCELLED`. |
+| `PENDING_PAYMENT` | `UNPAID` | `CANCELLED` | Unexpired order only; releases the hold. |
+| `PREPARING` | `UNPAID` | `READY`, `CANCELLED` | `CANCELLED` releases the hold. |
+| `READY` | `UNPAID` | `COMPLETED` | Atomically consumes the held batches, sets `PAID` / `paidAmount = totalAmount` and creates one F04 sale. Held batches that are no longer sellable → 409 `INSUFFICIENT_SELLABLE_STOCK`. |
+| `READY` | `UNPAID` | `CANCELLED` | Releases the hold. |
+| `CONFIRMED` | `PAID` | `PREPARING` | Historical online-transfer path, unchanged. |
+| `PREPARING` | `PAID` | `READY` | |
+| `READY` | `PAID` | `COMPLETED` | Creates one F04 sale (stock was consumed at payment). |
+| `COMPLETED`, `CANCELLED`, `EXPIRED` | any | none | Terminal. |
+
+Every other combination — skipping a step (for example `PENDING_PAYMENT → COMPLETED`), moving backward, repeating the current status, cancelling a paid order or an unknown value — returns `409 ORDER_STATUS_CONFLICT` and changes nothing. A `PENDING_PAYMENT` order whose hold has expired is marked `EXPIRED` by the request, which returns 409 `ORDER_STATUS_CONFLICT`.
 
 Manual refunds are audit records only; they do not call a refund provider or rewrite F04/F03/F05 history. A refund requires a paid order, a positive amount no greater than the unrefunded amount, a reason and a reference. `STORE_ADMIN` is the only role allowed to record one. The order's fulfillment state remains separate from its payment state.
 
@@ -80,9 +96,13 @@ stateDiagram-v2
     PENDING_PAYMENT --> CONFIRMED: exact verified payment
     PENDING_PAYMENT --> CANCELLED: customer cancels while unpaid
     PENDING_PAYMENT --> EXPIRED: 15-minute hold expires
-    CONFIRMED --> PREPARING: Store staff
-    PREPARING --> READY: Store staff
-    READY --> COMPLETED: STORE_ADMIN confirms pickup/receipt
+    PENDING_PAYMENT --> PREPARING: STORE_ADMIN (unpaid, hold kept)
+    PENDING_PAYMENT --> CANCELLED: STORE_ADMIN (unpaid)
+    CONFIRMED --> PREPARING: STORE_ADMIN (paid)
+    PREPARING --> READY: STORE_ADMIN
+    PREPARING --> CANCELLED: STORE_ADMIN (unpaid)
+    READY --> COMPLETED: STORE_ADMIN (unpaid: collect payment + F04; paid: F04)
+    READY --> CANCELLED: STORE_ADMIN (unpaid)
   }
   state "Order payment" as P {
     [*] --> UNPAID
@@ -102,8 +122,9 @@ stateDiagram-v2
   state "Reservation" as R {
     [*] --> HELD
     HELD --> CONSUMED: payment confirmed
+    HELD --> CONSUMED: Store Admin completes an unpaid READY order
     HELD --> RELEASED: unpaid order cancelled
-    HELD --> EXPIRED: 15 minutes or expiry-day boundary
+    HELD --> EXPIRED: 15 minutes or expiry-day boundary, only while PENDING_PAYMENT
   }
   state "Webhook event" as W {
     [*] --> RECEIVED
@@ -122,15 +143,15 @@ Order fulfillment and payment state are separate fields. Terminal order, payment
 | 400 | Invalid strict JSON, field, amount, version, page or idempotency key |
 | 401 / 403 | Missing/invalid JWT or role denied |
 | 404 | Unknown or foreign Store/order/event |
-| 409 | `CHECKOUT_QUOTE_STALE`, `INSUFFICIENT_SELLABLE_STOCK`, `ZERO_TOTAL_NOT_PAYABLE`, `ORDER_VERSION_CONFLICT`, `ORDER_NOT_CANCELLABLE`, `PAYMENT_REVIEW_REQUIRED`, or idempotency conflict |
+| 409 | `CHECKOUT_QUOTE_STALE`, `INSUFFICIENT_SELLABLE_STOCK`, `ZERO_TOTAL_NOT_PAYABLE`, `ORDER_VERSION_CONFLICT`, `ORDER_STATUS_CONFLICT`, `ORDER_NOT_CANCELLABLE`, `PAYMENT_REVIEW_REQUIRED`, or idempotency conflict |
 | 503 | New transfer attempts are disabled (`SEPAY_DISABLED`), or the webhook adapter is unavailable |
 
 Do not log account numbers, webhook contents, HMAC/API keys, customer details, QR data or payment references. Return only customer/order fields required by the caller's role.
 
 ## Thanh toán tại điểm nhận hàng
 
-`PATCH /api/store/orders/{orderId}/status` với `Idempotency-Key` và body `{"status":"COMPLETED","expectedVersion":0}` cho phép Store Admin hoàn tất đơn `PENDING_PAYMENT/UNPAID`. Dùng version hiện tại của đơn. Backend trừ tồn từ các lô giữ theo FIFO, ghi `PAID/COMPLETED` và tạo giao dịch F04 trong cùng transaction. Hết hạn, thiếu tồn hoặc có lịch sử yêu cầu chuyển khoản cần đối soát thì trả 409. Gửi lại cùng key không ghi nhận lần hai. Đơn đã thanh toán theo luồng cũ tiếp tục theo các trạng thái giao hàng hiện có.
+Từ DEC-20261219-01, Store Admin chuyển đơn chưa thanh toán qua `PENDING_PAYMENT → PREPARING → READY`, rồi gửi `{"status":"COMPLETED","expectedVersion":<version hiện tại>}` cho đơn `READY/UNPAID`. Không còn được chuyển thẳng `PENDING_PAYMENT → COMPLETED` (409 `ORDER_STATUS_CONFLICT`). Backend trừ tồn từ các lô giữ theo FIFO, ghi `PAID/COMPLETED` và tạo giao dịch F04 trong cùng transaction. Hết hạn, thiếu tồn hoặc có lịch sử yêu cầu chuyển khoản cần đối soát thì trả 409. Gửi lại cùng key không ghi nhận lần hai. Đơn đã thanh toán theo luồng cũ tiếp tục theo các trạng thái giao hàng hiện có.
 
 API tạo payment attempt trả 503 `SEPAY_DISABLED`. API đọc thanh toán trả trạng thái và để null các trường chuyển khoản. Webhook tiếp tục trả 503.
 
-FIFO áp dụng khi giữ tồn cho đơn mới. Đơn còn hiệu lực từ trước thời điểm deploy tiếp tục dùng allocation đã giữ. Thời hạn giữ tồn tối đa 15 phút và có thể ngắn hơn nếu chạm hạn lô.
+FIFO áp dụng khi giữ tồn cho đơn mới. Đơn còn hiệu lực từ trước thời điểm deploy tiếp tục dùng allocation đã giữ. Thời hạn giữ tồn tối đa 15 phút và có thể ngắn hơn nếu chạm hạn lô, nhưng chỉ áp dụng khi đơn còn `PENDING_PAYMENT`. Khi Store Admin chuyển đơn chưa thanh toán sang `PREPARING`, tồn giữ được giữ đến khi đơn `COMPLETED` hoặc `CANCELLED`.

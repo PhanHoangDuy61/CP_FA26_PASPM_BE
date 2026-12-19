@@ -7,7 +7,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,16 +51,16 @@ public class StoreCheckoutController {
     }
 
     @PatchMapping("/orders/{orderId}/status")
-    @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
-    @Operation(operationId = "updateStoreOrderStatus", summary = "Advance fulfillment or complete payment at pickup",
-            description = "Store Admin can send COMPLETED on an unpaid pending pickup order to collect payment, consume held inventory and create the F04 sale atomically.")
-    public OrderView status(@AuthenticationPrincipal Jwt jwt, Authentication authentication,
-            @PathVariable long orderId, @RequestHeader("Idempotency-Key") String idempotencyKey,
+    @PreAuthorize("hasRole('STORE_ADMIN')")
+    @Operation(operationId = "updateStoreOrderStatus", summary = "Move an order to its next status (Store Admin only)",
+            description = "Unpaid orders: PENDING_PAYMENT -> PREPARING -> READY -> COMPLETED; COMPLETED collects payment, "
+                    + "consumes the held inventory and creates one F04 sale atomically. Unpaid PENDING_PAYMENT, PREPARING "
+                    + "and READY orders can be CANCELLED, which releases the hold. Paid orders: CONFIRMED -> PREPARING -> "
+                    + "READY -> COMPLETED. Any other transition returns 409 ORDER_STATUS_CONFLICT; MERCHANDISER gets 403.")
+    public OrderView status(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody OrderStatusRequest request) {
-        String role = authentication.getAuthorities().stream().map(a -> a.getAuthority())
-                .filter(a -> a.equals("ROLE_STORE_ADMIN") || a.equals("ROLE_MERCHANDISER"))
-                .map(a -> a.substring(5)).findFirst().orElseThrow(() -> new ApiException(403, "Permission denied"));
-        return checkout.updateStatus(access.currentStoreId(jwt), orderId, userId(jwt), role,
+        return checkout.updateStatus(access.currentStoreId(jwt), orderId, userId(jwt),
                 request.expectedVersion(), request.status(), key(idempotencyKey));
     }
 

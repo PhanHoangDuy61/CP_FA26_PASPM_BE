@@ -616,10 +616,18 @@ class CartIntegrationTest {
                         .content("{\"remainingQuantity\":1}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVENTORY_BATCH_RESERVED"));
 
+        long version = 0;
+        for (String step : List.of("PREPARING", "READY")) {
+            mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                            .header("Idempotency-Key", "order-" + step).contentType("application/json")
+                            .content("{\"expectedVersion\":" + version++ + ",\"status\":\"" + step + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value(step))
+                    .andExpect(jsonPath("$.paymentStatus").value("UNPAID"));
+        }
         for (int replay = 0; replay < 2; replay++) {
             mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
                             .header("Idempotency-Key", "order-completed").contentType("application/json")
-                            .content("{\"expectedVersion\":0,\"status\":\"COMPLETED\"}"))
+                            .content("{\"expectedVersion\":2,\"status\":\"COMPLETED\"}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("COMPLETED"))
                     .andExpect(jsonPath("$.paymentStatus").value("PAID"));
         }

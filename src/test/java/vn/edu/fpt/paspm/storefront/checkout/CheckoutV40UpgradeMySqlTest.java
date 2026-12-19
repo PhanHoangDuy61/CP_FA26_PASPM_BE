@@ -130,7 +130,7 @@ class CheckoutV40UpgradeMySqlTest {
         assertEquals(7, remaining(expired));
 
         for (String status : List.of("PREPARING", "READY", "COMPLETED")) {
-            settled = checkout.updateStatus(fixture.storeId(), order.orderId(), fixture.adminId(), "STORE_ADMIN",
+            settled = checkout.updateStatus(fixture.storeId(), order.orderId(), fixture.adminId(),
                     settled.version(), status, key + "-" + status);
             assertEquals(status, settled.fulfillmentStatus());
         }

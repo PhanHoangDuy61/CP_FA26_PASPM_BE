@@ -269,12 +269,15 @@ public class CheckoutService {
         return customerOrder(storeId, customerId, orderId);
     }
 
-    @Transactional
-    public OrderView updateStatus(int storeId, long orderId, int actorId, String role, long expectedVersion,
+    /**
+     * Store Admin order status change (DEC-20261219-01).
+     * Unpaid (pay at pickup): PENDING_PAYMENT -> PREPARING -> READY -> COMPLETED, and CANCELLED from any of the
+     * first three. Paid (historical online transfer): CONFIRMED -> PREPARING -> READY -> COMPLETED.
+     * COMPLETED, CANCELLED and EXPIRED are terminal. Any other request returns 409 ORDER_STATUS_CONFLICT.
+     */
+    @Transactional(noRollbackFor = ExpiredOrderException.class)
+    public OrderView updateStatus(int storeId, long orderId, int actorId, long expectedVersion,
             String status, String idempotencyKey) {
-        if ("COMPLETED".equals(status) && !"STORE_ADMIN".equals(role)) {
-            throw new ApiException(403, "Only Store Admin can complete an order");
-        }
         jdbc.query("""
                 SELECT order_id FROM customer_order WHERE store_id=? AND order_id=? FOR UPDATE
                 """, (rs, row) -> rs.getLong(1), storeId, orderId).stream().findFirst()
@@ -290,20 +293,78 @@ public class CheckoutService {
         }
         OrderView order = storeOrder(storeId, orderId);
         if (order.version() != expectedVersion) throw new ApiException(409, "Order version changed", "ORDER_VERSION_CONFLICT");
-        if ("PENDING_PAYMENT".equals(order.fulfillmentStatus()) && "COMPLETED".equals(status)) {
-            completePickup(storeId, orderId, actorId, order, idempotencyKey);
-            return storeOrder(storeId, orderId);
+        String transition = order.fulfillmentStatus() + ">" + status;
+        switch (order.paymentStatus()) {
+            case "UNPAID" -> {
+                switch (transition) {
+                    case "PENDING_PAYMENT>PREPARING" -> {
+                        requireUnexpiredPending(storeId, orderId, order);
+                        requireHeldReservation(storeId, orderId);
+                        requireNoTransferAttempts(storeId, orderId);
+                        changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
+                    }
+                    case "PREPARING>READY" ->
+                            changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
+                    case "READY>COMPLETED" -> completePickup(storeId, orderId, actorId, order, idempotencyKey);
+                    case "PENDING_PAYMENT>CANCELLED", "PREPARING>CANCELLED", "READY>CANCELLED" -> {
+                        if ("PENDING_PAYMENT".equals(order.fulfillmentStatus())) {
+                            requireUnexpiredPending(storeId, orderId, order);
+                        }
+                        changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
+                        jdbc.update("""
+                                UPDATE inventory_reservation SET status='RELEASED',version=version+1
+                                WHERE store_id=? AND order_id=? AND status='HELD'
+                                """, storeId, orderId);
+                        jdbc.update("""
+                                UPDATE payment_attempt SET status='EXPIRED'
+                                WHERE store_id=? AND order_id=? AND status='PENDING'
+                                """, storeId, orderId);
+                    }
+                    default -> throw invalidTransition();
+                }
+            }
+            case "PAID" -> {
+                switch (transition) {
+                    case "CONFIRMED>PREPARING", "PREPARING>READY" ->
+                            changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
+                    case "READY>COMPLETED" -> {
+                        changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
+                        createSaleTransaction(storeId, orderId);
+                    }
+                    default -> throw invalidTransition();
+                }
+            }
+            default -> throw invalidTransition();
         }
-        boolean valid = switch (order.fulfillmentStatus()) {
-            case "CONFIRMED" -> "PREPARING".equals(status);
-            case "PREPARING" -> "READY".equals(status);
-            case "READY" -> "COMPLETED".equals(status) && "STORE_ADMIN".equals(role);
-            default -> false;
-        };
-        if (!valid) throw new ApiException(409, "Invalid order status transition", "ORDER_STATUS_CONFLICT");
-        changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
-        if ("COMPLETED".equals(status)) createSaleTransaction(storeId, orderId);
         return storeOrder(storeId, orderId);
+    }
+
+    private void requireUnexpiredPending(int storeId, long orderId, OrderView order) {
+        if (expireIfNeeded(storeId, orderId, order)) {
+            throw new ExpiredOrderException("Order hold expired", "ORDER_STATUS_CONFLICT");
+        }
+    }
+
+    private void requireHeldReservation(int storeId, long orderId) {
+        Integer held = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM inventory_reservation WHERE store_id=? AND order_id=? AND status='HELD'
+                """, Integer.class, storeId, orderId);
+        if (held == null || held == 0) {
+            throw new ApiException(409, "Order has no valid inventory reservation", "ORDER_STATUS_CONFLICT");
+        }
+    }
+
+    private void requireNoTransferAttempts(int storeId, long orderId) {
+        Integer attempts = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM payment_attempt WHERE store_id=? AND order_id=?
+                """, Integer.class, storeId, orderId);
+        if (attempts != null && attempts > 0) {
+            throw new ApiException(409, "Existing transfer attempts require reconciliation", "PAYMENT_REVIEW_REQUIRED");
+        }
+    }
+
+    private static ApiException invalidTransition() {
+        return new ApiException(409, "Invalid order status transition", "ORDER_STATUS_CONFLICT");
     }
 
     @Transactional(readOnly = true)
@@ -549,6 +610,11 @@ public class CheckoutService {
         return true;
     }
 
+    /**
+     * Collects payment for an unpaid READY order: consumes exactly the held batch allocation, marks the order
+     * PAID and creates one F04 sale, all in the caller's transaction. Once an unpaid order left PENDING_PAYMENT
+     * its hold no longer expires (DEC-20261219-01); held batches must still be ACTIVE and unexpired.
+     */
     private void completePickup(int storeId, long orderId, int actorId, OrderView order, String key) {
         Instant now = Instant.now();
         var reservation = jdbc.query("""
@@ -556,17 +622,10 @@ public class CheckoutService {
                 WHERE store_id=? AND order_id=? FOR UPDATE
                 """, (rs, row) -> new ReservationRow(rs.getLong(1), rs.getString(2),
                         rs.getTimestamp(3).toInstant()), storeId, orderId).stream().findFirst().orElse(null);
-        if (!"UNPAID".equals(order.paymentStatus()) || !order.expiresAt().isAfter(now)
-                || reservation == null || !"HELD".equals(reservation.status())
-                || !reservation.expiresAt().isAfter(now)) {
+        if (!"UNPAID".equals(order.paymentStatus()) || reservation == null || !"HELD".equals(reservation.status())) {
             throw new ApiException(409, "Order has no valid inventory reservation", "ORDER_STATUS_CONFLICT");
         }
-        Integer attempts = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM payment_attempt WHERE store_id=? AND order_id=?
-                """, Integer.class, storeId, orderId);
-        if (attempts != null && attempts > 0) {
-            throw new ApiException(409, "Existing transfer attempts require reconciliation", "PAYMENT_REVIEW_REQUIRED");
-        }
+        requireNoTransferAttempts(storeId, orderId);
         if (!consumeHeldStock(storeId, reservation.reservationId(), now)) {
             throw new ApiException(409, "Reserved stock is no longer sellable", "INSUFFICIENT_SELLABLE_STOCK");
         }
@@ -654,7 +713,9 @@ public class CheckoutService {
                     SELECT COALESCE(SUM(rb.quantity),0)
                     FROM inventory_reservation_batch rb
                     JOIN inventory_reservation r ON r.store_id=rb.store_id AND r.reservation_id=rb.reservation_id
-                    WHERE rb.store_id=? AND rb.batch_id=? AND r.status='HELD' AND r.expires_at>?
+                    WHERE rb.store_id=? AND rb.batch_id=? AND r.status='HELD' AND (r.expires_at>?
+                        OR EXISTS (SELECT 1 FROM customer_order o WHERE o.store_id=r.store_id
+                            AND o.order_id=r.order_id AND o.fulfillment_status IN ('PREPARING','READY')))
                     """, Integer.class, storeId, batch.id(), timestamp(now));
             int available = Math.max(0, batch.remaining() - (held == null ? 0 : held));
             int take = Math.min(remaining, available);
