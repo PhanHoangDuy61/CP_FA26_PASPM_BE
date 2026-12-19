@@ -33,7 +33,7 @@ Account credentials, bank/account type, sandbox/live webhook schema, webhook aut
 
 ## Thanh toán tại điểm nhận hàng
 
-Áp dụng DEC-20261208-01. Store Admin hoàn tất đơn chưa trả tiền bằng thao tác thu tiền tại điểm nhận hàng. Backend sử dụng lô đã giữ theo FIFO, cập nhật tồn kho và tạo giao dịch F04 trong cùng transaction. Các mục FEFO và chuyển khoản trong phần lịch sử mô tả quy trình cũ.
+Áp dụng DEC-20261208-01. Store Admin hoàn tất đơn chưa trả tiền bằng thao tác thu tiền tại điểm nhận hàng. Backend sử dụng lô đã giữ theo FEFO (DEC-20261219-02), cập nhật tồn kho và tạo giao dịch F04 trong cùng transaction. Các mục FEFO và chuyển khoản trong phần lịch sử mô tả quy trình cũ.
 
 ## Trạng thái đơn do Store Admin điều khiển
 

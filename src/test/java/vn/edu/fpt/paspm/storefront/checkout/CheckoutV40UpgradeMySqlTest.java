@@ -107,9 +107,9 @@ class CheckoutV40UpgradeMySqlTest {
         assertEquals(AMOUNT, quote.totalAmount());
         var order = checkout.createOrder(STORE, fixture.customerId(), "order-" + key, quote.quoteId());
 
+        // DEC-20261219-02 FEFO: the batch expiring first covers the whole order; the expired batch is skipped.
         assertEquals(List.of(
-                Map.of("batch_id", early, "quantity", 1),
-                Map.of("batch_id", late, "quantity", 2)),
+                Map.of("batch_id", early, "quantity", 3)),
                 jdbc.queryForList("""
                 SELECT a.batch_id,a.quantity FROM inventory_reservation_batch a
                 JOIN inventory_reservation r ON r.store_id=a.store_id AND r.reservation_id=a.reservation_id
@@ -125,8 +125,8 @@ class CheckoutV40UpgradeMySqlTest {
         assertEquals("PROCESSED", checkout.processVerifiedTransfer(transfer).status());
         var settled = checkout.getCustomerOrder(STORE, fixture.customerId(), order.orderId());
         assertEquals("PAID", settled.paymentStatus());
-        assertEquals(3, remaining(early));
-        assertEquals(0, remaining(late));
+        assertEquals(1, remaining(early));
+        assertEquals(2, remaining(late));
         assertEquals(7, remaining(expired));
 
         for (String status : List.of("PREPARING", "READY", "COMPLETED")) {
@@ -136,8 +136,8 @@ class CheckoutV40UpgradeMySqlTest {
         }
         assertEquals("PAID", settled.paymentStatus());
         assertEquals(AMOUNT, settled.totalAmount());
-        assertEquals(3, remaining(early));
-        assertEquals(0, remaining(late));
+        assertEquals(1, remaining(early));
+        assertEquals(2, remaining(late));
         assertEquals(7, remaining(expired));
         return order.orderId();
     }

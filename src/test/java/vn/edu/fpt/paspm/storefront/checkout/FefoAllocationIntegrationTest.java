@@ -1,0 +1,307 @@
+package vn.edu.fpt.paspm.storefront.checkout;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.fpt.paspm.auth.AuthService;
+import vn.edu.fpt.paspm.user.UserRepository;
+
+/** DEC-20261219-02: batches are held and consumed FEFO (expiry, then received_at, then batch_id; no expiry last). */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:fefoallocation;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;NON_KEYWORDS=USER",
+        "spring.datasource.username=sa", "spring.datasource.password=", "spring.flyway.enabled=true",
+        "paspm.jwt-secret=fefo-allocation-test-signing-key-at-least-thirty-two-bytes",
+        "paspm.otp-secret=fefo-allocation-test-otp-key-with-at-least-thirty-two-bytes",
+        "paspm.bootstrap-email=", "paspm.bootstrap-password="
+})
+@AutoConfigureMockMvc
+class FefoAllocationIntegrationTest {
+    private static final ZoneId STORE_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired AuthService auth;
+    @Autowired UserRepository users;
+    @Autowired ObjectMapper json;
+    @Autowired CheckoutService checkout;
+
+    private int storeId;
+    private String slug;
+    private String admin;
+    private int product;
+    private LocalDate today;
+
+    @BeforeEach
+    void setUp() {
+        slug = "fefo-" + UUID.randomUUID();
+        jdbc.update("INSERT INTO store(name,slug,status) VALUES (?,?,'ACTIVE')", slug, slug);
+        storeId = jdbc.queryForObject("SELECT store_id FROM store WHERE slug=?", Integer.class, slug);
+        admin = token("STORE_ADMIN", storeId);
+        product = product();
+        today = LocalDate.now(STORE_ZONE);
+    }
+
+    @Test
+    void earlierExpiryWinsOverOlderReceipt() throws Exception {
+        int olderLaterExpiry = batch(5, today.plusDays(30), daysAgo(10));
+        int newerEarlierExpiry = batch(5, today.plusDays(5), daysAgo(1));
+
+        long orderId = order(token("END_CUSTOMER", null), 3);
+
+        assertEquals(Map.of(newerEarlierExpiry, 3), held(orderId));
+        complete(orderId);
+        assertEquals(5, remaining(olderLaterExpiry));
+        assertEquals(2, remaining(newerEarlierExpiry));
+    }
+
+    @Test
+    void splitsAcrossBatchesByExpiryThenReceiptThenIdWithNoExpiryLast() throws Exception {
+        int noExpiryOldest = batch(5, null, daysAgo(30));
+        int laterReceivedSameExpiry = batch(2, today.plusDays(10), daysAgo(1));
+        int earliestExpiry = batch(2, today.plusDays(3), daysAgo(2));
+        int earlierReceivedSameExpiry = batch(2, today.plusDays(10), daysAgo(5));
+
+        long orderId = order(token("END_CUSTOMER", null), 7);
+
+        var expected = new LinkedHashMap<Integer, Integer>();
+        expected.put(earliestExpiry, 2);
+        expected.put(earlierReceivedSameExpiry, 2);
+        expected.put(laterReceivedSameExpiry, 2);
+        expected.put(noExpiryOldest, 1);
+        assertEquals(expected, held(orderId));
+        complete(orderId);
+        assertEquals(0, remaining(earliestExpiry));
+        assertEquals(0, remaining(earlierReceivedSameExpiry));
+        assertEquals(0, remaining(laterReceivedSameExpiry));
+        assertEquals(4, remaining(noExpiryOldest));
+    }
+
+    @Test
+    void fullTiesFallBackToBatchId() throws Exception {
+        Instant received = daysAgo(3);
+        int first = batch(2, today.plusDays(7), received);
+        int second = batch(2, today.plusDays(7), received);
+        assertTrue(first < second);
+
+        long orderId = order(token("END_CUSTOMER", null), 3);
+
+        var expected = new LinkedHashMap<Integer, Integer>();
+        expected.put(first, 2);
+        expected.put(second, 1);
+        assertEquals(expected, held(orderId));
+    }
+
+    @Test
+    void expiredAndBlockedBatchesAreNeverAllocated() throws Exception {
+        int expired = batch(5, today.minusDays(1), daysAgo(20));
+        int blocked = batch(5, today.plusDays(1), daysAgo(15));
+        jdbc.update("UPDATE inventory_batch SET status='BLOCKED' WHERE batch_id=?", blocked);
+        int sellable = batch(5, today.plusDays(20), daysAgo(1));
+
+        long orderId = order(token("END_CUSTOMER", null), 4);
+
+        assertEquals(Map.of(sellable, 4), held(orderId));
+        complete(orderId);
+        assertEquals(5, remaining(expired));
+        assertEquals(5, remaining(blocked));
+        assertEquals(1, remaining(sellable));
+    }
+
+    @Test
+    void holdOfANearExpiryBatchStillEndsAtItsExpiryDayBoundary() throws Exception {
+        batch(5, today.plusDays(30), daysAgo(10));
+        batch(5, today, daysAgo(1));
+
+        long orderId = order(token("END_CUSTOMER", null), 2);
+
+        Instant boundary = today.plusDays(1).atStartOfDay(STORE_ZONE).toInstant();
+        Instant fifteenMinutes = Instant.now().plus(15, ChronoUnit.MINUTES);
+        Instant expected = boundary.isBefore(fifteenMinutes) ? boundary : fifteenMinutes;
+        Instant actual = jdbc.queryForObject("SELECT expires_at FROM customer_order WHERE order_id=?",
+                Timestamp.class, orderId).toInstant();
+        assertTrue(!actual.isAfter(expected.plusSeconds(5)) && !actual.isAfter(boundary),
+                "hold " + actual + " must not pass " + expected);
+    }
+
+    @Test
+    void onlinePaidSettlementConsumesTheFefoHold() throws Exception {
+        int olderLaterExpiry = batch(5, today.plusDays(30), daysAgo(10));
+        int newerEarlierExpiry = batch(5, today.plusDays(5), daysAgo(1));
+        String customerToken = token("END_CUSTOMER", null);
+        long orderId = order(customerToken, 3);
+        int customerId = jdbc.queryForObject("SELECT customer_user_id FROM customer_order WHERE order_id=?",
+                Integer.class, orderId);
+        mvc.perform(put("/api/store/payments/sepay/account").header("Authorization", "Bearer " + admin)
+                        .contentType("application/json")
+                        .content("{\"bankCode\":\"TESTBANK\",\"accountNumber\":\"" + UUID.randomUUID().toString()
+                                .substring(0, 12) + "\",\"accountName\":\"PASPM TEST\"}"))
+                .andExpect(status().isOk());
+        var attempt = checkout.createAttempt(slug, customerId, orderId, "fefo-attempt");
+        String account = jdbc.queryForObject("SELECT account_number FROM store_payment_account WHERE store_id=?",
+                String.class, storeId);
+
+        var result = checkout.processVerifiedTransfer(new CheckoutService.VerifiedTransfer(
+                "fefo-transfer-" + orderId, "INCOMING", "TESTBANK", account, attempt.transferReference(),
+                new BigDecimal("30.00"), "a".repeat(64)));
+
+        assertEquals("PROCESSED", result.status());
+        assertEquals(5, remaining(olderLaterExpiry));
+        assertEquals(2, remaining(newerEarlierExpiry));
+    }
+
+    @Test
+    void concurrentOrdersForTheLastUnitsHoldEachUnitOnce() throws Exception {
+        int early = batch(2, today.plusDays(2), daysAgo(1));
+        int late = batch(1, today.plusDays(9), daysAgo(9));
+        List<String> customers = List.of(token("END_CUSTOMER", null), token("END_CUSTOMER", null),
+                token("END_CUSTOMER", null));
+        List<Long> quotes = new ArrayList<>();
+        for (String customer : customers) quotes.add(quote(customer, 2));
+
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(customers.size());
+        List<Integer> codes = new ArrayList<>();
+        try {
+            List<Callable<Integer>> calls = new ArrayList<>();
+            for (int i = 0; i < customers.size(); i++) {
+                String customer = customers.get(i);
+                long quote = quotes.get(i);
+                calls.add(() -> {
+                    start.await();
+                    return mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + customer)
+                                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                                    .contentType("application/json").content("{\"quoteId\":" + quote + "}"))
+                            .andReturn().getResponse().getStatus();
+                });
+            }
+            var futures = calls.stream().map(pool::submit).toList();
+            start.countDown();
+            for (var future : futures) codes.add(future.get(30, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, codes.stream().filter(code -> code == 201).count(), codes.toString());
+        assertEquals(2, codes.stream().filter(code -> code == 409).count(), codes.toString());
+        Map<Integer, Integer> allHeld = jdbc.query("""
+                SELECT rb.batch_id,SUM(rb.quantity) FROM inventory_reservation_batch rb
+                JOIN inventory_reservation r ON r.store_id=rb.store_id AND r.reservation_id=rb.reservation_id
+                WHERE r.store_id=? AND r.status='HELD' GROUP BY rb.batch_id
+                """, rs -> {
+                    Map<Integer, Integer> map = new LinkedHashMap<>();
+                    while (rs.next()) map.put(rs.getInt(1), rs.getInt(2));
+                    return map;
+                }, storeId);
+        assertEquals(Map.of(early, 2), allHeld);
+        assertEquals(1, remaining(late));
+    }
+
+    private long order(String customer, int quantity) throws Exception {
+        long quote = quote(customer, quantity);
+        String body = mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + customer)
+                        .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
+                        .content("{\"quoteId\":" + quote + "}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(body).path("orderId").asLong();
+    }
+
+    private long quote(String customer, int quantity) throws Exception {
+        long cartVersion = json.readTree(mvc.perform(get(cartUrl()).header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("version").asLong();
+        mvc.perform(post(cartUrl() + "/items").header("Authorization", "Bearer " + customer)
+                        .header("If-Match", "\"" + cartVersion + "\"").contentType("application/json")
+                        .content("{\"productId\":" + product + ",\"quantity\":" + quantity + "}"))
+                .andExpect(status().isOk());
+        String body = mvc.perform(post(checkoutUrl() + "/quotes").header("Authorization", "Bearer " + customer))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(body).path("quoteId").asLong();
+    }
+
+    private void complete(long orderId) throws Exception {
+        String[] steps = {"PREPARING", "READY", "COMPLETED"};
+        for (int i = 0; i < steps.length; i++) {
+            mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
+                            .header("Idempotency-Key", "fefo-" + steps[i]).contentType("application/json")
+                            .content("{\"expectedVersion\":" + i + ",\"status\":\"" + steps[i] + "\"}"))
+                    .andExpect(status().isOk());
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sales_transaction WHERE store_id=? AND source_order_id=?",
+                Integer.class, storeId, Long.toString(orderId)));
+    }
+
+    /** Held quantity per batch in insertion (allocation) order. */
+    private Map<Integer, Integer> held(long orderId) {
+        return jdbc.query("""
+                SELECT rb.batch_id,rb.quantity FROM inventory_reservation_batch rb
+                JOIN inventory_reservation r ON r.store_id=rb.store_id AND r.reservation_id=rb.reservation_id
+                WHERE r.order_id=? ORDER BY rb.allocation_id
+                """, rs -> {
+                    Map<Integer, Integer> map = new LinkedHashMap<>();
+                    while (rs.next()) map.merge(rs.getInt(1), rs.getInt(2), Integer::sum);
+                    return map;
+                }, orderId);
+    }
+
+    private String cartUrl() { return "/api/storefront/" + slug + "/cart"; }
+    private String checkoutUrl() { return "/api/storefront/" + slug + "/checkout"; }
+
+    private static Instant daysAgo(int days) { return Instant.now().minus(days, ChronoUnit.DAYS); }
+
+    private int remaining(int batchId) {
+        return jdbc.queryForObject("SELECT remaining_quantity FROM inventory_batch WHERE batch_id=?", Integer.class,
+                batchId);
+    }
+
+    private String token(String role, Integer store) {
+        var user = users.createPendingUser("FEFO test", UUID.randomUUID() + "@example.test", role, store, null, null);
+        jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?",
+                user.id());
+        return auth.token(users.findById(user.id())).accessToken();
+    }
+
+    private int product() {
+        var sku = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status)
+                VALUES (?,?,?,'each',FALSE,10,2,'ACTIVE')
+                """, storeId, sku, sku);
+        return jdbc.queryForObject("SELECT product_id FROM product WHERE store_id=? AND sku=?", Integer.class,
+                storeId, sku);
+    }
+
+    private int batch(int quantity, LocalDate expiry, Instant receivedAt) {
+        String code = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,initial_quantity,
+                  remaining_quantity,status) VALUES (?,?,?,?,?,?,'ACTIVE')
+                """, product, code, Timestamp.from(receivedAt), expiry, quantity, quantity);
+        return jdbc.queryForObject("SELECT batch_id FROM inventory_batch WHERE batch_code=?", Integer.class, code);
+    }
+}

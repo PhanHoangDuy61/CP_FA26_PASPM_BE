@@ -9,7 +9,7 @@
 | Features | F12 (orders), F11 (campaign revenue), FE store orders (separate PR) |
 | Branch / base HEAD | `Khoi/fix/order-status-store-admin` / `8b88773b8a6fa9f7c2eb6f16fc2980f6a33d5b64` |
 | Execution status | COMPLETED |
-| Release status | PR_OPEN |
+| Release status | MERGED_TO_DEV (PR #78, `35ad410`) |
 | Daily summary | [2026-12-19 README](README.md) |
 
 ## 1. Request and scope
@@ -89,7 +89,7 @@ The suspected revenue bug came from a code-reading audit note outside the reposi
 
 ## 7. Limitations and next actions
 
-- Hold allocation stays FIFO by `received_at`, then `batch_id` (DEC-20261208-01); the task brief said FEFO. Not changed; needs a PO decision if FEFO is wanted.
+- Hold allocation stayed FIFO by `received_at`, then `batch_id` (DEC-20261208-01) in this record; the PO then chose FEFO in DEC-20261219-02 (ROC-20261219-002).
 - A batch whose expiry date is edited after an unpaid order entered `PREPARING` is not blocked by `latestActiveReservationExpiry` (kept holds have no deadline); completion then returns `409 INSUFFICIENT_SELLABLE_STOCK` and the Store Admin can cancel.
 - Store order lists do not expire stale `PENDING_PAYMENT` orders by themselves (unchanged); a Store Admin action on one marks it `EXPIRED`.
 - Diagram backlog: the UML pack pages for F12 order states should follow `docs/diagrams/mermaid/state-f12-order-payment.mmd`.
