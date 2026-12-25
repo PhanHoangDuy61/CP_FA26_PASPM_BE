@@ -17,7 +17,7 @@ Backend source has no CORS mapping or allowed-origin configuration. A browser se
 | Screen | Implemented API and notes |
 |---|---|
 | Login | `POST /api/auth/login`; active, verified account required |
-| Register | `POST /api/auth/register` with email only; 202 for a new email, **409 `Email already exists`** for an existing one |
+| Register | `POST /api/auth/register` with email only; 202 for a new email or an unfinished registration (continue at the code step both times), **409 `Email already exists`** for any other existing account. **429 `code: "OTP_COOLDOWN"`**: a code was sent less than 60 seconds ago; open the code step and let the person enter it |
 | Email OTP verification | `POST /api/auth/otp/verify` for SELF_REGISTER; then `POST /api/auth/register/complete` for name/password |
 | Invite activation | `POST /api/auth/activate` for ADMIN_INVITE OTP + new password |
 | Google login/register | `POST /api/auth/google`, `/google/register`; requires Google client configured. Google registration still uses PASPM OTP |
@@ -32,7 +32,7 @@ Backend source has no CORS mapping or allowed-origin configuration. A browser se
 
 ## Real authentication sequences
 
-Self-registration: email request → OTP email → verify → complete with password/name → login → load `/me`. Public registration has no role/store fields and creates only `END_CUSTOMER`. A duplicate email receives 409 `Email already exists`; this discloses registration status.
+Self-registration: email request → OTP email → verify → complete with password/name → login → load `/me`. Public registration has no role/store fields and creates only `END_CUSTOMER`. An unfinished registration can be started again with the same email: 202, a new code, and the old code is refused (DEC-20261225-01). To send another code in this flow call `POST /api/auth/register` again, not `/otp/resend`: resend answers 202 but sends nothing when a code was already accepted. The email of any other existing account receives 409 `Email already exists`; this discloses registration status.
 
 Staff: System Admin creates an invitation with role and optional Store assignment → recipient receives `ADMIN_INVITE` OTP → recipient sets password and activates → login. For Store Admin/Merchandiser the System Admin must provide an existing `storeId`; global roles and End Customer must have null/no Store.
 
@@ -75,7 +75,7 @@ export interface ApiError { error: string }
 
 ## Loading and errors
 
-Show pending while requests run; registration may show “check your email” after generic 202. Map 400 to field/form validation, 401 to login/session reset, 403 to access denied, 404 to missing account, 409 to duplicate/identity conflict, 429 to a wait/retry-after style message (server does not return Retry-After contract), 503 to email/Google configuration unavailable, and network/5xx to retryable server error. Handled JSON errors have `{error:string}`; a Spring Security 401 may have no JSON body.
+Show pending while requests run; registration may show “check your email” after generic 202. Map 400 to field/form validation, 401 to login/session reset, 403 to access denied, 404 to missing account, 409 to duplicate/identity conflict, 429 to a wait/retry-after style message (`code: "OTP_COOLDOWN"` means a code was sent recently; without `code` it is an attempt limit; server does not return Retry-After contract), 503 to email/Google configuration unavailable, and network/5xx to retryable server error. Handled JSON errors have `{error:string}`; a Spring Security 401 may have no JSON body.
 
 ## Local cookie configuration
 

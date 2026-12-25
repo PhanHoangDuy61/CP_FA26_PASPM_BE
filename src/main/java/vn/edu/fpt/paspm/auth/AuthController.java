@@ -146,19 +146,13 @@ public class AuthController {
 
     @Operation(
             summary = "Yêu cầu OTP đăng ký",
-            description = "Chỉ nhập email để tạo tài khoản END_CUSTOMER đang chờ xác minh và gửi OTP qua SMTP. Trả 202 nếu email mới, 409 nếu email đã tồn tại; điều này tiết lộ trạng thái đăng ký của email.",
+            description = "Chỉ nhập email để tạo tài khoản END_CUSTOMER đang chờ xác minh và gửi OTP qua SMTP. Trả 202 nếu email mới hoặc đăng ký bằng email chưa hoàn tất: dùng lại tài khoản đang chờ, gửi mã mới, mã cũ hết hiệu lực và email phải xác minh lại. Trả 409 nếu email thuộc tài khoản khác (đã kích hoạt, bị khóa, được mời hoặc Google); điều này tiết lộ trạng thái đăng ký của email. Trả 429 với code OTP_COOLDOWN nếu mã vừa được gửi, 429 không có code nếu vượt giới hạn số lần.",
             security = {})
     @PostMapping("/register")
     public ResponseEntity<Map<String, String>> register(
             @Valid @RequestBody EmailRequest request,
             HttpServletRequest servletRequest) {
-        try {
-            boolean created = accounts.requestRegistration(request.email(), servletRequest.getRemoteAddr());
-            if (!created) {
-                return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body(Map.of("error", "Email already exists"));
-            }
-        } catch (org.springframework.dao.DuplicateKeyException ignored) {
+        if (!accounts.requestRegistration(request.email(), servletRequest.getRemoteAddr())) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", "Email already exists"));
         }
