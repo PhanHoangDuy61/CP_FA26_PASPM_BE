@@ -75,17 +75,21 @@ type CheckoutQuote = {
   totalAmount: number;
 };
 
-type CreateOrderRequest = { quoteId: number };
+type CreateOrderRequest = { quoteId: number; paymentMethod?: 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER' };
 type PaymentInstructions = {
+  qrUrl: string | null;
+  fulfillmentStatus: string;
+  paymentMethod: 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER';
+  attemptStatus: string | null;
   paymentStatus: 'UNPAID' | 'PAID' | 'REVIEW_REQUIRED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
-  bankCode: string;
-  accountNumber: string;
-  accountName: string;
-  amount: number;
-  transferReference: string;
-  transferDescription: string;
-  createdAt: string;
-  expiresAt: string;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  amount: number | null;
+  transferReference: string | null;
+  transferDescription: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
 };
 ```
 
@@ -105,4 +109,14 @@ The receiving account and actual provider authentication/webhook payload must be
 
 ## Cập nhật thanh toán tại cửa hàng
 
-Store Admin chuyển đơn chưa thanh toán qua `PREPARING` và `READY`, rồi gửi `COMPLETED` với version và idempotency key khi đã thu tiền và giao hàng. Khi đơn đã sang `PREPARING`, tồn giữ không còn hết hạn sau 15 phút. Backend chọn lô theo FEFO (DEC-20261219-02); frontend không gửi hay hiển thị batch. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503.
+Store Admin chuyển đơn chưa thanh toán qua `PREPARING` và `READY`, rồi gửi `COMPLETED` với version và idempotency key khi đã thu tiền và giao hàng. Khi đơn đã sang `PREPARING`, tồn giữ không còn hết hạn sau 15 phút. Backend chọn lô theo FEFO (DEC-20261219-02); frontend không gửi hay hiển thị batch. Đây là một thao tác gồm ghi nhận thanh toán, trừ tồn FIFO và tạo giao dịch F04. API tạo yêu cầu chuyển khoản trả 503 khi SePay bị tắt.
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
+
+## SePay checkout
+
+END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER"} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
+
+POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.

@@ -298,3 +298,5 @@ The Store is never taken from F12 request DTOs. Foreign customer/Store resources
 | Reject, activate or roll back | 403 | Own Store | 403 | 403 |
 
 Store-scoped reads and writes return 404 for a resource in another Store. Public storefront reads expose customer-facing placement fields and active offer amounts.
+
+F12 GET payment-methods and POST payment-attempts require END_CUSTOMER. POST /api/webhooks/sepay requires provider HMAC authentication independent of user JWT.

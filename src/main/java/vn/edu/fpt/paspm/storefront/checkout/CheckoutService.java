@@ -34,6 +34,27 @@ public class CheckoutService {
     private static final int QUOTE_SECONDS = 300;
     private static final int RESERVATION_SECONDS = 900;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private SePayConfig sepay;
+    private static final String ONLINE = "SEPAY_TRANSFER";
+    private static final String PICKUP = "PAY_AT_PICKUP";
+
+    public List<String> methods(String slug) {
+        int id = requireStore(slug).id();
+        return sepay.accepts(id, account(id)) ? List.of(PICKUP, ONLINE) : List.of(PICKUP);
+    }
+
+    private void requireOnline(int id) {
+        if (!sepay.accepts(id, account(id))) {
+            throw new ApiException(503, "SePay unavailable", "SEPAY_DISABLED");
+        }
+    }
+
+    private void lockOrder(int store, int customer, long order) {
+        jdbc.queryForList("SELECT order_id FROM customer_order WHERE store_id=? AND customer_user_id=? AND order_id=? FOR UPDATE",
+                store, customer, order);
+    }
+
     private final JdbcTemplate jdbc;
     private final CartService carts;
     private final StorefrontRepository storefront;
@@ -81,6 +102,13 @@ public class CheckoutService {
 
     @Transactional
     public OrderView createOrder(String slug, int customerId, String idempotencyKey, long quoteId) {
+        return createOrder(slug, customerId, idempotencyKey, quoteId, null);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public OrderView createOrder(String slug, int customerId, String idempotencyKey, long quoteId, String method) {
+        if (method == null) method = PICKUP;
+        if (!PICKUP.equals(method) && !ONLINE.equals(method)) throw new ApiException(400, "Invalid payment method");
         StoreRow store = requireStore(slug);
         lockCustomer(customerId);
         var existing = jdbc.query("""
@@ -90,8 +118,11 @@ public class CheckoutService {
                 store.id(), customerId, idempotencyKey).stream().findFirst().orElse(null);
         if (existing != null) {
             if (existing[1] != quoteId) throw idempotencyConflict();
-            return customerOrder(store.id(), customerId, existing[0]);
+            var previous = customerOrder(store.id(), customerId, existing[0]);
+            if (!method.equals(previous.paymentMethod())) throw idempotencyConflict();
+            return previous;
         }
+        if (ONLINE.equals(method)) requireOnline(store.id());
         var quote = jdbc.query("""
                 SELECT cart_id,cart_version,total_amount,status,expires_at
                 FROM checkout_quote WHERE store_id=? AND customer_user_id=? AND quote_id=? FOR UPDATE
@@ -155,6 +186,12 @@ public class CheckoutService {
                 VALUES (?,?,?,?,?,?,?,?,?,?)
                 """, "order_id", store.id(), customerId, quoteId, idempotencyKey,
                 cart.subtotal(), cart.savings(), cart.subtotal(), ZERO, timestamp(now), timestamp(expiresAt));
+        if (ONLINE.equals(method)) {
+            if (cart.subtotal().stripTrailingZeros().scale() > 0)
+                throw new ApiException(409, "Transfer requires whole VND", "INVALID_TRANSFER_AMOUNT");
+            jdbc.update("UPDATE customer_order SET payment_method=?,sepay_mode=? WHERE store_id=? AND order_id=?",
+                    method, sepay.mode(), store.id(), orderId);
+        }
         long reservationId = insert("""
                 INSERT INTO inventory_reservation(store_id,order_id,created_at,expires_at)
                 VALUES (?,?,?,?)
@@ -204,13 +241,28 @@ public class CheckoutService {
         return storeOrder(storeId, orderId);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public PaymentView payment(String slug, int customerId, long orderId) {
         int storeId = requireStore(slug).id();
-        OrderView order = customerOrder(storeId, customerId, orderId);
-        expireIfNeeded(storeId, orderId, order);
-        return new PaymentView(orderId, customerOrder(storeId, customerId, orderId).paymentStatus(),
-                null, null, null, null, null, null, null, null, null);
+        lockOrder(storeId, customerId, orderId);
+        expireIfNeeded(storeId, orderId, customerOrder(storeId, customerId, orderId));
+        return paymentView(storeId, orderId, false);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED,
+            noRollbackFor = ExpiredOrderException.class)
+    public PaymentView onlineAttempt(String slug, int customerId, long orderId, String key) {
+        sepay.requireReady();
+        if (!key.matches("[A-Za-z0-9._:-]{1,128}")) throw new ApiException(400, "Invalid idempotency key");
+        int store = requireStore(slug).id();
+        lockOrder(store, customerId, orderId);
+        var order = customerOrder(store, customerId, orderId);
+        if (!ONLINE.equals(order.paymentMethod()) || !sepay.mode().equals(jdbc.queryForObject(
+                "SELECT sepay_mode FROM customer_order WHERE store_id=? AND order_id=?", String.class, store, orderId)))
+            throw invalidTransition();
+        jdbc.queryForList("SELECT store_id FROM store_payment_account WHERE store_id=? FOR UPDATE", store);
+        requireOnline(store);
+        return createAttempt(slug, customerId, orderId, key);
     }
 
     @Transactional(noRollbackFor = ExpiredOrderException.class)
@@ -237,7 +289,9 @@ public class CheckoutService {
                     """, (rs, row) -> rs.getLong(1), storeId, orderId).stream().findFirst().orElse(null);
         }
         if (existing == null) {
-            String reference = "F12-" + orderId + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            String reference = ONLINE.equals(order.paymentMethod())
+                    ? sepay.prefix() + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(java.util.Locale.ROOT)
+                    : "F12-" + orderId + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
             insert("""
                     INSERT INTO payment_attempt(store_id,order_id,customer_user_id,idempotency_key,
                         transfer_reference,amount,expires_at)
@@ -245,13 +299,14 @@ public class CheckoutService {
                     """, "payment_attempt_id", storeId, orderId, customerId, idempotencyKey,
                     reference, order.totalAmount(), timestamp(order.expiresAt()));
         }
-        return paymentView(storeId, orderId);
+        return paymentView(storeId, orderId, true);
     }
 
-    @Transactional(noRollbackFor = ExpiredOrderException.class)
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED, noRollbackFor = ExpiredOrderException.class)
     public OrderView cancel(String slug, int customerId, long orderId, String idempotencyKey) {
         int storeId = requireStore(slug).id();
         lockCustomer(customerId);
+        lockOrder(storeId, customerId, orderId);
         OrderView order = customerOrder(storeId, customerId, orderId);
         if (expireIfNeeded(storeId, orderId, order)) {
             throw new ExpiredOrderException("Only unpaid orders can be cancelled", "ORDER_NOT_CANCELLABLE");
@@ -298,6 +353,7 @@ public class CheckoutService {
             case "UNPAID" -> {
                 switch (transition) {
                     case "PENDING_PAYMENT>PREPARING" -> {
+                        if (ONLINE.equals(order.paymentMethod())) throw invalidTransition();
                         requireUnexpiredPending(storeId, orderId, order);
                         requireHeldReservation(storeId, orderId);
                         requireNoTransferAttempts(storeId, orderId);
@@ -381,6 +437,9 @@ public class CheckoutService {
         if (bankCode.length() > 32 || accountNumber.length() > 64 || accountName.length() > 160) {
             throw new ApiException(400, "Payment account field exceeds its maximum length");
         }
+        jdbc.queryForList("SELECT store_id FROM store_payment_account WHERE store_id=? FOR UPDATE", storeId);
+        if (!jdbc.queryForList("SELECT payment_attempt_id FROM payment_attempt WHERE store_id=? AND status='PENDING' AND expires_at>CURRENT_TIMESTAMP FOR UPDATE", storeId).isEmpty())
+            throw new ApiException(409, "Pending transfers exist", "PAYMENT_ACCOUNT_BUSY");
         int updated = jdbc.update("""
                 UPDATE store_payment_account SET bank_code=?,account_number=?,account_name=?,
                     version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE store_id=?
@@ -477,6 +536,37 @@ public class CheckoutService {
                 VALUES (?,?,?,?,?,?)
                 """, eventId, actorId, request.resolution(), request.reason().trim(), request.reference(), idempotencyKey);
         jdbc.update("UPDATE sepay_webhook_event SET status='RESOLVED' WHERE webhook_event_id=?", eventId);
+    }
+
+    public boolean recorded(String id) {
+        return !jdbc.queryForList("SELECT webhook_event_id FROM sepay_webhook_event WHERE provider_transaction_id=?", id).isEmpty();
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void receiveTransfer(VerifiedTransfer transfer, SePayConfig.Receiver receiver) {
+        boolean matched = false;
+        if (receiver != null) {
+            var ids = jdbc.queryForList("""
+                    SELECT order_id FROM payment_attempt WHERE store_id=? AND transfer_reference=?
+                    """, Long.class, receiver.store(), transfer.transferReference());
+            if (!ids.isEmpty()) {
+                matched = !jdbc.queryForList("""
+                        SELECT order_id FROM customer_order WHERE store_id=? AND order_id=?
+                        AND payment_method='SEPAY_TRANSFER' AND sepay_mode=? FOR UPDATE
+                        """, receiver.store(), ids.get(0), sepay.mode()).isEmpty();
+            }
+            var stores = jdbc.queryForList("""
+                    SELECT store_id FROM store_payment_account WHERE bank_code=? AND account_number=? FOR UPDATE
+                    """, Integer.class, receiver.bank(), receiver.number());
+            if (!stores.contains(receiver.store())) {
+                receiver = null;
+                matched = false;
+            }
+        }
+        // Never attach another Store's attempt to a mismatched receiving account.
+        processVerifiedTransfer(new VerifiedTransfer(transfer.providerTransactionId(), transfer.direction(),
+                receiver == null ? null : receiver.bank(), transfer.accountNumber(),
+                matched ? transfer.transferReference() : null, transfer.amount(), transfer.payloadSha256()));
     }
 
     @Transactional
@@ -787,7 +877,7 @@ public class CheckoutService {
         return false;
     }
 
-    private PaymentView paymentView(int storeId, long orderId) {
+    private PaymentView paymentView(int storeId, long orderId, boolean creating) {
         PaymentAccountView account = account(storeId);
         var attempt = jdbc.query("""
                 SELECT status,amount,transfer_reference,created_at,expires_at FROM payment_attempt
@@ -795,14 +885,31 @@ public class CheckoutService {
                 """, (rs, row) -> new Object[] {rs.getString(1), rs.getBigDecimal(2), rs.getString(3),
                         rs.getTimestamp(4).toInstant(), rs.getTimestamp(5).toInstant()},
                 storeId, orderId).stream().findFirst().orElse(null);
-        String paymentStatus = jdbc.queryForObject("SELECT payment_status FROM customer_order WHERE store_id=? AND order_id=?",
-                String.class, storeId, orderId);
-        return new PaymentView(orderId, paymentStatus, attempt == null ? null : (String) attempt[0],
-                account == null ? null : account.bankCode(), account == null ? null : account.accountNumber(),
-                account == null ? null : account.accountName(), attempt == null ? null : (BigDecimal) attempt[1],
-                attempt == null ? null : (String) attempt[2],
-                attempt == null ? null : "F12 " + attempt[2],
-                attempt == null ? null : (Instant) attempt[3], attempt == null ? null : (Instant) attempt[4]);
+        var order = storeOrder(storeId, orderId);
+        String status = attempt == null ? null : (String) attempt[0];
+        boolean online = ONLINE.equals(order.paymentMethod());
+        boolean show = "PENDING".equals(status) && "UNPAID".equals(order.paymentStatus())
+                && "PENDING_PAYMENT".equals(order.fulfillmentStatus()) && account != null
+                && ((!online && creating) || (online && sepay.accepts(storeId, account) && ((String) attempt[2]).startsWith(sepay.prefix())));
+        String reference = show ? (String) attempt[2] : null;
+        String qr = show && online ? "https://qr.sepay.vn/img?acc=" + account.accountNumber()
+                + "&bank=" + account.bankCode() + "&amount=" + order.totalAmount().toBigIntegerExact()
+                + "&des=" + reference : null;
+        return new PaymentView(orderId, order.paymentStatus(), status,
+                show ? account.bankCode() : null, show ? account.accountNumber() : null,
+                show ? account.accountName() : null, show ? (BigDecimal) attempt[1] : null,
+                reference, reference, attempt == null ? null : (Instant) attempt[3],
+                attempt == null ? null : (Instant) attempt[4], order.paymentMethod(), qr, order.fulfillmentStatus());
+    }
+
+    // Upgrade fixtures also read historical schemas predating V42.
+    private static String method(java.sql.ResultSet rs) throws java.sql.SQLException {
+        var metadata = rs.getMetaData();
+        for (int i = metadata.getColumnCount(); i > 0; i--) {
+            if ("payment_method".equalsIgnoreCase(metadata.getColumnLabel(i)))
+                return ONLINE.equals(rs.getString(i)) ? ONLINE : PICKUP;
+        }
+        return PICKUP;
     }
 
     private OrderView customerOrder(int storeId, int customerId, long orderId) {
@@ -815,12 +922,11 @@ public class CheckoutService {
 
     private OrderView orderView(String where, Object... args) {
         var order = jdbc.query("""
-                SELECT order_id,fulfillment_status,payment_status,currency,subtotal,savings,total_amount,
-                    paid_amount,created_at,expires_at,version
+                SELECT *
                 FROM customer_order WHERE """ + " " + where,
-                (rs, row) -> new OrderView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8),
-                        rs.getTimestamp(9).toInstant(), rs.getTimestamp(10).toInstant(), rs.getLong(11), List.of()),
+                (rs, row) -> new OrderView(rs.getLong("order_id"), rs.getString("fulfillment_status"), rs.getString("payment_status"), rs.getString("currency"),
+                        rs.getBigDecimal("subtotal"), rs.getBigDecimal("savings"), rs.getBigDecimal("total_amount"), rs.getBigDecimal("paid_amount"),
+                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant(), rs.getLong("version"), List.of(), method(rs)),
                 args).stream().findFirst().orElseThrow(() -> new ApiException(404, "Order not found"));
         List<OrderItem> items = jdbc.query("""
                 SELECT product_id,product_name,SUM(quantity) quantity,unit_price,
@@ -832,7 +938,7 @@ public class CheckoutService {
                 args[args.length - 1]);
         return new OrderView(order.orderId(), order.fulfillmentStatus(), order.paymentStatus(), order.currency(),
                 order.subtotal(), order.savings(), order.totalAmount(), order.paidAmount(), order.createdAt(),
-                order.expiresAt(), order.version(), items);
+                order.expiresAt(), order.version(), items, order.paymentMethod());
     }
 
     private List<OrderSummary> orderSummaries(String filter, Object... args) {
@@ -844,12 +950,12 @@ public class CheckoutService {
         all[queryArgs.length] = size;
         all[queryArgs.length + 1] = Math.multiplyExact(page, size);
         return jdbc.query("""
-                SELECT order_id,fulfillment_status,payment_status,total_amount,created_at,expires_at,version
+                SELECT *
                 FROM customer_order WHERE""" + " " + filter
                 + " ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?",
-                (rs, row) -> new OrderSummary(rs.getLong(1), rs.getString(2), rs.getString(3),
-                        rs.getBigDecimal(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6).toInstant(),
-                        rs.getLong(7)), all);
+                (rs, row) -> new OrderSummary(rs.getLong("order_id"), rs.getString("fulfillment_status"), rs.getString("payment_status"),
+                        rs.getBigDecimal("total_amount"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant(),
+                        rs.getLong("version"), method(rs)), all);
     }
 
     private QuoteView quote(int storeId, int customerId, long quoteId) {

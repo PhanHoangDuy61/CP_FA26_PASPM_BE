@@ -9836,11 +9836,23 @@
         "tags": [
           "se-pay-webhook-controller"
         ],
-        "summary": "SePay webhook (disabled until account contract is verified)",
+        "summary": "Receive signed SePay transfer",
         "operationId": "receiveSepayWebhook",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Authentication required / invalid"
@@ -9862,6 +9874,55 @@
           },
           "400": {
             "description": "Invalid request / verification"
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-SePay-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-SePay-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "gateway": {
+                    "type": "string"
+                  },
+                  "accountNumber": {
+                    "type": "string"
+                  },
+                  "transferAmount": {
+                    "type": "integer"
+                  },
+                  "transferType": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -9978,6 +10039,52 @@
           },
           "400": {
             "description": "Invalid request / verification"
+          }
+        }
+      }
+    },
+    "/api/storefront/{storeSlug}/checkout/payment-methods": {
+      "get": {
+        "operationId": "listCheckoutPaymentMethods",
+        "tags": [
+          "customer-checkout-controller"
+        ],
+        "parameters": [
+          {
+            "name": "storeSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "PAY_AT_PICKUP",
+                      "SEPAY_TRANSFER"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Store not found"
           }
         }
       }
@@ -10131,7 +10238,7 @@
         "tags": [
           "customer-checkout-controller"
         ],
-        "summary": "Bank transfer attempts are disabled",
+        "summary": "Create or reuse SePay transfer",
         "operationId": "createCustomerPaymentAttempt",
         "parameters": [
           {
@@ -10167,11 +10274,31 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["error", "code"],
+                  "required": [
+                    "error",
+                    "code"
+                  ],
                   "properties": {
-                    "error": { "type": "string" },
-                    "code": { "type": "string", "enum": ["SEPAY_DISABLED"] }
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SEPAY_DISABLED"
+                      ]
+                    }
                   }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentView"
                 }
               }
             }
@@ -10588,7 +10715,7 @@
         "tags": [
           "customer-checkout-controller"
         ],
-        "summary": "Read pickup payment status",
+        "summary": "Read order payment and active transfer instructions",
         "operationId": "getCustomerOrderPayment",
         "parameters": [
           {
@@ -10613,7 +10740,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentView"
                 }
@@ -17254,6 +17381,13 @@
           "quoteId": {
             "type": "integer",
             "format": "int64"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "PAY_AT_PICKUP",
+              "SEPAY_TRANSFER"
+            ]
           }
         },
         "required": [
@@ -17330,6 +17464,13 @@
             "items": {
               "$ref": "#/components/schemas/OrderItem"
             }
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "PAY_AT_PICKUP",
+              "SEPAY_TRANSFER"
+            ]
           }
         }
       },
@@ -17344,33 +17485,75 @@
             "type": "string"
           },
           "attemptStatus": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "bankCode": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "accountNumber": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "accountName": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "amount": {
-            "type": ["number", "null"]
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "transferReference": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "transferDescription": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdAt": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "expiresAt": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "PAY_AT_PICKUP",
+              "SEPAY_TRANSFER"
+            ]
+          },
+          "qrUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "fulfillmentStatus": {
+            "type": "string"
           }
         }
       },
@@ -17493,6 +17676,13 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "PAY_AT_PICKUP",
+              "SEPAY_TRANSFER"
+            ]
           }
         }
       },

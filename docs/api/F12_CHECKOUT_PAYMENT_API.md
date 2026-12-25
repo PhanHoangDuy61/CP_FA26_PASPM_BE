@@ -20,18 +20,18 @@ Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout
 | `GET /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `page` (0), `pageSize` (20, 1–100) | 200 `OrderSummary[]` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}` | END_CUSTOMER | — | 200 `OrderView` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` | END_CUSTOMER | — | 200 `PaymentView` |
-| `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 503 `SEPAY_DISABLED` |
+| `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `PaymentView` or 503 `SEPAY_DISABLED` |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/cancel` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `OrderView`; only an unexpired, unpaid `PENDING_PAYMENT` order can be cancelled |
 
 Customer order history returns a bare array sorted newest first. It contains `orderId`, `createdAt`, `expiresAt`, `fulfillmentStatus`, `paymentStatus`, `totalAmount` and `version`. An empty page is `[]`. For recorded Product names, quantities, prices and discounts, read the scoped order detail. Unknown, foreign-customer and foreign-Store orders return 404.
 
 `CheckoutQuote` includes `quoteId`, `cartVersion`, `currency`, `quotedAt`, `expiresAt`, `items`, `subtotal`, `savings`, and `totalAmount`. Each item carries `productId`, display name, quantity, standard `unitPrice`, total `discountAmount`, and discounted `lineTotal`. The line discount combines applicable Product and Bundle discounts. There are no separate discount breakdown fields. Cost, batch IDs, stock quantities and internal promotion evidence are not exposed.
 
-`CreateOrderRequest` accepts only `quoteId`. The backend verifies quote ownership, expiry and cart version; locks and re-reads current cart, prices, promotions and sellable batches; then compares each recalculated line and the total with the accepted quote. A change to the quoted price or discount returns `409 CHECKOUT_QUOTE_STALE` with no order. The client must request a new quote and obtain customer confirmation. Insufficient stock returns `409 INSUFFICIENT_SELLABLE_STOCK`. Batches are held FEFO: earliest `expiryDate` first, then oldest receipt, then lowest batch ID; batches without an expiry date go last; expired and `BLOCKED` batches are never held ([DEC-20261219-02](../decisions/2026-12-19/DEC-20261219-02-fefo-allocation.md)).
+`CreateOrderRequest` accepts `quoteId` and optional `paymentMethod`. The backend verifies quote ownership, expiry and cart version; locks and re-reads current cart, prices, promotions and sellable batches; then compares each recalculated line and the total with the accepted quote. A change to the quoted price or discount returns `409 CHECKOUT_QUOTE_STALE` with no order. The client must request a new quote and obtain customer confirmation. Insufficient stock returns `409 INSUFFICIENT_SELLABLE_STOCK`. Batches are held FEFO: earliest `expiryDate` first, then oldest receipt, then lowest batch ID; batches without an expiry date go last; expired and `BLOCKED` batches are never held ([DEC-20261219-02](../decisions/2026-12-19/DEC-20261219-02-fefo-allocation.md)).
 
 The order copies the accepted product, standard price, discount, actual line total, cost snapshot and display labels. It does not derive a price from a client-supplied amount. Zero-total orders are rejected with `409 ZERO_TOTAL_NOT_PAYABLE`; F12 does not create unpaid-for orders.
 
-The payment-attempt endpoint returns `503 SEPAY_DISABLED` even for an expired order and leaves its state unchanged. Reading the order's payment status via `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` processes an expired hold. Attempting to complete an expired pickup returns `409 ORDER_STATUS_CONFLICT`.
+When disabled, the payment-attempt endpoint returns `503 SEPAY_DISABLED` even for an expired order and leaves its state unchanged. Reading the order's payment status via `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` processes an expired hold. Attempting to complete an expired pickup returns `409 ORDER_STATUS_CONFLICT`.
 
 `PaymentView` returns the order ID and payment status. Transfer and payment attempt fields are null during pickup payment.
 
@@ -74,14 +74,14 @@ Reconciliation is audit-only. Resolving a webhook event records the operator, ti
 
 ## SePay webhook
 
-`POST /api/webhooks/sepay` does not use a customer JWT. It is fail-closed until the actual SePay account's payload, authentication scheme and response contract have been verified and configured. No provider payload/header format is assumed by this contract:
+`POST /api/webhooks/sepay` does not use a customer JWT. It is fail-closed until the actual SePay account's payload, authentication scheme and response contract have been verified and configured. The configured JSON and HMAC contract is specified below.
 
-- HMAC-SHA256 is preferred when the supplied SePay account supports it; otherwise use the strongest authentication that account supports. Configure secrets through environment variables only and compare credentials in constant time.
+- This adapter requires HMAC-SHA256. Configure secrets through environment variables only and compare credentials in constant time.
 - If provider authentication or a verified adapter contract is not configured, the endpoint fails closed with 503. Authentication failures are rejected and never persisted as successful events. Secrets and raw webhook bodies are never logged.
 
 The adapter records a durable event before acknowledging it. Provider transaction IDs are unique. A repeated callback returns the original accepted result and cannot consume inventory twice. Processing is a bounded database transaction with no outbound provider call.
 
-Historical transfer flow (disabled on the public checkout API): automatic payment confirmation requires all of: incoming transfer; exact Store receiving account; exact attempt reference; exact amount; `PENDING_PAYMENT` order; active 15-minute reservation; and a previously unused provider transaction ID. An exact match changes the attempt to `PAID`, the order payment state to `PAID`, order status to `CONFIRMED`, and the reservation to `CONSUMED`, while deducting its held batch allocations once.
+Configured transfer flow: automatic payment confirmation requires all of: incoming transfer; exact Store receiving account; exact attempt reference; exact amount; `PENDING_PAYMENT` order; active 15-minute reservation; and a previously unused provider transaction ID. An exact match changes the attempt to `PAID`, the order payment state to `PAID`, order status to `CONFIRMED`, and the reservation to `CONSUMED`, while deducting its held batch allocations once.
 
 Wrong account, outgoing transfer, wrong/missing reference, short/overpayment, multiple transfers and callbacks received after the reservation expires become `MANUAL_REVIEW`. They do not set PAID and do not deduct inventory. A payment received after expiry remains a manual case even if its provider transaction timestamp is earlier.
 
@@ -115,7 +115,7 @@ stateDiagram-v2
   state "Payment attempt" as A {
     [*] --> PENDING
     PENDING --> PAID: exact incoming match
-    PENDING --> SUPERSEDED: new idempotent retry key
+    PENDING --> PENDING: reuse existing attempt
     PENDING --> EXPIRED: order/reservation expires
     PENDING --> MANUAL_REVIEW: transfer mismatch
   }
@@ -152,6 +152,24 @@ Do not log account numbers, webhook contents, HMAC/API keys, customer details, Q
 
 Từ DEC-20261219-01, Store Admin chuyển đơn chưa thanh toán qua `PENDING_PAYMENT → PREPARING → READY`, rồi gửi `{"status":"COMPLETED","expectedVersion":<version hiện tại>}` cho đơn `READY/UNPAID`. Không còn được chuyển thẳng `PENDING_PAYMENT → COMPLETED` (409 `ORDER_STATUS_CONFLICT`). Backend trừ tồn từ các lô giữ theo FIFO, ghi `PAID/COMPLETED` và tạo giao dịch F04 trong cùng transaction. Hết hạn, thiếu tồn hoặc có lịch sử yêu cầu chuyển khoản cần đối soát thì trả 409. Gửi lại cùng key không ghi nhận lần hai. Đơn đã thanh toán theo luồng cũ tiếp tục theo các trạng thái giao hàng hiện có.
 
-API tạo payment attempt trả 503 `SEPAY_DISABLED`. API đọc thanh toán trả trạng thái và để null các trường chuyển khoản. Webhook tiếp tục trả 503.
+Khi tắt SePay, API tạo payment attempt trả 503 `SEPAY_DISABLED`. API đọc thanh toán trả trạng thái và để null các trường chuyển khoản. Webhook tiếp tục trả 503.
 
 FEFO áp dụng khi giữ tồn cho đơn mới (DEC-20261219-02, thay FIFO của DEC-20261208-01): hạn dùng sớm nhất trước, rồi `received_at`, rồi `batch_id`; lô không có hạn dùng xếp sau mọi lô có hạn; lô hết hạn hoặc `BLOCKED` không bao giờ được giữ. Đơn còn hiệu lực từ trước thời điểm deploy tiếp tục dùng allocation đã giữ. Thời hạn giữ tồn tối đa 15 phút và có thể ngắn hơn nếu chạm hạn lô, nhưng chỉ áp dụng khi đơn còn `PENDING_PAYMENT`. Khi Store Admin chuyển đơn chưa thanh toán sang `PREPARING`, tồn giữ được giữ đến khi đơn `COMPLETED` hoặc `CANCELLED`.
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
+
+## SePay checkout
+
+END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER"} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
+
+POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.
+
+### Deployment
+
+Use a separate QA Store, database and webhook secret for TEST. Simulated transfers change inventory and can lead to F04 sales. Never scan a test QR with a banking app. Configure the Store account via PUT /api/store/payments/sepay/account. Set SEPAY_ENABLED=true, SEPAY_MODE=TEST, SEPAY_PAYMENT_PREFIX=PS and SEPAY_WEBHOOK_SECRET in the backend environment. SEPAY_ACCOUNTS is a comma-separated list of storeId:BANK_CODE:accountNumber:gateway entries, e.g. 42:MB:0000000000:MBBank. Use the exact gateway from the provider and uppercase QR bank code. Each receiving account belongs to one Store. Keep mappings stable until outstanding payments finish. Changing the bank account during an active attempt returns 409 PAYMENT_ACCOUNT_BUSY.
+
+Configure SePay JSON incoming transfers to HTTPS POST /api/webhooks/sepay. Configure code prefix PS followed by 17 alphanumeric characters. Enable non-2xx retries. HMAC-SHA256 signs ASCII X-SePay-Timestamp, a dot and raw body bytes. X-SePay-Signature uses sha256=hex. Reject timestamps outside ±300 seconds or invalid signatures with 401. Disabled or incomplete configuration returns 503. Acknowledge committed events including manual review and duplicates with HTTP 200 and {"success":true}. Match id, gateway, accountNumber, code, transferType and transferAmount. Unmatched accounts go to system reconciliation. No automated refund.
+
+QA checklist: simulate exact payment, retry same id, new id for paid order, wrong amount, wrong Store, stale signature, late payment, cancellation race, pickup regression and single F04 at completion. Verify https://docs.sepay.vn/tich-hop-webhooks.html and https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc with the account owner before LIVE.

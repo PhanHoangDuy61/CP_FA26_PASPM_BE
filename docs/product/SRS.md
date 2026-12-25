@@ -484,3 +484,7 @@ The approved [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-stor
 ### Phase 6 Campaign Analytics
 
 [DEC-20261205-02](../decisions/2026-12-05/DEC-20261205-02-phase6-campaign-analytics.md) adds Store revenue during verified active periods, completed paid order count and persisted recommendation interactions to F11. Store Admin and Merchandiser view their own campaigns, including operational campaigns without an Analysis. Preserve the distinction between incomplete data, actual revenue, simulated comparison and click intent.
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.

@@ -68,3 +68,5 @@ Bản ghi implementation 01 được tổng hợp từ source và bằng chứng
 
 - [2026-12-19 — Store Admin-only order status; FEFO allocation](2026-12-19/README.md)
 - [2026-12-08 — Layout sections and basic checkout](2026-12-08/README.md)
+
+[2026-12-25 — F12 SePay](2026-12-25/README.md)

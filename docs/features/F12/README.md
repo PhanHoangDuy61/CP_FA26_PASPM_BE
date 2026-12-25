@@ -38,3 +38,7 @@ Account credentials, bank/account type, sandbox/live webhook schema, webhook aut
 ## Trạng thái đơn do Store Admin điều khiển
 
 Áp dụng [DEC-20261219-01](../../decisions/2026-12-19/DEC-20261219-01-order-status-store-admin.md). Chỉ Store Admin được đổi trạng thái đơn; Merchandiser chỉ xem. Đơn chưa thanh toán đi `PENDING_PAYMENT → PREPARING → READY → COMPLETED`, và Store Admin được hủy ở ba trạng thái đầu. `COMPLETED` thu tiền, trừ đúng các lô đã giữ và tạo một giao dịch F04 trong cùng transaction. Đơn đã thanh toán online giữ luồng `CONFIRMED → PREPARING → READY → COMPLETED`. Chuyển trạng thái khác trả 409 `ORDER_STATUS_CONFLICT`. Bảng đầy đủ nằm trong [API contract](../../api/F12_CHECKOUT_PAYMENT_API.md#order-state-machine-store-admin).
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
