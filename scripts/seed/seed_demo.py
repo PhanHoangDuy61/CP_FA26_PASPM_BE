@@ -283,9 +283,10 @@ def ensure_customer():
             raise
         request_otp(CUSTOMER_EMAIL, "SELF_REGISTER")  # pending account from an interrupted run
     otp = otp_from_mailpit(CUSTOMER_EMAIL, "SELF_REGISTER", started)
-    api("POST", "/api/auth/otp/verify", body={"email": CUSTOMER_EMAIL, "otp": otp})
+    verified = api("POST", "/api/auth/otp/verify", body={"email": CUSTOMER_EMAIL, "otp": otp})
     api("POST", "/api/auth/register/complete",
-        body={"name": CUSTOMER_NAME, "email": CUSTOMER_EMAIL, "password": ACCOUNT_PASSWORD})
+        body={"name": CUSTOMER_NAME, "email": CUSTOMER_EMAIL, "password": ACCOUNT_PASSWORD,
+              "verificationToken": verified["verificationToken"]})
     if not login(CUSTOMER_EMAIL, ACCOUNT_PASSWORD):
         sys.exit("ERROR: customer cannot log in after registration")
     summary["END_CUSTOMER"] = "created through self-registration and OTP"

@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 
@@ -27,6 +29,9 @@ import vn.edu.fpt.paspm.user.UserRepository;
 
 @Service
 public class OtpService {
+    private static final String REGISTRATION_PROOF = "REGISTRATION_PROOF";
+    private static final Duration REGISTRATION_PROOF_TTL = Duration.ofMinutes(15);
+
     private final UserRepository userRepository;
     private final VerificationChallengeRepository challenges;
     private final JavaMailSender mail;
@@ -80,7 +85,7 @@ public class OtpService {
     @Transactional
     public void request(String email, String purpose, String ip) {
         limits.hit("otp-ip:" + ip, 20, 3600);
-        limits.hit("otp-email:" + UserRepository.email(email), 5, 3600);
+        limitCodesPerEmail(email);
 
         var candidate = userRepository.findByEmail(email);
         if (candidate.isEmpty()) {
@@ -111,6 +116,16 @@ public class OtpService {
         issue(user, user.purpose());
     }
 
+    /** A further code for the same account counts towards the hourly e-mail limit of the resend endpoint. */
+    public void reissue(User user) {
+        limitCodesPerEmail(user.email());
+        issue(user);
+    }
+
+    private void limitCodesPerEmail(String email) {
+        limits.hit("otp-email:" + UserRepository.email(email), 5, 3600);
+    }
+
     private boolean isCooldownActive(int userId, String purpose, Instant now) {
         return challenges.findMetadata(userId)
                 .filter(challenge -> purpose.equals(challenge.purpose()))
@@ -121,7 +136,7 @@ public class OtpService {
     private void issue(User user, String purpose) {
         Instant now = Instant.now();
         if (isCooldownActive(user.id(), purpose, now)) {
-            throw new ApiException(429, "Wait before requesting another OTP");
+            throw new ApiException(429, "Wait before requesting another OTP", "OTP_COOLDOWN");
         }
 
         String oldHash = challenges.findMetadata(user.id())
@@ -161,8 +176,12 @@ public class OtpService {
         }
     }
 
+    /**
+     * @return for an e-mail self-registration, the single-use proof that {@link #redeemRegistrationProof} requires;
+     *         otherwise {@code null}
+     */
     @Transactional(noRollbackFor = ApiException.class)
-    public void verify(String email, String code, String purpose, String newPassword, String ip) {
+    public String verify(String email, String code, String purpose, String newPassword, String ip) {
         limits.hit("verify-ip:" + ip, 30, 900);
 
         User user = userRepository.findByEmail(email)
@@ -202,14 +221,39 @@ public class OtpService {
             passwordHash = auth.encodePassword(newPassword);
         }
 
+        if (emailOnlyRegistration) {
+            byte[] bytes = new byte[32];
+            random.nextBytes(bytes);
+            String proof = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+            Instant now = Instant.now();
+            challenges.consumeForProof(user.id(), hash(user.id(), REGISTRATION_PROOF, proof), now.plus(REGISTRATION_PROOF_TTL));
+            userRepository.markEmailVerified(user.id(), now);
+            return proof;
+        }
+
         challenges.consume(user.id());
         if ("PASSWORD_RESET".equals(purpose)) {
             userRepository.updatePassword(user.id(), passwordHash);
             sessions.revokeUserSessions(user.id());
-        } else if (emailOnlyRegistration) {
-            userRepository.markEmailVerified(user.id(), Instant.now());
         } else {
             userRepository.activate(user.id(), Instant.now(), passwordHash);
         }
+        return null;
+    }
+
+    /** Uses up the proof of a verified self-registration. The caller holds the lock of the user row. */
+    public boolean redeemRegistrationProof(int userId, String proof) {
+        var challenge = challenges.lockByUserId(userId).orElse(null);
+        if (challenge == null
+                || !"SELF_REGISTER".equals(challenge.purpose())
+                || !challenge.consumed()
+                || !challenge.expiresAt().isAfter(Instant.now())
+                || !MessageDigest.isEqual(
+                        hash(userId, REGISTRATION_PROOF, proof).getBytes(StandardCharsets.UTF_8),
+                        challenge.codeHash().getBytes(StandardCharsets.UTF_8))) {
+            return false;
+        }
+        challenges.delete(userId);
+        return true;
     }
 }

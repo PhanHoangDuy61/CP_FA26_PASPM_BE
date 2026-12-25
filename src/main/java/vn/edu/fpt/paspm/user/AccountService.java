@@ -1,6 +1,8 @@
 package vn.edu.fpt.paspm.user;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.edu.fpt.paspm.auth.AuthService;
@@ -49,41 +51,71 @@ public class AccountService {
         return user.view();
     }
 
-    @Transactional
+    /**
+     * Starts a self-registration, or starts an unfinished one again (DEC-20261225-01).
+     *
+     * <p>READ_COMMITTED: after waiting for the row lock, the cooldown check must see the code that a parallel
+     * request has just committed. MySQL's default isolation would still show the older one.
+     *
+     * @return false when the e-mail belongs to an account that this flow must not touch
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean requestRegistration(String email, String ip) {
         limits.hit("register:" + ip, 10, 3600);
         var existing = userRepository.findByEmail(email);
-        if (existing.isPresent()) {
+        if (existing.isEmpty()) {
+            try {
+                otp.issue(userRepository.createPendingUser(null, email, "END_CUSTOMER", null, null, "SELF_REGISTER"));
+                return true;
+            } catch (DuplicateKeyException e) {
+                // A parallel request created the row first; continue with that row.
+                existing = userRepository.findByEmail(email);
+            }
+        }
+        if (existing.isEmpty() || !isUnfinishedRegistration(existing.get())) {
             return false;
         }
 
-        User user = userRepository.createPendingUser(
-                null,
-                email,
-                "END_CUSTOMER",
-                null,
-                null,
-                "SELF_REGISTER"
-        );
-        otp.issue(user);
+        User user = userRepository.lockById(existing.get().id());
+        if (!isUnfinishedRegistration(user)) {
+            return false; // finished or changed while this request waited for the lock
+        }
+
+        // The e-mail must be proved again, even when an earlier code was already accepted.
+        userRepository.clearEmailVerified(user.id());
+        otp.reissue(user);
         return true;
+    }
+
+    private boolean isUnfinishedRegistration(User user) {
+        return "PENDING_VERIFICATION".equals(user.status())
+                && "SELF_REGISTER".equals(user.purpose())
+                && user.name() == null
+                && user.passwordHash() == null
+                && !userRepository.hasExternalIdentity(user.id());
     }
 
     @Transactional
     public void completeRegistration(Registration request) {
         auth.validatePasswordLength(request.password());
         User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new ApiException(400, "Email must be verified before completing registration"));
+                .orElseThrow(AccountService::verificationRequired);
         user = userRepository.lockById(user.id());
         if (!"PENDING_VERIFICATION".equals(user.status())
                 || !"SELF_REGISTER".equals(user.purpose())
                 || user.verifiedAt() == null
                 || user.name() != null
-                || user.passwordHash() != null) {
-            throw new ApiException(400, "Email must be verified before completing registration");
+                || user.passwordHash() != null
+                || !otp.redeemRegistrationProof(user.id(), request.verificationToken())) {
+            throw verificationRequired();
         }
 
         userRepository.completeRegistration(user.id(), request.name().trim(), auth.encodePassword(request.password()));
+    }
+
+    /** One answer for every reason: the client asks for a new code. */
+    private static ApiException verificationRequired() {
+        return new ApiException(400, "Email must be verified before completing registration", "VERIFICATION_REQUIRED");
     }
 
     @Transactional

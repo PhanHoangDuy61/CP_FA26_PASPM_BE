@@ -146,19 +146,13 @@ public class AuthController {
 
     @Operation(
             summary = "Yêu cầu OTP đăng ký",
-            description = "Chỉ nhập email để tạo tài khoản END_CUSTOMER đang chờ xác minh và gửi OTP qua SMTP. Trả 202 nếu email mới, 409 nếu email đã tồn tại; điều này tiết lộ trạng thái đăng ký của email.",
+            description = "Chỉ nhập email để tạo tài khoản END_CUSTOMER đang chờ xác minh và gửi OTP qua SMTP. Trả 202 nếu email mới hoặc đăng ký bằng email chưa hoàn tất: dùng lại tài khoản đang chờ, gửi mã mới, mã cũ hết hiệu lực và email phải xác minh lại. Trả 409 nếu email thuộc tài khoản khác (đã kích hoạt, bị khóa, được mời hoặc Google); điều này tiết lộ trạng thái đăng ký của email. Trả 429 với code OTP_COOLDOWN nếu mã vừa được gửi, 429 không có code nếu vượt giới hạn số lần.",
             security = {})
     @PostMapping("/register")
     public ResponseEntity<Map<String, String>> register(
             @Valid @RequestBody EmailRequest request,
             HttpServletRequest servletRequest) {
-        try {
-            boolean created = accounts.requestRegistration(request.email(), servletRequest.getRemoteAddr());
-            if (!created) {
-                return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body(Map.of("error", "Email already exists"));
-            }
-        } catch (org.springframework.dao.DuplicateKeyException ignored) {
+        if (!accounts.requestRegistration(request.email(), servletRequest.getRemoteAddr())) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", "Email already exists"));
         }
@@ -168,7 +162,7 @@ public class AuthController {
 
     @Operation(
             summary = "Hoàn tất đăng ký email",
-            description = "Chỉ gọi sau POST /api/auth/otp/verify thành công. Gửi cùng email, tên và mật khẩu; mật khẩu cần ít nhất 12 ký tự, có chữ hoa, chữ thường và số.",
+            description = "Chỉ gọi sau POST /api/auth/otp/verify thành công. Gửi cùng email, tên, mật khẩu và verificationToken nhận từ bước xác minh. Token dùng một lần, hết hạn sau 15 phút và bị hủy khi yêu cầu mã mới; token thiếu hoặc không hợp lệ trả 400, không hợp lệ kèm code VERIFICATION_REQUIRED; mật khẩu cần ít nhất 12 ký tự, có chữ hoa, chữ thường và số.",
             security = {})
     @PostMapping("/register/complete")
     public Map<String, String> completeRegistration(@Valid @RequestBody Registration request) {
@@ -247,12 +241,14 @@ public class AuthController {
 
     @Operation(
             summary = "Xác minh OTP",
-            description = "Xác minh OTP 6 chữ số. Đăng ký email tiếp tục bằng POST /api/auth/register/complete; tài khoản được mời tiếp tục bằng POST /api/auth/activate.",
+            description = "Xác minh OTP 6 chữ số. Đăng ký email nhận thêm verificationToken (dùng một lần, 15 phút) và tiếp tục bằng POST /api/auth/register/complete; tài khoản được mời tiếp tục bằng POST /api/auth/activate.",
             security = {})
     @PostMapping("/otp/verify")
     public Map<String, String> verify(@Valid @RequestBody Verify request, HttpServletRequest servletRequest) {
-        otp.verify(request.email(), request.otp(), "SELF_REGISTER", null, servletRequest.getRemoteAddr());
-        return Map.of("message", "Account verified");
+        String proof = otp.verify(request.email(), request.otp(), "SELF_REGISTER", null, servletRequest.getRemoteAddr());
+        return proof == null
+                ? Map.of("message", "Account verified")
+                : Map.of("message", "Account verified", "verificationToken", proof);
     }
 
     @Operation(

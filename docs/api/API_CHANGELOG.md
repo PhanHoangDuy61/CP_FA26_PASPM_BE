@@ -1,5 +1,17 @@
 # API Changelog
 
+## 2026-12-25 — F01 registration requires proof of verification
+
+- **Breaking:** `POST /api/auth/register/complete` has the new required field `verificationToken`. A token that is not accepted answers 400 with `code: "VERIFICATION_REQUIRED"`.
+- Additive: `POST /api/auth/otp/verify` returns `verificationToken` for an email registration (single use, 15 minutes, cancelled by a new code).
+- Release the backend first and the frontend directly after it. No migration; OpenAPI stays **147 paths / 183 operations** (`Registration` schema and two descriptions). See [F01](F01_AUTH_USER_API.md) and [DEC-20261225-02](../decisions/2026-12-25/DEC-20261225-02-registration-verification-token.md).
+
+## 2026-12-25 — F01 unfinished registration can be started again (REG-01)
+
+- `POST /api/auth/register` answers 202 instead of 409 for an unfinished email registration: same account, new code, the old code is refused, and an email that was already verified must be verified again. ACTIVE, INACTIVE, ADMIN_INVITE and Google accounts still answer 409.
+- Additive: the 429 of the code cooldown (`register`, `otp/request`, `otp/resend`) carries `code: "OTP_COOLDOWN"`; the attempt limits stay without `code`.
+- No route or request change, no migration; OpenAPI stays **147 paths / 183 operations** (the `register` description now states the rule). See [F01](F01_AUTH_USER_API.md) and [DEC-20261225-01](../decisions/2026-12-25/DEC-20261225-01-resume-unfinished-registration.md).
+
 ## 2026-12-19 — F12 FEFO batch allocation
 
 - Checkout holds and pickup/online settlement consume batches FEFO: earliest expiry date, then `received_at`, then batch ID; batches without an expiry date last; expired and `BLOCKED` batches never. Supersedes the FIFO order of DEC-20261208-01.
