@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 GROUPS = {
-    "backend": ["AuthIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "CatalogIntegrationTest", "StorefrontIntegrationTest",
+    "backend": ["AuthIntegrationTest", "RegistrationResumeIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "CatalogIntegrationTest", "StorefrontIntegrationTest",
                 "LegacyPreflightTest", "MiningInputTest", "FrozenEvidenceReaderTest", "RecommendationRulesTest",
                 "TransactionEvidenceTest", "DatabaseTransactionSourceTest", "TransactionImportIntegrationTest",
                 "TransactionImportSchemaTest", "TransactionCsvParserTest", "TransactionOrderValidatorTest",
@@ -24,7 +24,7 @@ GROUPS = {
                 "PromotionPricingTest", "CampaignPromotionServiceTest", "CartIntegrationTest", "OrderStatusTransitionIntegrationTest", "FefoAllocationIntegrationTest", "CheckoutDemoSettlementGuardTest", "DashboardIntegrationTest", "CampaignTimelineTest", "CampaignRevenueTest",
                 "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest", "CampaignSourceRunV35MigrationTest", "StorefrontInteractionMigrationTest",
                 "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
-    "mysql": ["SessionMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
+    "mysql": ["SessionMySqlIntegrationTest", "RegistrationResumeMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
               "RecommendationMigrationTest", "TransactionImportMySqlIntegrationTest",
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest",

@@ -80,7 +80,7 @@ public class OtpService {
     @Transactional
     public void request(String email, String purpose, String ip) {
         limits.hit("otp-ip:" + ip, 20, 3600);
-        limits.hit("otp-email:" + UserRepository.email(email), 5, 3600);
+        limitCodesPerEmail(email);
 
         var candidate = userRepository.findByEmail(email);
         if (candidate.isEmpty()) {
@@ -111,6 +111,16 @@ public class OtpService {
         issue(user, user.purpose());
     }
 
+    /** A further code for the same account counts towards the hourly e-mail limit of the resend endpoint. */
+    public void reissue(User user) {
+        limitCodesPerEmail(user.email());
+        issue(user);
+    }
+
+    private void limitCodesPerEmail(String email) {
+        limits.hit("otp-email:" + UserRepository.email(email), 5, 3600);
+    }
+
     private boolean isCooldownActive(int userId, String purpose, Instant now) {
         return challenges.findMetadata(userId)
                 .filter(challenge -> purpose.equals(challenge.purpose()))
@@ -121,7 +131,7 @@ public class OtpService {
     private void issue(User user, String purpose) {
         Instant now = Instant.now();
         if (isCooldownActive(user.id(), purpose, now)) {
-            throw new ApiException(429, "Wait before requesting another OTP");
+            throw new ApiException(429, "Wait before requesting another OTP", "OTP_COOLDOWN");
         }
 
         String oldHash = challenges.findMetadata(user.id())

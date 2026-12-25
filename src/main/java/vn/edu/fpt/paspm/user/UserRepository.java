@@ -206,6 +206,14 @@ public class UserRepository {
         );
     }
 
+    public void clearEmailVerified(int id) {
+        jdbc.update("UPDATE app_user SET email_verified_at=NULL WHERE user_id=?", id);
+    }
+
+    public boolean hasExternalIdentity(int id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM external_identity WHERE user_id=?", Integer.class, id) > 0;
+    }
+
     public void completeRegistration(int id, String name, String passwordHash) {
         jdbc.update(
                 "UPDATE app_user SET name=?,password_hash=?,status='ACTIVE',token_version=token_version+1 WHERE user_id=?",
