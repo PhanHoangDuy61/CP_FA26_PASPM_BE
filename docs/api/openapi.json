@@ -4402,7 +4402,7 @@
           "auth-controller"
         ],
         "summary": "Hoàn tất đăng ký email",
-        "description": "Chỉ gọi sau POST /api/auth/otp/verify thành công. Gửi cùng email, tên và mật khẩu; mật khẩu cần ít nhất 12 ký tự, có chữ hoa, chữ thường và số.",
+        "description": "Chỉ gọi sau POST /api/auth/otp/verify thành công. Gửi cùng email, tên, mật khẩu và verificationToken nhận từ bước xác minh. Token dùng một lần, hết hạn sau 15 phút và bị hủy khi yêu cầu mã mới; token thiếu hoặc không hợp lệ trả 400, không hợp lệ kèm code VERIFICATION_REQUIRED; mật khẩu cần ít nhất 12 ký tự, có chữ hoa, chữ thường và số.",
         "operationId": "completeRegistration",
         "requestBody": {
           "content": {
@@ -4670,7 +4670,7 @@
           "auth-controller"
         ],
         "summary": "Xác minh OTP",
-        "description": "Xác minh OTP 6 chữ số. Đăng ký email tiếp tục bằng POST /api/auth/register/complete; tài khoản được mời tiếp tục bằng POST /api/auth/activate.",
+        "description": "Xác minh OTP 6 chữ số. Đăng ký email nhận thêm verificationToken (dùng một lần, 15 phút) và tiếp tục bằng POST /api/auth/register/complete; tài khoản được mời tiếp tục bằng POST /api/auth/activate.",
         "operationId": "verify",
         "requestBody": {
           "content": {
@@ -14546,12 +14546,18 @@
             "maxLength": 72,
             "minLength": 12,
             "pattern": "(?s)(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).+"
+          },
+          "verificationToken": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
           }
         },
         "required": [
           "email",
           "name",
-          "password"
+          "password",
+          "verificationToken"
         ]
       },
       "Token": {

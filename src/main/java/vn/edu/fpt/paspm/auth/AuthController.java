@@ -162,7 +162,7 @@ public class AuthController {
 
     @Operation(
             summary = "Hoàn tất đăng ký email",
-            description = "Chỉ gọi sau POST /api/auth/otp/verify thành công. Gửi cùng email, tên và mật khẩu; mật khẩu cần ít nhất 12 ký tự, có chữ hoa, chữ thường và số.",
+            description = "Chỉ gọi sau POST /api/auth/otp/verify thành công. Gửi cùng email, tên, mật khẩu và verificationToken nhận từ bước xác minh. Token dùng một lần, hết hạn sau 15 phút và bị hủy khi yêu cầu mã mới; token thiếu hoặc không hợp lệ trả 400, không hợp lệ kèm code VERIFICATION_REQUIRED; mật khẩu cần ít nhất 12 ký tự, có chữ hoa, chữ thường và số.",
             security = {})
     @PostMapping("/register/complete")
     public Map<String, String> completeRegistration(@Valid @RequestBody Registration request) {
@@ -241,12 +241,14 @@ public class AuthController {
 
     @Operation(
             summary = "Xác minh OTP",
-            description = "Xác minh OTP 6 chữ số. Đăng ký email tiếp tục bằng POST /api/auth/register/complete; tài khoản được mời tiếp tục bằng POST /api/auth/activate.",
+            description = "Xác minh OTP 6 chữ số. Đăng ký email nhận thêm verificationToken (dùng một lần, 15 phút) và tiếp tục bằng POST /api/auth/register/complete; tài khoản được mời tiếp tục bằng POST /api/auth/activate.",
             security = {})
     @PostMapping("/otp/verify")
     public Map<String, String> verify(@Valid @RequestBody Verify request, HttpServletRequest servletRequest) {
-        otp.verify(request.email(), request.otp(), "SELF_REGISTER", null, servletRequest.getRemoteAddr());
-        return Map.of("message", "Account verified");
+        String proof = otp.verify(request.email(), request.otp(), "SELF_REGISTER", null, servletRequest.getRemoteAddr());
+        return proof == null
+                ? Map.of("message", "Account verified")
+                : Map.of("message", "Account verified", "verificationToken", proof);
     }
 
     @Operation(
