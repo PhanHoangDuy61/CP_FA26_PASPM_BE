@@ -374,3 +374,9 @@ The F11 service reconstructs half-open ACTIVE intervals from `campaign_history` 
 ### Thanh toán tại điểm nhận hàng
 
 DEC-20261208-01, DEC-20261219-02: F12 giữ tồn theo FEFO (expiry_date, rồi received_at, rồi batch_id; lô không có hạn xếp cuối), thay cho FIFO trước đây. Thao tác hoàn tất của Store Admin khóa đơn và phần giữ tồn, trừ số lượng trên lô, ghi thanh toán và tạo giao dịch F04 atomically. LayoutView cung cấp thêm projection sections/block/products, được tạo từ placement cùng zone và blockNo.
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
+
+Flyway V42 adds customer_order.payment_method and sepay_mode. NULL method retains legacy pickup behavior. Update ERD 12 for both columns.

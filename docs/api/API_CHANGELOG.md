@@ -450,3 +450,7 @@ Adds capacity policy GET/PUT, editable operational and Analysis campaign creatio
 
 - LayoutView adds grouped sections for both layouts.
 - Store Admin can complete an unpaid pickup order and settle held FIFO inventory atomically. New bank transfer attempts return 503.
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.

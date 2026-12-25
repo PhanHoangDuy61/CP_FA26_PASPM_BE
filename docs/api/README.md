@@ -67,3 +67,5 @@ The export at this checkpoint had **100 paths / 121 operations**. No route was a
 ## 2026-11-19 F04 Excel export update
 
 Branch `Khoi/feat/f04-excel-import-v26` (on `dev` `530651b`, PR to `dev`): **101 paths / 122 operations** — the 100 / 121 export plus `POST /api/transactions/imports/excel`. The path was taken from the runtime `/v3/api-docs` export (`-Dpaspm.test.export-openapi=true` on `TransactionExcelImportIntegrationTest`) and inserted into the checked-in file; a semantic comparison shows no other path, schema or server change.
+
+F12 SePay extension adds GET payment-methods. Current contract has 148 paths / 184 operations. Manual update pending runtime export.

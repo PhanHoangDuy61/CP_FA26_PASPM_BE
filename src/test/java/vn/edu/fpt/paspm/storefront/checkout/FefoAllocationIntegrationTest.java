@@ -40,6 +40,8 @@ import vn.edu.fpt.paspm.user.UserRepository;
         "spring.datasource.username=sa", "spring.datasource.password=", "spring.flyway.enabled=true",
         "paspm.jwt-secret=fefo-allocation-test-signing-key-at-least-thirty-two-bytes",
         "paspm.otp-secret=fefo-allocation-test-otp-key-with-at-least-thirty-two-bytes",
+        "SEPAY_ENABLED=true", "SEPAY_MODE=TEST", "SEPAY_PAYMENT_PREFIX=PS",
+        "SEPAY_WEBHOOK_SECRET=local-test-fixture", "SEPAY_ACCOUNTS=",
         "paspm.bootstrap-email=", "paspm.bootstrap-password="
 })
 @AutoConfigureMockMvc
@@ -223,6 +225,94 @@ class FefoAllocationIntegrationTest {
         assertEquals(1, remaining(late));
     }
 
+    @Autowired SePayConfig config;
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"exact", "under", "over", "late", "cancelled", "wrongBank", "wrongCode", "out"})
+    void signedSePayFlow(String scenario) throws Exception {
+        int early = batch(5, today.plusDays(1), daysAgo(1));
+        int late = batch(5, today.plusDays(9), daysAgo(4));
+        String customer = token("END_CUSTOMER", null);
+        String number = "999" + storeId;
+        org.springframework.test.util.ReflectionTestUtils.setField(config, "accounts", storeId + ":MB:" + number + ":MBBank");
+        checkout.putPaymentAccount(storeId, new CheckoutContracts.PaymentAccountRequest("MB", number, "QA"));
+        String authHeader = "Bearer " + customer;
+        mvc.perform(get(checkoutUrl()+"/payment-methods").header("Authorization", authHeader))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$[1]").value("SEPAY_TRANSFER"));
+        long quoteId = quote(customer, 3);
+        var order = json.readTree(mvc.perform(post(checkoutUrl()+"/orders").header("Authorization", authHeader)
+                .header("Idempotency-Key", "create").contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("quoteId", quoteId, "paymentMethod", "SEPAY_TRANSFER"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        long id = order.required("orderId").asLong();
+        String url = checkoutUrl()+"/orders/"+id;
+        mvc.perform(patch("/api/store/orders/"+id+"/status").header("Authorization", "Bearer "+admin)
+                .header("Idempotency-Key", "early").contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("expectedVersion", 0, "status", "PREPARING"))))
+                .andExpect(status().isConflict());
+        String code = null;
+        for (String key : List.of("attempt", "retry")) {
+            var payment = json.readTree(mvc.perform(post(url+"/payment-attempts").header("Authorization", authHeader)
+                    .header("Idempotency-Key", key)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            if (code != null) assertEquals(code, payment.required("transferReference").asText());
+            code = payment.required("transferReference").asText();
+            assertTrue(code.matches("PS0[A-F0-9]{16}"));
+            assertTrue(payment.required("qrUrl").asText().contains("&amount=30&des="+code));
+        }
+        if ("late".equals(scenario))
+            jdbc.update("UPDATE customer_order SET expires_at=? WHERE order_id=?", Timestamp.from(daysAgo(1)), id);
+        if ("cancelled".equals(scenario))
+            mvc.perform(post(url+"/cancel").header("Authorization", authHeader).header("Idempotency-Key", "cancel"))
+                    .andExpect(status().isOk());
+        long providerId = id * 10;
+        Map<String,Object> data = new LinkedHashMap<>(Map.of("id", providerId, "accountNumber", number,
+                "gateway", "wrongBank".equals(scenario) ? "Other" : "MBBank",
+                "code", "wrongCode".equals(scenario) ? "UNKNOWN" : code,
+                "transferType", "out".equals(scenario) ? "out" : "in",
+                "transferAmount", "under".equals(scenario) ? 29 : "over".equals(scenario) ? 31 : 30));
+        webhook(data, 0, true, 401);
+        webhook(data, 600, false, 401);
+        assertEquals(0, eventCount(providerId));
+        webhook(data, 0, false, 200);
+        webhook(data, 0, false, 200);
+        assertEquals(1, eventCount(providerId));
+        boolean paid = "exact".equals(scenario);
+        assertEquals(paid ? "PROCESSED" : "MANUAL_REVIEW", jdbc.queryForObject(
+                "SELECT status FROM sepay_webhook_event WHERE provider_transaction_id=?", String.class, "TEST-"+providerId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sales_transaction WHERE store_id=?", Integer.class, storeId));
+        var result = checkout.getStoreOrder(storeId, id);
+        assertEquals(paid, "PAID".equals(result.paymentStatus()));
+        if (paid) {
+            assertEquals("CONFIRMED", result.fulfillmentStatus());
+            data.put("id", providerId+1);
+            webhook(data, 0, false, 200);
+            assertEquals("MANUAL_REVIEW", jdbc.queryForObject(
+                    "SELECT status FROM sepay_webhook_event WHERE provider_transaction_id=?", String.class, "TEST-"+(providerId+1)));
+            complete(id, 1);
+        }
+        assertEquals(paid ? 2 : 5, remaining(early));
+        assertEquals(5, remaining(late));
+    }
+
+    private int eventCount(long id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM sepay_webhook_event WHERE provider_transaction_id=?",
+                Integer.class, "TEST-"+id);
+    }
+
+    private void webhook(Map<String,Object> data, int age, boolean invalid, int expected) throws Exception {
+        byte[] bytes = json.writeValueAsBytes(data);
+        String stamp = Long.toString(Instant.now().getEpochSecond()-age);
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec("local-test-fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.update((stamp+".").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        String sig = invalid ? "0".repeat(64) : java.util.HexFormat.of().formatHex(mac.doFinal(bytes));
+        var response = mvc.perform(post("/api/webhooks/sepay").contentType("application/json")
+                .header("X-SePay-Timestamp",stamp).header("X-SePay-Signature","sha256="+sig).content(bytes))
+                .andExpect(status().is(expected)).andReturn().getResponse();
+        if (expected == 200) assertTrue(json.readTree(response.getContentAsString()).required("success").asBoolean());
+    }
+
     private long order(String customer, int quantity) throws Exception {
         long quote = quote(customer, quantity);
         String body = mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + customer)
@@ -245,11 +335,15 @@ class FefoAllocationIntegrationTest {
     }
 
     private void complete(long orderId) throws Exception {
+        complete(orderId, 0);
+    }
+
+    private void complete(long orderId, int initialVersion) throws Exception {
         String[] steps = {"PREPARING", "READY", "COMPLETED"};
         for (int i = 0; i < steps.length; i++) {
             mvc.perform(patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + admin)
                             .header("Idempotency-Key", "fefo-" + steps[i]).contentType("application/json")
-                            .content("{\"expectedVersion\":" + i + ",\"status\":\"" + steps[i] + "\"}"))
+                            .content("{\"expectedVersion\":" + (initialVersion + i) + ",\"status\":\"" + steps[i] + "\"}"))
                     .andExpect(status().isOk());
         }
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sales_transaction WHERE store_id=? AND source_order_id=?",

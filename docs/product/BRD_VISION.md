@@ -256,3 +256,7 @@ Quantitative targets are **TBD**: no response-time, throughput or availability t
 - Backend repo `docs/decisions/**`, `docs/requirements/F03_WEIGHT_V2_REQUIREMENTS.md`, `docs/api/**`.
 - F09/F10 plan drafts v2 (2026-11-17).
 - Owner decisions recorded in project chats up to 2026-11-17.
+
+## F12 SePay · 2026-12-25
+
+Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.

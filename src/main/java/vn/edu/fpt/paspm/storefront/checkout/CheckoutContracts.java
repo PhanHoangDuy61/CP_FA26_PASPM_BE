@@ -17,7 +17,7 @@ public final class CheckoutContracts {
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record CreateOrderRequest(@NotNull @Positive
-            @JsonDeserialize(using = StrictLongDeserializer.class) Long quoteId) {}
+            @JsonDeserialize(using = StrictLongDeserializer.class) Long quoteId, String paymentMethod) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record OrderStatusRequest(@NotNull @PositiveOrZero
@@ -44,16 +44,17 @@ public final class CheckoutContracts {
     public record OrderItem(int productId, String name, int quantity, BigDecimal unitPrice,
             BigDecimal discountAmount, BigDecimal lineTotal) {}
     public record OrderSummary(long orderId, String fulfillmentStatus, String paymentStatus,
-            BigDecimal totalAmount, Instant createdAt, Instant expiresAt, long version) {}
+            BigDecimal totalAmount, Instant createdAt, Instant expiresAt, long version, String paymentMethod) {}
     public record OrderView(long orderId, String fulfillmentStatus, String paymentStatus,
             String currency, BigDecimal subtotal, BigDecimal savings, BigDecimal totalAmount,
             BigDecimal paidAmount, Instant createdAt, Instant expiresAt, long version,
-            List<OrderItem> items) {}
+            List<OrderItem> items, String paymentMethod) {}
     public record PaymentAccountView(boolean configured, String bankCode, String accountNumber,
             String accountName, long version) {}
     public record PaymentView(long orderId, String paymentStatus, String attemptStatus,
             String bankCode, String accountNumber, String accountName, BigDecimal amount,
-            String transferReference, String transferDescription, Instant createdAt, Instant expiresAt) {}
+            String transferReference, String transferDescription, Instant createdAt, Instant expiresAt,
+            String paymentMethod, String qrUrl, String fulfillmentStatus) {}
     public record RefundView(long refundId, long orderId, BigDecimal amount, String reason,
             String reference, Instant createdAt) {}
     public record ReconciliationView(long eventId, String status, String direction,

@@ -32,6 +32,12 @@ public class CustomerCheckoutController {
         this.checkout = checkout;
     }
 
+    @GetMapping("/payment-methods")
+    @Operation(operationId = "listCheckoutPaymentMethods")
+    public List<String> methods(@PathVariable String storeSlug) {
+        return checkout.methods(storeSlug);
+    }
+
     @PostMapping("/quotes")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(operationId = "createCheckoutQuote", summary = "Create a five-minute server-priced checkout quote")
@@ -48,7 +54,7 @@ public class CustomerCheckoutController {
     public OrderView createOrder(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest request) {
-        return checkout.createOrder(storeSlug, customerId(jwt), key(idempotencyKey), request.quoteId());
+        return checkout.createOrder(storeSlug, customerId(jwt), key(idempotencyKey), request.quoteId(), request.paymentMethod());
     }
 
     @GetMapping("/orders")
@@ -66,18 +72,18 @@ public class CustomerCheckoutController {
     }
 
     @GetMapping("/orders/{orderId}/payment")
-    @Operation(operationId = "getCustomerOrderPayment", summary = "Read pickup payment status")
+    @Operation(operationId = "getCustomerOrderPayment", summary = "Read order payment and active transfer instructions")
     public PaymentView payment(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @PathVariable long orderId) {
         return checkout.payment(storeSlug, customerId(jwt), orderId);
     }
 
     @PostMapping("/orders/{orderId}/payment-attempts")
-    @Operation(operationId = "createCustomerPaymentAttempt", summary = "Bank transfer attempts are disabled")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "SEPAY_DISABLED")
+    @Operation(operationId = "createCustomerPaymentAttempt", summary = "Create or reuse a SePay transfer")
+
     public PaymentView attempt(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @PathVariable long orderId, @RequestHeader("Idempotency-Key") String idempotencyKey) {
-        throw new ApiException(503, "Bank transfer is unavailable. Pay at pickup.", "SEPAY_DISABLED");
+        return checkout.onlineAttempt(storeSlug, customerId(jwt), orderId, key(idempotencyKey));
     }
 
     @PostMapping("/orders/{orderId}/cancel")
