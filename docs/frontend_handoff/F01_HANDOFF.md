@@ -18,7 +18,7 @@ Backend source has no CORS mapping or allowed-origin configuration. A browser se
 |---|---|
 | Login | `POST /api/auth/login`; active, verified account required |
 | Register | `POST /api/auth/register` with email only; 202 for a new email or an unfinished registration (continue at the code step both times), **409 `Email already exists`** for any other existing account. **429 `code: "OTP_COOLDOWN"`**: a code was sent less than 60 seconds ago; open the code step and let the person enter it |
-| Email OTP verification | `POST /api/auth/otp/verify` for SELF_REGISTER; then `POST /api/auth/register/complete` for name/password |
+| Email OTP verification | `POST /api/auth/otp/verify` for SELF_REGISTER returns `verificationToken`; then `POST /api/auth/register/complete` with name/password **and that token (BREAKING, DEC-20261225-02)**. 400 `code: "VERIFICATION_REQUIRED"`: go back to the code step |
 | Invite activation | `POST /api/auth/activate` for ADMIN_INVITE OTP + new password |
 | Google login/register | `POST /api/auth/google`, `/google/register`; requires Google client configured. Google registration still uses PASPM OTP |
 | Link Google identity | `POST /api/auth/google/link`; authenticated; never auto-links by matching email |
@@ -32,7 +32,7 @@ Backend source has no CORS mapping or allowed-origin configuration. A browser se
 
 ## Real authentication sequences
 
-Self-registration: email request → OTP email → verify → complete with password/name → login → load `/me`. Public registration has no role/store fields and creates only `END_CUSTOMER`. An unfinished registration can be started again with the same email: 202, a new code, and the old code is refused (DEC-20261225-01). To send another code in this flow call `POST /api/auth/register` again, not `/otp/resend`: resend answers 202 but sends nothing when a code was already accepted. The email of any other existing account receives 409 `Email already exists`; this discloses registration status.
+Self-registration: email request → OTP email → verify (keep `verificationToken`) → complete with password/name/`verificationToken` → login → load `/me`. The token is single use and valid for 15 minutes, and a new code cancels it. Keep it in component state only: never in storage, the URL or logs. Public registration has no role/store fields and creates only `END_CUSTOMER`. An unfinished registration can be started again with the same email: 202, a new code, and the old code is refused (DEC-20261225-01). To send another code in this flow call `POST /api/auth/register` again, not `/otp/resend`: resend answers 202 but sends nothing when a code was already accepted. The email of any other existing account receives 409 `Email already exists`; this discloses registration status.
 
 Staff: System Admin creates an invitation with role and optional Store assignment → recipient receives `ADMIN_INVITE` OTP → recipient sets password and activates → login. For Store Admin/Merchandiser the System Admin must provide an existing `storeId`; global roles and End Customer must have null/no Store.
 
@@ -56,9 +56,10 @@ export interface ChangePasswordRequest { currentPassword: string; newPassword: s
 export interface TokenResponse { accessToken: string; expiresIn: number; tokenType: 'Bearer'; csrfToken: string }
 export interface UserView { userId: number; email: string; name: string | null; roleCode: RoleCode | string; storeId: number | null; status: AccountStatus | string; emailVerified: boolean; avatarUrl: string | null }
 export interface EmailRequest { email: string }
-export interface RegistrationRequest { name: string; email: string; password: string }
+export interface RegistrationRequest { name: string; email: string; password: string; verificationToken: string }
 export interface OtpRequest { email: string; purpose: 'SELF_REGISTER' | 'ADMIN_INVITE' }
 export interface VerifyRequest { email: string; otp: string }
+export interface VerifyResponse { message: string; verificationToken?: string }
 export interface ActivateRequest extends VerifyRequest { password: string }
 export interface CreateUserRequest { name: string; email: string; roleCode: RoleCode | string; storeId?: number | null }
 export interface UpdateUserRequest { name: string }

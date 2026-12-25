@@ -99,17 +99,23 @@ public class AccountService {
     public void completeRegistration(Registration request) {
         auth.validatePasswordLength(request.password());
         User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new ApiException(400, "Email must be verified before completing registration"));
+                .orElseThrow(AccountService::verificationRequired);
         user = userRepository.lockById(user.id());
         if (!"PENDING_VERIFICATION".equals(user.status())
                 || !"SELF_REGISTER".equals(user.purpose())
                 || user.verifiedAt() == null
                 || user.name() != null
-                || user.passwordHash() != null) {
-            throw new ApiException(400, "Email must be verified before completing registration");
+                || user.passwordHash() != null
+                || !otp.redeemRegistrationProof(user.id(), request.verificationToken())) {
+            throw verificationRequired();
         }
 
         userRepository.completeRegistration(user.id(), request.name().trim(), auth.encodePassword(request.password()));
+    }
+
+    /** One answer for every reason: the client asks for a new code. */
+    private static ApiException verificationRequired() {
+        return new ApiException(400, "Email must be verified before completing registration", "VERIFICATION_REQUIRED");
     }
 
     @Transactional

@@ -75,6 +75,7 @@ class RegistrationResumeIntegrationTest {
 
     private final String email = "resume-" + UUID.randomUUID() + "@example.com";
     private final String ip = "ip-" + UUID.randomUUID();
+    private String proof = "none";
 
     @BeforeEach
     void mailSender() {
@@ -285,11 +286,17 @@ class RegistrationResumeIntegrationTest {
     }
 
     private ResultActions verifyCode(String code) throws Exception {
-        return send("/otp/verify", Map.of("email", email, "otp", code));
+        return send("/otp/verify", Map.of("email", email, "otp", code)).andDo(result -> {
+            String token = json.readTree(result.getResponse().getContentAsString()).path("verificationToken").asText();
+            if (!token.isEmpty()) {
+                proof = token;
+            }
+        });
     }
 
     private ResultActions complete() throws Exception {
-        return send("/register/complete", Map.of("email", email, "name", "Customer", "password", PASSWORD));
+        return send("/register/complete", Map.of("email", email, "name", "Customer", "password", PASSWORD,
+                "verificationToken", proof));
     }
 
     private ResultActions login() throws Exception {

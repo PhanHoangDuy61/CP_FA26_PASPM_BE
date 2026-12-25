@@ -73,6 +73,20 @@ public class VerificationChallengeRepository {
         );
     }
 
+    /** The code is spent; until {@code expiresAt} the row only holds the hash of the proof given in exchange. */
+    public void consumeForProof(int userId, String proofHash, Instant expiresAt) {
+        jdbc.update(
+                "UPDATE verification_challenge SET consumed=TRUE,code_hash=?,expires_at=? WHERE user_id=?",
+                proofHash,
+                Timestamp.from(expiresAt),
+                userId
+        );
+    }
+
+    public void delete(int userId) {
+        jdbc.update("DELETE FROM verification_challenge WHERE user_id=?", userId);
+    }
+
     public record Challenge(String purpose, String codeHash, Instant expiresAt, int attempts, boolean consumed) {
     }
 
