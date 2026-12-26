@@ -15,7 +15,11 @@ public class MiningDispatchLease {
     public record Claim(int storeId,long requestId,String owner,long fence) {}
     private final Inbox inbox;
     private final JdbcTemplate jdbc;private final TransactionTemplate tx;
-    public MiningDispatchLease(JdbcTemplate jdbc,PlatformTransactionManager manager){this.jdbc=jdbc; this.inbox = new Inbox(jdbc);this.tx=new TransactionTemplate(manager);}
+    public MiningDispatchLease(JdbcTemplate jdbc,PlatformTransactionManager manager,Inbox inbox) {
+        this.jdbc=jdbc;
+        this.inbox=inbox;
+        this.tx=new TransactionTemplate(manager);
+    }
     public Optional<Claim> claim(int store,long id,String owner,int seconds){
         validate(owner,seconds);
         return tx.execute(status->{
