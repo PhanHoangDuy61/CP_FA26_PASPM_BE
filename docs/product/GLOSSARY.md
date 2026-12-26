@@ -169,3 +169,7 @@
 | **FoodMart** | Public SPMF utility dataset (4,141 transactions, 1,559 products) used for training and tests. A test set is derived from it. |
 | **Disposable database** | A throw-away MySQL instance or container for tests. Never test against a teammate's valuable local DB. |
 | **Historical migration** | Flyway V1–V26 are frozen. Changes always go in a new version. |
+
+## Notifications · 2026-12-26
+
+A notification is a durable, recipient-scoped message about a business event. Read status is independent of business status.

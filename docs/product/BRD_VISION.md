@@ -260,3 +260,7 @@ Quantitative targets are **TBD**: no response-time, throughput or availability t
 ## F12 SePay · 2026-12-25
 
 Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
+
+## Notifications · 2026-12-26
+
+The shared inbox gives each of the four roles actionable updates within existing access boundaries. See DEC-20261226-01.

@@ -1,5 +1,7 @@
 package vn.edu.fpt.paspm.storefront.checkout;
 
+import vn.edu.fpt.paspm.notification.Inbox;
+import static vn.edu.fpt.paspm.notification.Notice.*;
 import static vn.edu.fpt.paspm.storefront.checkout.CheckoutContracts.*;
 
 import java.math.BigDecimal;
@@ -55,6 +57,7 @@ public class CheckoutService {
                 store, customer, order);
     }
 
+    private final Inbox inbox;
     private final JdbcTemplate jdbc;
     private final CartService carts;
     private final StorefrontRepository storefront;
@@ -63,7 +66,7 @@ public class CheckoutService {
     public CheckoutService(JdbcTemplate jdbc, CartService carts, StorefrontRepository storefront,
             @org.springframework.beans.factory.annotation.Value("${paspm.store-time-zone:Asia/Ho_Chi_Minh}")
             String storeTimeZone) {
-        this.jdbc = jdbc;
+        this.jdbc = jdbc; this.inbox = new Inbox(jdbc);
         this.carts = carts;
         this.storefront = storefront;
         this.storeZone = ZoneId.of(storeTimeZone);
@@ -211,6 +214,7 @@ public class CheckoutService {
         }
         jdbc.update("UPDATE checkout_quote SET status='CONSUMED' WHERE store_id=? AND quote_id=?",
                 store.id(), quoteId);
+        inbox.order(store.id(),orderId,ORDER_CREATED,0);
         return customerOrder(store.id(), customerId, orderId);
     }
 
@@ -292,12 +296,13 @@ public class CheckoutService {
             String reference = ONLINE.equals(order.paymentMethod())
                     ? sepay.prefix() + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(java.util.Locale.ROOT)
                     : "F12-" + orderId + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-            insert("""
+            long attemptId = insert("""
                     INSERT INTO payment_attempt(store_id,order_id,customer_user_id,idempotency_key,
                         transfer_reference,amount,expires_at)
                     VALUES (?,?,?,?,?,?,?)
                     """, "payment_attempt_id", storeId, orderId, customerId, idempotencyKey,
                     reference, order.totalAmount(), timestamp(order.expiresAt()));
+            if (ONLINE.equals(order.paymentMethod())) inbox.order(storeId,orderId,PAYMENT_REQUIRED,attemptId);
         }
         return paymentView(storeId, orderId, true);
     }
@@ -672,6 +677,7 @@ public class CheckoutService {
                 UPDATE sepay_webhook_event SET status='PROCESSED',processed_at=CURRENT_TIMESTAMP(6)
                 WHERE webhook_event_id=?
                 """, eventId);
+        inbox.order(attempt.storeId(),attempt.orderId(),ORDER_PAYMENT_SUCCEEDED,0);
         return new TransferResult(eventId, "PROCESSED", false);
     }
 
@@ -721,6 +727,7 @@ public class CheckoutService {
         if (!consumeHeldStock(storeId, reservation.reservationId(), now)) {
             throw new ApiException(409, "Reserved stock is no longer sellable", "INSUFFICIENT_SELLABLE_STOCK");
         }
+        inbox.order(storeId,orderId,ORDER_PAYMENT_SUCCEEDED,0);
         changeOrderStatus(storeId, orderId, actorId, order.version(), "COMPLETED", key);
         jdbc.update("""
                 UPDATE customer_order SET payment_status='PAID',paid_amount=total_amount
@@ -844,6 +851,12 @@ public class CheckoutService {
                     from_status,to_status,idempotency_key)
                 VALUES (?,?,?,'USER',?,?,?)
                 """, storeId, orderId, actorId, from, status, idempotencyKey);
+        switch (status) {
+            case "PREPARING" -> inbox.order(storeId,orderId,ORDER_PREPARING,0);
+            case "READY" -> inbox.order(storeId,orderId,ORDER_READY,0);
+            case "COMPLETED" -> inbox.order(storeId,orderId,ORDER_COMPLETED,0);
+            case "CANCELLED" -> inbox.order(storeId,orderId,ORDER_CANCELLED,0);
+        }
     }
 
     private static final class ExpiredOrderException extends ApiException {
@@ -1060,6 +1073,7 @@ public class CheckoutService {
     }
 
     private void markManualReview(long eventId, AttemptRow attempt) {
+        inbox.reconciliation(eventId);
         jdbc.update("""
                 UPDATE sepay_webhook_event SET status='MANUAL_REVIEW',processed_at=CURRENT_TIMESTAMP(6)
                 WHERE webhook_event_id=?

@@ -1,5 +1,7 @@
 package vn.edu.fpt.paspm.layout;
 
+import vn.edu.fpt.paspm.notification.Inbox;
+import static vn.edu.fpt.paspm.notification.Notice.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,11 +33,12 @@ public class LayoutCampaignRepository {
 
     private record RejectionEvidence(String action, int schemaVersion, long campaignVersion,
             long layoutId, long layoutVersion, String actorRole, String feedback) {}
+    private final Inbox inbox;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
     public LayoutCampaignRepository(JdbcTemplate jdbc, ObjectMapper json) {
-        this.jdbc = jdbc;
+        this.jdbc = jdbc; this.inbox = new Inbox(jdbc);
         this.json = json;
     }
 
@@ -508,6 +511,9 @@ public class LayoutCampaignRepository {
         int changed = jdbc.update("UPDATE campaign SET status=?,version=version+1" + auditColumns
                 + " WHERE store_id=? AND campaign_id=? AND version=? AND status=?", args);
         if (changed != 1) throw new ApiException(409, "Campaign state or version changed");
+        if (to == CampaignStatus.ACTIVE)
+            inbox.send(CAMPAIGN_ACTIVATED,storeId,null,campaignId,campaignId+":"+expectedVersion,
+                    "Chiến dịch #" + campaignId + " đã được triển khai.");
     }
 
     public void history(int storeId, long campaignId, String oldStatus, CampaignStatus newStatus,

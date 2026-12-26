@@ -286,6 +286,12 @@ class OrderStatusTransitionIntegrationTest {
         assertEquals(8, remaining(product));
         assertEquals(1, salesTransactions(orderId));
         assertEquals(3, history(orderId));
+        for (String type : List.of("ORDER_CREATED","STORE_ORDER_CREATED","ORDER_PREPARING","ORDER_READY",
+                "ORDER_PAYMENT_SUCCEEDED","STORE_ORDER_PAID","ORDER_COMPLETED")) {
+            assertEquals(1,jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM notification_inbox WHERE store_id=? AND entity_id=? AND event_type=?
+                    """,Integer.class,storeId,orderId,type),type);
+        }
     }
 
     @Test
@@ -324,6 +330,12 @@ class OrderStatusTransitionIntegrationTest {
         assertEquals(8, remaining(product));
         assertEquals(1, salesTransactions(orderId));
         assertEquals(3, history(orderId));
+        for (String type : List.of("ORDER_CREATED","STORE_ORDER_CREATED","ORDER_PREPARING","ORDER_READY",
+                "ORDER_PAYMENT_SUCCEEDED","STORE_ORDER_PAID","ORDER_COMPLETED")) {
+            assertEquals(1,jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM notification_inbox WHERE store_id=? AND entity_id=? AND event_type=?
+                    """,Integer.class,storeId,orderId,type),type);
+        }
     }
 
     static Stream<Arguments> invalidUnpaidTransitions() {
