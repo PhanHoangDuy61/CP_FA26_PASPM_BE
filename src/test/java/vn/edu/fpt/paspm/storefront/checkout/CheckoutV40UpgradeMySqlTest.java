@@ -48,6 +48,9 @@ class CheckoutV40UpgradeMySqlTest {
     @Test
     void populatedCheckoutRecordsSurviveV40AndLaterOrdersStillCompleteUsingFefo() {
         assertEquals("38", currentVersion());
+        // This historical fixture deliberately stays on V38–V40, before the V43 inbox exists.
+        org.springframework.test.util.ReflectionTestUtils.setField(checkout, "inbox",
+                org.mockito.Mockito.mock(vn.edu.fpt.paspm.notification.Inbox.class));
         var fixture = seedStore();
 
         long historicalOrderId = settleAndComplete(fixture, "before-upgrade");

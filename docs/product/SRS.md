@@ -488,3 +488,7 @@ The approved [P4-D01/P4-D02](../decisions/2026-12-05/DEC-20261205-01-phase4-stor
 ## F12 SePay · 2026-12-25
 
 Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
+
+## Notifications · 2026-12-26
+
+Each active user can list, filter and mark their own notifications read. Store staff are scoped to their current Store and role. Customers receive only events from their own orders. See [notification rules](../frontend_handoff/NOTIFICATIONS_HANDOFF.md).

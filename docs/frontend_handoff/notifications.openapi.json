@@ -1,0 +1,725 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PASPM Notifications",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "unreadOnly",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                },
+                "examples": {
+                  "SYSTEM_ADMIN": {
+                    "value": {
+                      "items": [
+                        {
+                          "notificationId": 2,
+                          "type": "PAYMENT_RECONCILIATION_REQUIRED",
+                          "title": "Cần đối soát thanh toán",
+                          "message": "Có giao dịch chưa xác định được cửa hàng.",
+                          "entityType": "RECONCILIATION_EVENT",
+                          "entityId": 2,
+                          "storeId": null,
+                          "storeSlug": null,
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:02:00Z"
+                        },
+                        {
+                          "notificationId": 1,
+                          "type": "ANALYSIS_SYSTEM_ERROR",
+                          "title": "Phân tích gặp lỗi hệ thống",
+                          "message": "Yêu cầu phân tích #1 tại Bách Hóa.",
+                          "entityType": "MINING_REQUEST",
+                          "entityId": 1,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:01:00Z"
+                        }
+                      ],
+                      "page": 0,
+                      "pageSize": 20,
+                      "totalElements": 2
+                    }
+                  },
+                  "MERCHANDISER": {
+                    "value": {
+                      "items": [
+                        {
+                          "notificationId": 8,
+                          "type": "PRODUCT_EXPIRING_SOON",
+                          "title": "Sản phẩm sắp hết hạn",
+                          "message": "Lô #8 cần ưu tiên bán.",
+                          "entityType": "INVENTORY_BATCH",
+                          "entityId": 8,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:08:00Z"
+                        },
+                        {
+                          "notificationId": 7,
+                          "type": "MINING_FAILED",
+                          "title": "Phân tích thất bại",
+                          "message": "Yêu cầu phân tích #7 tại Bách Hóa.",
+                          "entityType": "MINING_REQUEST",
+                          "entityId": 7,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:07:00Z"
+                        },
+                        {
+                          "notificationId": 6,
+                          "type": "MINING_COMPLETED",
+                          "title": "Phân tích hoàn tất",
+                          "message": "Yêu cầu phân tích #6 tại Bách Hóa.",
+                          "entityType": "MINING_REQUEST",
+                          "entityId": 6,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": true,
+                          "createdAt": "2026-12-25T07:06:00Z"
+                        },
+                        {
+                          "notificationId": 5,
+                          "type": "SNAPSHOT_FAILED",
+                          "title": "Tạo Snapshot thất bại",
+                          "message": "Tạo Snapshot thất bại tại Bách Hóa.",
+                          "entityType": "SNAPSHOT",
+                          "entityId": null,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:05:00Z"
+                        },
+                        {
+                          "notificationId": 4,
+                          "type": "SNAPSHOT_COMPLETED",
+                          "title": "Snapshot đã sẵn sàng",
+                          "message": "Snapshot đã sẵn sàng tại Bách Hóa.",
+                          "entityType": "SNAPSHOT",
+                          "entityId": 4,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:04:00Z"
+                        },
+                        {
+                          "notificationId": 3,
+                          "type": "PRIORITY_STRENGTH_UPDATED",
+                          "title": "Chính sách Priority Strength đã cập nhật",
+                          "message": "Xem giới hạn mới trong cấu hình trọng số.",
+                          "entityType": "LAMBDA_POLICY",
+                          "entityId": null,
+                          "storeId": null,
+                          "storeSlug": null,
+                          "isRead": true,
+                          "createdAt": "2026-12-25T07:03:00Z"
+                        }
+                      ],
+                      "page": 0,
+                      "pageSize": 20,
+                      "totalElements": 6
+                    }
+                  },
+                  "STORE_ADMIN": {
+                    "value": {
+                      "items": [
+                        {
+                          "notificationId": 21,
+                          "type": "PAYMENT_RECONCILIATION_REQUIRED",
+                          "title": "Cần đối soát thanh toán",
+                          "message": "Kiểm tra giao dịch #12 trong danh sách đối soát.",
+                          "entityType": "RECONCILIATION_EVENT",
+                          "entityId": 12,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T08:00:00Z"
+                        },
+                        {
+                          "notificationId": 12,
+                          "type": "STORE_ORDER_PAID",
+                          "title": "Khách đã thanh toán",
+                          "message": "Đơn hàng #12 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 12,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": true,
+                          "createdAt": "2026-12-25T07:12:00Z"
+                        },
+                        {
+                          "notificationId": 11,
+                          "type": "STORE_ORDER_CREATED",
+                          "title": "Có đơn hàng mới",
+                          "message": "Đơn hàng #11 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 11,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:11:00Z"
+                        },
+                        {
+                          "notificationId": 10,
+                          "type": "CAMPAIGN_ACTIVATED",
+                          "title": "Chiến dịch đã triển khai",
+                          "message": "Chiến dịch đã triển khai tại Bách Hóa.",
+                          "entityType": "CAMPAIGN",
+                          "entityId": 10,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:10:00Z"
+                        },
+                        {
+                          "notificationId": 9,
+                          "type": "STORE_WEIGHTS_UPDATED",
+                          "title": "Trọng số cửa hàng đã cập nhật",
+                          "message": "Trọng số cửa hàng đã cập nhật tại Bách Hóa.",
+                          "entityType": "UTILITY_CONFIG",
+                          "entityId": null,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": true,
+                          "createdAt": "2026-12-25T07:09:00Z"
+                        },
+                        {
+                          "notificationId": 8,
+                          "type": "PRODUCT_EXPIRING_SOON",
+                          "title": "Sản phẩm sắp hết hạn",
+                          "message": "Lô #8 cần ưu tiên bán.",
+                          "entityType": "INVENTORY_BATCH",
+                          "entityId": 8,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:08:00Z"
+                        }
+                      ],
+                      "page": 0,
+                      "pageSize": 20,
+                      "totalElements": 6
+                    }
+                  },
+                  "END_CUSTOMER": {
+                    "value": {
+                      "items": [
+                        {
+                          "notificationId": 19,
+                          "type": "ORDER_CANCELLED",
+                          "title": "Đơn hàng đã hủy",
+                          "message": "Đơn hàng #19 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 19,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:19:00Z"
+                        },
+                        {
+                          "notificationId": 18,
+                          "type": "ORDER_COMPLETED",
+                          "title": "Đơn hàng hoàn tất",
+                          "message": "Đơn hàng #18 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 18,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": true,
+                          "createdAt": "2026-12-25T07:18:00Z"
+                        },
+                        {
+                          "notificationId": 17,
+                          "type": "ORDER_PAYMENT_SUCCEEDED",
+                          "title": "Thanh toán thành công",
+                          "message": "Đơn hàng #17 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 17,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:17:00Z"
+                        },
+                        {
+                          "notificationId": 16,
+                          "type": "PAYMENT_REQUIRED",
+                          "title": "Vui lòng thanh toán",
+                          "message": "Đơn hàng #16 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 16,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:16:00Z"
+                        },
+                        {
+                          "notificationId": 15,
+                          "type": "ORDER_READY",
+                          "title": "Đơn hàng sẵn sàng",
+                          "message": "Đơn hàng #15 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 15,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": true,
+                          "createdAt": "2026-12-25T07:15:00Z"
+                        },
+                        {
+                          "notificationId": 14,
+                          "type": "ORDER_PREPARING",
+                          "title": "Đang chuẩn bị đơn hàng",
+                          "message": "Đơn hàng #14 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 14,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:14:00Z"
+                        },
+                        {
+                          "notificationId": 13,
+                          "type": "ORDER_CREATED",
+                          "title": "Đặt hàng thành công",
+                          "message": "Đơn hàng #13 tại Bách Hóa.",
+                          "entityType": "ORDER",
+                          "entityId": 13,
+                          "storeId": 2,
+                          "storeSlug": "bach-hoa",
+                          "isRead": false,
+                          "createdAt": "2026-12-25T07:13:00Z"
+                        }
+                      ],
+                      "page": 0,
+                      "pageSize": 20,
+                      "totalElements": 7
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/unread-count": {
+      "get": {
+        "operationId": "getNotificationUnreadCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "unreadCount": 5
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "patch": {
+        "operationId": "markNotificationRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notification"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "notificationId": 19,
+                      "type": "ORDER_CANCELLED",
+                      "title": "Đơn hàng đã hủy",
+                      "message": "Đơn hàng #19 tại Bách Hóa.",
+                      "entityType": "ORDER",
+                      "entityId": 19,
+                      "storeId": 2,
+                      "storeSlug": "bach-hoa",
+                      "isRead": true,
+                      "createdAt": "2026-12-25T07:19:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOTIFICATION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/read-all": {
+      "patch": {
+        "operationId": "markAllNotificationsRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAll"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "updatedCount": 5
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "notificationId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "type": {
+            "enum": [
+              "ANALYSIS_SYSTEM_ERROR",
+              "PAYMENT_RECONCILIATION_REQUIRED",
+              "PRIORITY_STRENGTH_UPDATED",
+              "SNAPSHOT_COMPLETED",
+              "SNAPSHOT_FAILED",
+              "MINING_COMPLETED",
+              "MINING_FAILED",
+              "PRODUCT_EXPIRING_SOON",
+              "STORE_WEIGHTS_UPDATED",
+              "CAMPAIGN_ACTIVATED",
+              "STORE_ORDER_CREATED",
+              "STORE_ORDER_PAID",
+              "ORDER_CREATED",
+              "ORDER_PREPARING",
+              "ORDER_READY",
+              "PAYMENT_REQUIRED",
+              "ORDER_PAYMENT_SUCCEEDED",
+              "ORDER_COMPLETED",
+              "ORDER_CANCELLED"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "CAMPAIGN",
+              "INVENTORY_BATCH",
+              "LAMBDA_POLICY",
+              "MINING_REQUEST",
+              "ORDER",
+              "RECONCILIATION_EVENT",
+              "SNAPSHOT",
+              "UTILITY_CONFIG"
+            ]
+          },
+          "entityId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "storeId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "storeSlug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isRead": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "notificationId",
+          "type",
+          "title",
+          "message",
+          "entityType",
+          "entityId",
+          "storeId",
+          "storeSlug",
+          "isRead",
+          "createdAt"
+        ]
+      },
+      "Page": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalElements"
+        ]
+      },
+      "UnreadCount": {
+        "type": "object",
+        "properties": {
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "unreadCount"
+        ]
+      },
+      "ReadAll": {
+        "type": "object",
+        "properties": {
+          "updatedCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "updatedCount"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

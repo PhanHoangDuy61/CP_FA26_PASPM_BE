@@ -169,6 +169,10 @@ class UtilityIntegrationTest {
             .andExpect(jsonPath("$.configuration.seasons[0].weight").value(0.9))
             .andReturn().getResponse().getContentAsString();
         int id=json.readTree(created).get("snapshotId").asInt();
+        org.junit.jupiter.api.Assertions.assertEquals(1,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM notification_inbox WHERE store_id=? AND entity_id=?
+                AND event_type='SNAPSHOT_COMPLETED' AND recipient_role='MERCHANDISER'
+                """,Integer.class,store,id));
         String hash=json.readTree(created).get("matrixHash").asText();
         assertTrue(json.readTree(created).path("warnings").toString().contains("no push day"));
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM utility_snapshot_season WHERE snapshot_id=? AND season_id=? AND weight=0.9",Integer.class,id,tet));

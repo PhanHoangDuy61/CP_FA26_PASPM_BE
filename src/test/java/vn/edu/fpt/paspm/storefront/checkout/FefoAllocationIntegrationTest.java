@@ -230,6 +230,7 @@ class FefoAllocationIntegrationTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"exact", "under", "over", "late", "cancelled", "wrongBank", "wrongCode", "out"})
     void signedSePayFlow(String scenario) throws Exception {
+        String system = token("SYSTEM_ADMIN",null);
         int early = batch(5, today.plusDays(1), daysAgo(1));
         int late = batch(5, today.plusDays(9), daysAgo(4));
         String customer = token("END_CUSTOMER", null);
@@ -278,6 +279,24 @@ class FefoAllocationIntegrationTest {
         webhook(data, 0, false, 200);
         assertEquals(1, eventCount(providerId));
         boolean paid = "exact".equals(scenario);
+        for (String type : java.util.List.of("ORDER_PAYMENT_SUCCEEDED","STORE_ORDER_PAID","PAYMENT_REQUIRED")) {
+            assertEquals(paid || type.equals("PAYMENT_REQUIRED") ? 1 : 0, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM notification_inbox WHERE store_id=? AND entity_id=? AND event_type=?",
+                    Integer.class,storeId,id,type),type);
+        }
+        if (!paid) {
+            boolean assigned = !scenario.equals("wrongBank");
+            var notice = json.readTree(mvc.perform(get("/api/notifications").header("Authorization","Bearer "+system))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("items").get(0);
+            assertEquals("PAYMENT_RECONCILIATION_REQUIRED",notice.path("type").asText());
+            assertEquals(assigned,notice.path("entityId").isNull());
+            assertEquals(true,notice.path("storeId").isNull());
+            assertEquals(assigned ? 1 : 0,jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM notification_inbox n JOIN sepay_webhook_event e ON e.webhook_event_id=n.entity_id
+                    WHERE n.event_type='PAYMENT_RECONCILIATION_REQUIRED' AND n.recipient_role='STORE_ADMIN'
+                    AND n.store_id=? AND e.provider_transaction_id=?
+                    """,Integer.class,storeId,"TEST-"+providerId));
+        }
         assertEquals(paid ? "PROCESSED" : "MANUAL_REVIEW", jdbc.queryForObject(
                 "SELECT status FROM sepay_webhook_event WHERE provider_transaction_id=?", String.class, "TEST-"+providerId));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sales_transaction WHERE store_id=?", Integer.class, storeId));

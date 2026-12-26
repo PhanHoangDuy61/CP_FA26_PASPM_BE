@@ -1,5 +1,7 @@
 package vn.edu.fpt.paspm.mining;
 
+import vn.edu.fpt.paspm.notification.Inbox;
+import static vn.edu.fpt.paspm.notification.Notice.*;
 import java.sql.Timestamp;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,8 +13,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class MiningDispatchLease {
     public record Claim(int storeId,long requestId,String owner,long fence) {}
+    private final Inbox inbox;
     private final JdbcTemplate jdbc;private final TransactionTemplate tx;
-    public MiningDispatchLease(JdbcTemplate jdbc,PlatformTransactionManager manager){this.jdbc=jdbc;this.tx=new TransactionTemplate(manager);}
+    public MiningDispatchLease(JdbcTemplate jdbc,PlatformTransactionManager manager){this.jdbc=jdbc; this.inbox = new Inbox(jdbc);this.tx=new TransactionTemplate(manager);}
     public Optional<Claim> claim(int store,long id,String owner,int seconds){
         validate(owner,seconds);
         return tx.execute(status->{
@@ -50,6 +53,7 @@ public class MiningDispatchLease {
         tx.executeWithoutResult(status->{
             requireCurrent(c);
             if(jdbc.update("UPDATE mining_request SET status=?,stage=?,stage_started_at=CURRENT_TIMESTAMP,current_run_id=NULL,comparison_status=?,lease_owner=NULL,lease_until=NULL WHERE store_id=? AND request_id=? AND status='RUNNING' AND lease_owner=? AND lease_fence=? AND lease_until>CURRENT_TIMESTAMP",result,result,comparison,c.storeId(),c.requestId(),c.owner(),c.fence())!=1)throw new IllegalStateException("Mining lease expired before completion");
+            inbox.mining(c.storeId(),c.requestId(),result);
         });
     }
     /** The callback must perform database writes in this same transaction only. */
@@ -59,6 +63,7 @@ public class MiningDispatchLease {
             if(active!=1)throw new IllegalStateException("Mining lease is no longer active");
             persist.run();
             if(jdbc.update("UPDATE mining_request SET status='COMPLETED',lease_owner=NULL,lease_until=NULL WHERE store_id=? AND request_id=? AND status='RUNNING' AND lease_owner=? AND lease_fence=? AND lease_until>CURRENT_TIMESTAMP",c.storeId(),c.requestId(),c.owner(),c.fence())!=1)throw new IllegalStateException("Mining lease expired before commit");
+            inbox.mining(c.storeId(),c.requestId(),"COMPLETED");
         });
     }
     private static void validate(String owner,int seconds){

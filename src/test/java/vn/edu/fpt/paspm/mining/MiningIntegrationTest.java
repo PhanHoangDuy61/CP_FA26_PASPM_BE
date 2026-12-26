@@ -555,6 +555,25 @@ class MiningIntegrationTest {
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM pattern_item WHERE store_id=?",Integer.class,store));
         assertEquals("RUNNING",miningRepository.run(store,run.runId()).status());
     }
+    @Test void simulatedFailureNotifiesRequesterAndSystemOnce() throws Exception {
+        org.mockito.Mockito.doNothing().when(miningEngine).requireAvailable();
+        org.mockito.Mockito.doThrow(new SpmfMiningEngine.ExecutionFailure("SPMF_FAILED","Simulated failure"))
+            .when(miningEngine).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyInt());
+        String body=json.writeValueAsString(Map.of("snapshotId",snapshot,"requestKey",UUID.randomUUID()));
+        long id=json.readTree(postJson("/api/mining/requests",merchant,body).andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString()).path("requestId").asLong();
+        terminal(id);
+        assertEquals("FAILED",miningRepository.find(store,id).view().status());
+        for(String actor:List.of(merchant,system)) {
+            String type=actor.equals(merchant) ? "MINING_FAILED" : "ANALYSIS_SYSTEM_ERROR";
+            var items=json.readTree(getJson("/api/notifications",actor).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString()).path("items");
+            long count=0;
+            for(var item:items) if(item.path("entityId").asLong()==id && type.equals(item.path("type").asText())) count++;
+            assertEquals(1,count,type);
+        }
+    }
+
     @Test void durableFailureAndTimeoutStatusesContainNoPartialPatterns()throws Exception{
         for(String code:List.of("SPMF_FAILED","TIMED_OUT","OUTPUT_LIMIT")){
             org.mockito.Mockito.doThrow(new SpmfMiningEngine.ExecutionFailure(code,"Safe test failure")).when(miningEngine).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyInt());

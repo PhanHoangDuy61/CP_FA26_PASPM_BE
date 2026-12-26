@@ -380,3 +380,7 @@ DEC-20261208-01, DEC-20261219-02: F12 giữ tồn theo FEFO (expiry_date, rồi 
 Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted Store and a signed webhook. Only Store Admin progresses orders. An unpaid transfer cannot enter PREPARING. Verified payment consumes FEFO once and sets PAID / CONFIRMED. Store Admin completion creates one F04 sale. Pickup retains settlement at completion. Provider E2E NOT RUN.
 
 Flyway V42 adds customer_order.payment_method and sepay_mode. NULL method retains legacy pickup behavior. Update ERD 12 for both columns.
+
+## Notifications · 2026-12-26
+
+The V43 inbox persists recipient-specific deliveries in the domain transaction. Snapshot failures use an after-rollback listener. A periodic expiry scan uses the configured Store calendar. The UI polls the inbox. See DEC-20261226-01.
