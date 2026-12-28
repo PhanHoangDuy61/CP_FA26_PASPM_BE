@@ -18,9 +18,10 @@ public class RecommendationService {
     private final FrozenEvidenceReader source;private final RecommendationRules rules;private final RecommendationRepository repository;
     private final RecommendationPolicyService policies;private final ProductEligibilityService eligibility;
     private final CatalogAccess access;private final AuthService auth;private final MiningRepository mining;
+    private final RecommendationGenerationRepository generations;
     public RecommendationService(FrozenEvidenceReader source,RecommendationRules rules,RecommendationRepository repository,
-        RecommendationPolicyService policies,ProductEligibilityService eligibility,CatalogAccess access,AuthService auth,MiningRepository mining) {
-        this.source=source;this.rules=rules;this.repository=repository;this.policies=policies;this.eligibility=eligibility;this.access=access;this.auth=auth;this.mining=mining;
+        RecommendationPolicyService policies,ProductEligibilityService eligibility,CatalogAccess access,AuthService auth,MiningRepository mining,RecommendationGenerationRepository generations) {
+        this.source=source;this.rules=rules;this.repository=repository;this.policies=policies;this.eligibility=eligibility;this.access=access;this.auth=auth;this.mining=mining;this.generations=generations;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) @PreAuthorize("hasRole('MERCHANDISER')")
     public RecGenerationResult generate(Jwt jwt,RecGenerateRequest request) {
@@ -29,8 +30,9 @@ public class RecommendationService {
         policies.lock(store);var policy=policies.current(store);var input=source.read(store,request.miningRunId());
         int created=0,reused=0;var ids=new LinkedHashSet<Long>();var skipped=new ArrayList<RecSkipped>();
         var current=new HashMap<String,RecommendationVersionedContracts.EligibilityV2>();Integer actor=null;
+        var tally=new GenerationTally(request.types());
         for(var pattern:input.patterns()) {
-            var result=rules.apply(input,pattern,request.types(),policy);skipped.addAll(result.skipped());
+            var result=rules.apply(input,pattern,request.types(),policy);skipped.addAll(result.skipped());tally.rules(result);
             for(var candidate:result.candidates()) {
                 if(ids.size()>=MAX_GENERATED_CANDIDATES)throw new ApiException(409,"Generation exceeds the 10000 candidate safety limit; request fewer types");
                 String key=canonical(candidate.productIds());
@@ -39,11 +41,15 @@ public class RecommendationService {
                 if(id==null) {
                     var check=current.computeIfAbsent(key,k->eligibility.check(store,candidate.productIds(),policy));
                     if(actor==null)actor=auth.current(jwt).id();
-                    id=repository.create(store,actor,input.snapshot().snapshotId(),identity,key,candidate,policy,check);created++;
-                } else reused++;
+                    id=repository.create(store,actor,input.snapshot().snapshotId(),identity,key,candidate,policy,check);created++;tally.created(candidate.type());
+                } else {reused++;tally.reused(candidate.type());}
                 repository.source(store,id,new RecSource(input.run().runId(),pattern.patternId(),input.run().requestId(),input.snapshot().snapshotId(),input.run().algorithm().name(),input.run().libraryVersion(),input.run().conversionVersion(),input.inputHash(),input.snapshot().sourceHash(),input.snapshot().matrixHash(),input.minUtilMode(),input.minUtilValue(),input.run().minUtilSpmf(),input.effectiveMinUtility(),pattern.utility(),input.snapshot().asOfDate()));
                 ids.add(id);
             }
+        }
+        if(tally.createdAny()||!generations.generatedTypes(store,input.run().runId(),policy).containsAll(request.types())) {
+            if(actor==null)actor=auth.current(jwt).id();
+            generations.save(store,input.run().runId(),actor,policy,input.patterns().size(),tally.results());
         }
         return new RecGenerationResult(input.run().runId(),input.snapshot().snapshotId(),policy.version(),policy.ruleVersion(),created,reused,List.copyOf(ids),List.copyOf(skipped));
     }
