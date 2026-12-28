@@ -63,5 +63,10 @@ public final class UtilityContracts {
         boolean ready,
         List<String> warnings,
         PrioritySource prioritySource, BigDecimal priorityValue, BigDecimal stockPriority,
-        long stockPriorityVersion, long sellableStock, BigDecimal estimatedDaysToSellOut, BigDecimal lambda) {}
+        long stockPriorityVersion,
+        @Schema(description="Units customers can buy: 0 when the product is INACTIVE or only expired batches remain") long sellableStock,
+        @Schema(types={"number","null"},description="Null without recent sales, or when the product is INACTIVE") BigDecimal estimatedDaysToSellOut,
+        BigDecimal lambda,
+        @Schema(description="ACTIVE or INACTIVE. The priority of an INACTIVE product is not applied") String productStatus,
+        @Schema(description="Remaining units of all batches, sellable or not; same number as Product.stockQuantity") long stockOnHand) {}
 }

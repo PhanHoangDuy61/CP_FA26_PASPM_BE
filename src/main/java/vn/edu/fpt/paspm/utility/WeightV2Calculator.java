@@ -69,7 +69,8 @@ public class WeightV2Calculator {
         if(expiry.evidence().warnings().contains(ExpiryRiskCalculator.SLOW_MOVING))warnings.add("Product "+product.id()+": "+ExpiryRiskCalculator.SLOW_MOVING+" (no units sold in the last "+config.salesWindowDays()+" days; U_expiry = 0)");
         if("NO_SELLABLE_BATCH".equals(expiry.status()))warnings.add("Product "+product.id()+": no sellable batch; historical transactions retained");
         if (source == PrioritySource.STOCK && stock == 0)
-            warnings.add("Product " + product.id() + ": Out of stock: priority is not applied");
+            warnings.add("Product " + product.id() + ": " + ("ACTIVE".equals(product.status())
+                ? "Out of stock: priority is not applied" : "Product is inactive: priority is not applied"));
         return new ProductWeight(product.id(),expiry,season,weight,List.copyOf(warnings),source,value,stock);
     }
 }

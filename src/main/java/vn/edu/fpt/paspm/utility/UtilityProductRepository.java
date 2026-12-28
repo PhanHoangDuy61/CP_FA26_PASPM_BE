@@ -47,6 +47,11 @@ public class UtilityProductRepository {
         return jdbc.query("SELECT b.batch_id,b.push_day,b.expiry_date,b.remaining_quantity,b.status FROM inventory_batch b JOIN product p ON p.product_id=b.product_id WHERE p.store_id=? AND b.product_id=? ORDER BY b.batch_id",
             (rs,row)->new ExpiryRiskCalculator.Batch(rs.getInt(1),rs.getObject(2,LocalDate.class),rs.getObject(3,LocalDate.class),rs.getLong(4),rs.getString(5)),storeId,productId);
     }
+    /** All remaining units, also of expired or inactive batches: the Stock column of the product list. */
+    public long stockOnHand(int storeId,int productId) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(b.remaining_quantity),0) FROM inventory_batch b JOIN product p ON p.product_id=b.product_id WHERE p.store_id=? AND b.product_id=?",
+            Long.class,storeId,productId);
+    }
     /** v(i) numerator for one product: units of COMPLETED, F03-eligible transactions in [fromInclusive, toExclusive). */
     public long unitsSold(int storeId,int productId,java.time.Instant fromInclusive,java.time.Instant toExclusive) {
         return jdbc.queryForObject("SELECT COALESCE(SUM(i.quantity),0) FROM sales_transaction t JOIN transaction_item i ON i.store_id=t.store_id AND i.transaction_id=t.transaction_id WHERE t.store_id=? AND i.product_id=? AND t.status='COMPLETED' AND t.f03_eligible=TRUE AND t.occurred_at>=? AND t.occurred_at<?",

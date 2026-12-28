@@ -15905,13 +15905,27 @@
           },
           "sellableStock": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Units customers can buy: 0 when the product is INACTIVE or only expired batches remain"
           },
           "estimatedDaysToSellOut": {
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null without recent sales, or when the product is INACTIVE"
           },
           "lambda": {
             "type": "number"
+          },
+          "productStatus": {
+            "type": "string",
+            "description": "ACTIVE or INACTIVE. The priority of an INACTIVE product is not applied"
+          },
+          "stockOnHand": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Remaining units of all batches, sellable or not; same number as Product.stockQuantity"
           }
         }
       },

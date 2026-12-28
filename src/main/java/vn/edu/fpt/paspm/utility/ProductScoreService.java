@@ -44,12 +44,14 @@ public class ProductScoreService {
         if(!lambdaValid) { weight=null;warnings.add("Selected lambda is outside the current system policy [0, lambdaMax]; update the Store weight configuration"); }
         var seasons=active.stream().filter(s->s.productIds().contains(id)).toList();
         long sold = units.getOrDefault(id,0L);
-        BigDecimal days = result.sellableStock() == 0 ? BigDecimal.ZERO : sold == 0 ? null :
+        boolean activeProduct = "ACTIVE".equals(product.status());
+        BigDecimal days = !activeProduct ? null : result.sellableStock() == 0 ? BigDecimal.ZERO : sold == 0 ? null :
             BigDecimal.valueOf(result.sellableStock()).multiply(BigDecimal.valueOf(config.salesWindowDays()))
                 .divide(BigDecimal.valueOf(sold),2,java.math.RoundingMode.HALF_UP);
         return new Scores(id,result.expiry().score(),result.season().weight(),result.season().seasonId(),weight,result.expiry().status(),
             result.expiry().evidence(),result.expiry().batchesMissingPushDay(),seasons,date,timeZone.id(),config.version(),UtilityVersionedContracts.STOCK_VERSION,
             lambdaValid,weight!=null,List.copyOf(warnings),result.prioritySource(),result.priorityValue(),
-            product.stockPriority(),product.priorityVersion(),result.sellableStock(),days,config.lambda());
+            product.stockPriority(),product.priorityVersion(),result.sellableStock(),days,config.lambda(),
+            product.status(),products.stockOnHand(store,id));
     }
 }

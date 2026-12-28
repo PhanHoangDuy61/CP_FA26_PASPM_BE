@@ -156,6 +156,31 @@ class UtilityIntegrationTest {
             .andExpect(jsonPath("$.items[0].priorityValue").value(0));
     }
 
+    @Test void inactiveProductShowsItsStockButItsPriorityIsNotApplied() throws Exception {
+        jdbc.update("UPDATE product SET requires_expiry=FALSE WHERE product_id=?", product);
+        fixture(10);
+        batch("SHELF",12,null,null);
+        batch("PAST",5,null,ANALYSIS.minusDays(1));
+        put(priorityPath(),merchant,priorityBody("0.8",1)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.productStatus").value("ACTIVE"))
+            .andExpect(jsonPath("$.sellableStock").value(12))
+            .andExpect(jsonPath("$.stockOnHand").value(17));
+        jdbc.update("UPDATE product SET status='INACTIVE' WHERE product_id=?", product);
+        var body = send(get("/api/utility/products/{id}/scores",product),merchant,null).andExpect(status().isOk())
+            .andExpect(jsonPath("$.productStatus").value("INACTIVE"))
+            .andExpect(jsonPath("$.priorityValue").value(0))
+            .andExpect(jsonPath("$.stockPriority").value(0.8))
+            .andExpect(jsonPath("$.sellableStock").value(0))
+            .andExpect(jsonPath("$.stockOnHand").value(17))
+            .andExpect(jsonPath("$.estimatedDaysToSellOut").isEmpty())
+            .andReturn().getResponse().getContentAsString();
+        assertTrue(body.contains("Product is inactive: priority is not applied"), body);
+        assertFalse(body.contains("Out of stock"), body);
+        var matrix = postUtility("preview",merchant,RANGE).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].priorityValue").value(0)).andReturn().getResponse().getContentAsString();
+        assertTrue(matrix.contains("Product is inactive: priority is not applied"), matrix);
+    }
+
     @Test void priorityChangesMatrixHashEvenWhenLambdaIsZero() throws Exception {
         jdbc.update("UPDATE product SET requires_expiry=FALSE WHERE product_id=?",product);
         fixture(10);
