@@ -44,6 +44,7 @@ class LayoutCapacityPolicyTest {
         assertEquals(1, original.version());
         assertEquals(77, original.totalPlacements());
         assertEquals(new LayoutCapacityPolicy.Limit(1, 8), original.sections().get(LayoutCapacityPolicy.Section.EXPIRY));
+        assertEquals(new LayoutCapacityPolicy.Limit(1, 8), original.sections().get(LayoutCapacityPolicy.Section.STOCK));
         var request = json.createObjectNode().put("expectedVersion", original.version()).put("totalPlacements", 2);
         request.set("sections", json.valueToTree(original.sections()));
         String body = json.writeValueAsString(request);
@@ -75,6 +76,8 @@ class LayoutCapacityPolicyTest {
         assertEquals(List.of("Layout exceeds configured total placement capacity 2",
                 "EXPIRY exceeds configured placements capacity 8"),
                 updated.violations(IntStream.range(0, 9).mapToObj(occurrence -> placement("EXPIRY", 1)).toList()));
+        assertEquals(List.of("STOCK exceeds configured blocks capacity 1"),
+                updated.violations(List.of(placement("STOCK", 1), placement("STOCK", 2))));
         assertEquals(List.of("Unknown capacity section BASELINE"), updated.violations(List.of(placement("BASELINE", 1))));
         assertEquals(77, original.totalPlacements());
 

@@ -42,6 +42,7 @@ import static vn.edu.fpt.paspm.layout.LayoutCampaignRepository.*;
 
 @Service
 public class LayoutCampaignService {
+    private static final String STOCK = "STOCK";
     private static final String SOURCE_NAMESPACE = "F04_DATABASE_V1";
     private static final String SIMULATION_VERSION = "OFFLINE_REPLAY_V4";
     static final String BASELINE_V1 = "F07_BASELINE_V1", BASELINE_V2 = "F07_BASELINE_V2";
@@ -259,9 +260,6 @@ public class LayoutCampaignService {
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public CampaignView createPriorityCampaign(Jwt jwt, CreatePriorityCampaignRequest request) {
-        if (request.priorityMode() == PrioritySectionRanking.Mode.STOCK_ONLY) {
-            throw new ApiException(400, "STOCK_ONLY is available for suggestions only. Use COMBINED, EXPIRY_ONLY or SEASONAL_ONLY for a campaign");
-        }
         int store = access.currentStoreId(jwt);
         int actor = actorId(jwt);
         Integer snapshot = null;
@@ -379,7 +377,7 @@ public class LayoutCampaignService {
     }
 
     private static boolean priorityZone(String zone) {
-        return "EXPIRY".equals(zone) || "SEASONAL".equals(zone);
+        return "EXPIRY".equals(zone) || "SEASONAL".equals(zone) || STOCK.equals(zone);
     }
 
     private static boolean operationalZone(String zone) {
@@ -404,9 +402,12 @@ public class LayoutCampaignService {
                 PrioritySectionRanking.Mode.COMBINED);
         Map<String, PriorityPlacementEvidence> result = new HashMap<>();
         rank.expiry().forEach(row -> result.put(priorityKey("EXPIRY", row.productId()), new PriorityPlacementEvidence(
-                "EXPIRY", rank.policyVersion(), rank.referenceDate(), row.position(), row.batches(), List.of())));
+                "EXPIRY", rank.policyVersion(), rank.referenceDate(), row.position(), row.batches(), List.of(), null, null)));
         rank.seasonal().forEach(row -> result.put(priorityKey("SEASONAL", row.productId()), new PriorityPlacementEvidence(
-                "SEASONAL", rank.policyVersion(), rank.referenceDate(), row.position(), List.of(), row.seasons())));
+                "SEASONAL", rank.policyVersion(), rank.referenceDate(), row.position(), List.of(), row.seasons(), null, null)));
+        rank.stock().forEach(row -> result.put(priorityKey(STOCK, row.productId()), new PriorityPlacementEvidence(
+                STOCK, rank.policyVersion(), rank.referenceDate(), row.position(), List.of(), List.of(),
+                row.stockPriority(), row.sellableQuantity())));
         if (!result.keySet().containsAll(missing)) {
             throw new ApiException(409, "A selected priority product is not eligible in its section on the reference date");
         }
@@ -862,6 +863,10 @@ public class LayoutCampaignService {
                 .collect(java.util.stream.Collectors.toMap(ProductEligibilityV2::productId, item -> item));
         Map<Integer, AvailabilityRow> available = priority
                 ? stock.availability(layout.storeId(), productIds, LocalDate.now(storeZone)) : Map.of();
+        Set<Integer> stockPriorities = priority && rows.stream().anyMatch(row -> STOCK.equals(row.zone()))
+                ? priorityRanking.rank(layout.storeId(), LocalDate.now(storeZone), PrioritySectionRanking.Mode.STOCK_ONLY)
+                        .stock().stream().map(PrioritySectionRanking.StockRank::productId).collect(java.util.stream.Collectors.toSet())
+                : Set.of();
         var sourceRecommendations = new HashMap<Long, RecView>();
         var missingRecommendations = new HashSet<Long>();
         var result = new HashMap<Long, PlacementCheck>();
@@ -874,7 +879,11 @@ public class LayoutCampaignService {
             Integer anchor = null;
             ProductEligibilityV2 live = currentEligibility.get(row.productId());
             if (priority) {
-                if (!sellable(available.get(row.productId()))) rowErrors.add("Product is not currently sellable");
+                if (!sellable(available.get(row.productId()))) {
+                    rowErrors.add("Product is not currently sellable");
+                } else if (STOCK.equals(row.zone()) && !stockPriorities.contains(row.productId())) {
+                    rowErrors.add("Product is no longer on the Stock Priority list");
+                }
             } else if (live == null || live.status() != EligibilityStatus.ELIGIBLE) {
                 if (live == null || live.warnings().isEmpty()) {
                     rowErrors.add("Product is not currently eligible for Layout B");

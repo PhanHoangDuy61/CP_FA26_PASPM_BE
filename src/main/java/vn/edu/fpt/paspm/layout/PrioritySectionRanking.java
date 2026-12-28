@@ -17,7 +17,6 @@ public class PrioritySectionRanking {
     /** V2 adds the stock list. The expiry and seasonal rankings are those of V1, whose saved evidence stays readable. */
     public static final String POLICY_VERSION = "PRIORITY_SECTIONS_V2";
 
-    /** STOCK_ONLY is for suggestions: no layout section holds stock-priority products yet, so no campaign can use it. */
     public enum Mode { SEASONAL_ONLY, EXPIRY_ONLY, STOCK_ONLY, COMBINED }
 
     public record BatchEvidence(int batchId, LocalDate pushDay, LocalDate expiryDate, long remainingQuantity) {}
