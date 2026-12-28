@@ -51,7 +51,18 @@ public final class CatalogContracts {
             @Schema(accessMode = Schema.AccessMode.READ_ONLY,
                     description = "Derived sum of inventory batch remainingQuantity values") long stockQuantity,
             @Schema(description = "External HTTP(S) URL or a server-generated relative public product image URL")
-            String imageUrl, String description) {}
+            String imageUrl, String description,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "Only in a list read with includePriority=true: the saved stock priority; left out for a product that tracks expiry")
+            BigDecimal stockPriority,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "Only in a list read with includePriority=true: same value as in the product scores; left out without recent sales or when INACTIVE")
+            BigDecimal estimatedDaysToSellOut) {
+        public ProductView withPriority(BigDecimal priority, BigDecimal days) {
+            return new ProductView(id, sku, name, unit, requiresExpiry, category, sellingPrice, costPrice, status, stockQuantity,
+                    imageUrl, description, priority, days);
+        }
+    }
 
     public record ProductPage(List<ProductView> content, int page, int pageSize,
                               long totalElements, int totalPages) {}

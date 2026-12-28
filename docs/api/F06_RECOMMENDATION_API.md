@@ -139,7 +139,16 @@ interface RecMetrics {
   coPurchaseEvidence: boolean; priority: boolean; priorityProductIds: Int32[];
   utilityRank: Int32; runGroupCount: Int32;
 }
-interface RecAnalysis { label: RecLabel; metrics: RecMetrics; summary: string[]; }
+interface RecAnalysis {
+  label: RecLabel; metrics: RecMetrics; summary: string[];
+  warning: string | null; products: RecProductPriority[];
+}
+interface RecProductPriority { // frozen values; null = "Not available"
+  productId: Int32; name: string | null; weight: Decimal | null;
+  prioritySource: 'EXPIRY' | 'STOCK' | null; priorityValue: Decimal | null;
+  seasonWeight: Decimal | null; seasonName: string | null;
+  reasons: ('EXPIRY' | 'STOCK' | 'SEASON')[] | null; // [] = no priority
+}
 interface RecRuleCheck {
   createdUnderOlderRules: boolean; unmetReason: string | null; hiddenByDefault: boolean;
   decidedBy: { recommendationId: Int64; reviewStatus: ReviewStatus; reviewedAt: Instant } | null;
@@ -199,7 +208,10 @@ Skipped reasons: `PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS`, `BUNDLE_EXCEEDS_MAX_S
 
 - `lift` and `confidence`: CROSS_SELL only. `lowestPairLift`: the pair of the group with the smallest lift. `bond` = baskets with all Products / baskets with at least one; it is shown only and never filters.
 - Co-purchase evidence = support count >= 2 **and** every pair has lift > 1. Priority = at least one Product with frozen W > 1. Labels: both `HYBRID`, only the first `BEHAVIOR`, only the second `BUSINESS`, neither `VALUE_ONLY`.
-- `summary` holds one or two plain English sentences with the real numbers.
+- `summary` holds plain English sentences with the real numbers. They are built from the metrics and the frozen matrix at every read ([DEC-20261228-19](../decisions/2026-12-28/DEC-20261228-19-explanations-at-read-time.md)); the stored column is not used.
+- `products`: why each Product has priority, from the frozen matrix. `reasons` lists every part that raised W: the expiry or stock value above 0 with alpha above 0, and the season weight above 0 with beta above 0. A value the snapshot does not record is `null`; it is never guessed. `name` is the present Product name.
+- `warning`: "Only N baskets. Check before you approve." for fewer than 5 baskets (team default, advice only), otherwise `null`. The label does not change.
+- "Less often than", "as often as" or "more often than expected by chance" is decided with exact counts.
 
 `ruleCheck.createdUnderOlderRules` is true when the rule version or the Store policy version of the record is older than the present one. `unmetReason` is the first present rule that the group does not meet. `hiddenByDefault` is true only for a PENDING_REVIEW record that does not meet the present rules or whose group was already decided through another copy (`decidedBy`). A record whose rules cannot be checked is not hidden.
 

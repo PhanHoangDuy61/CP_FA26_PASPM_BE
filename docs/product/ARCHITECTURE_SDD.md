@@ -385,7 +385,7 @@ Flyway V42 adds customer_order.payment_method and sepay_mode. NULL method retain
 
 ## Recommendation evidence · 2026-12-28
 
-Flyway V44 adds four tables and changes no existing one: `recommendation_generation` (one row per effective generation of a run), `recommendation_generation_type` and `recommendation_generation_skip` (counts per type and reason), and `recommendation_analysis` (metrics, label and sentences of one recommendation, and the hash of its group). Composite foreign keys keep the Store scope. The original recommendation is never rewritten. The ERD diagram needs these four tables. See DEC-20261228-01.
+Flyway V44 adds four tables and changes no existing one: `recommendation_generation` (one row per effective generation of a run), `recommendation_generation_type` and `recommendation_generation_skip` (counts per type and reason), and `recommendation_analysis` (metrics and label of one recommendation, and the hash of its group; its `summary` column is unused since DEC-20261228-19, sentences are built at read time). Composite foreign keys keep the Store scope. The original recommendation is never rewritten. The ERD diagram needs these four tables. See DEC-20261228-01.
 
 ## Notifications · 2026-12-26
 

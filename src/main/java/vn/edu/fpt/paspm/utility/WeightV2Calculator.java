@@ -46,6 +46,11 @@ public class WeightV2Calculator {
             scores.merge(product,new SeasonScore(season.weight(),season.seasonId()),(a,b)->b.weight().compareTo(a.weight())>0?b:a);
         return scores;
     }
+    /** Null without sales in the window, or for a product that is not sold; 0 when nothing is left to sell. */
+    public static BigDecimal daysToSellOut(boolean active,long sellable,int windowDays,long sold) {
+        return !active?null:sellable==0?BigDecimal.ZERO:sold==0?null:
+            BigDecimal.valueOf(sellable).multiply(BigDecimal.valueOf(windowDays)).divide(BigDecimal.valueOf(sold),2,java.math.RoundingMode.HALF_UP);
+    }
     public ProductWeight product(int store,UtilityProductRepository.Product product,LocalDate analysisDate,WeightV2 config,
             Map<Integer,Long> unitsSold,Map<Integer,SeasonScore> seasonScores) {
         var batches="ACTIVE".equals(product.status())?products.riskBatches(store,product.id()):List.<ExpiryRiskCalculator.Batch>of();

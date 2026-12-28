@@ -74,7 +74,20 @@ public final class RecommendationContracts {
         @Schema(types={"object","null"},description="Null for a one-product group") RecPairLift lowestPairLift,
         boolean coPurchaseEvidence,boolean priority,@Schema(description="Products with a frozen weight above 1") List<Integer> priorityProductIds,
         @Schema(description="Position of the group in its run by frozen weighted utility") int utilityRank,int runGroupCount) {}
-    public record RecAnalysis(RecLabel label,RecMetrics metrics,@Schema(description="One or two plain sentences with the real numbers") List<String> summary) {}
+    /** Why a frozen weight is above 1. */
+    public enum RecPriorityReason { EXPIRY, STOCK, SEASON }
+    @Schema(description="One product of the group as its own snapshot froze it. A value the snapshot did not record is null (Not available)")
+    public record RecProductPriority(int productId,@Schema(types={"string","null"},description="Present product name") String name,
+        @Schema(types={"number","null"},description="Frozen W; a priority product has more than 1") BigDecimal weight,
+        @Schema(types={"string","null"}) vn.edu.fpt.paspm.utility.UtilityContracts.PrioritySource prioritySource,
+        @Schema(types={"number","null"},description="Frozen U: expiry risk or stock priority") BigDecimal priorityValue,
+        @Schema(types={"number","null"},description="Frozen M; 0 when no season applied") BigDecimal seasonWeight,
+        @Schema(types={"string","null"},description="Frozen name of the season that gave M") String seasonName,
+        @Schema(types={"array","null"},description="Every part that raised W; empty for a product without priority, null when the snapshot does not tell") List<RecPriorityReason> reasons) {}
+    @Schema(description="Label and metrics are stored. The sentences, the warning and the products are built from them and from the frozen snapshot at every read")
+    public record RecAnalysis(RecLabel label,RecMetrics metrics,@Schema(description="Plain sentences with the real numbers") List<String> summary,
+        @Schema(types={"string","null"},description="Set for fewer than 5 baskets (team default, DEC-20261228-19). Advice only: no rule or label uses it") String warning,
+        @Schema(description="One entry for each product of the group") List<RecProductPriority> products) {}
     @Schema(description="Another copy of the same group whose later review counts")
     public record RecGroupDecision(long recommendationId,ReviewStatus reviewStatus,Instant reviewedAt) {}
     public record RecRuleCheck(@Schema(description="Made with an earlier rule version or an earlier Store policy") boolean createdUnderOlderRules,

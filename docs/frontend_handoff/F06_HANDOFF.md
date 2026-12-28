@@ -101,7 +101,7 @@ Read `seasonEnded` and `endedSeasons: Array<{seasonId: number; name: string; end
 - **Review list:** send `visibility=DEFAULT` with `miningRunId`; show `hiddenCount` and a filter that sends `visibility=HIDDEN`. Without the parameter the list is unchanged (ALL).
 - **After a reload:** read `GET /api/recommendations/summary?miningRunId=…`. Show the number of groups first and the number of checks second. `null` means "Not available", never zero.
 - **Generate again:** offer it when `generationState` is `RULES_CHANGED`. It never brings back a rejected group and never copies an approved one, so `createdCount` can be 0.
-- **Card and detail:** `analysis.label`, `analysis.summary`, lift, bond and `lowestPairLift`. `analysis=null` shows "Not available". Bond is information only.
+- **Card and detail:** `analysis.label`, every sentence of `analysis.summary` and `analysis.warning`. `analysis=null` shows "Not available". Lift, bond and `lowestPairLift` belong in "Analysis information", with the season of `analysis.products` next to the expiry or stock value. Do not build sentences in the frontend.
 - **Older records:** show "Created under older rules" when `ruleCheck.createdUnderOlderRules` is true and explain `unmetReason`. An approved one stays usable.
 - **New skip reasons:** `LIFT_NOT_ABOVE_ONE`, `BANNER_BELOW_TOP_N`. Show a neutral text for a reason you do not know.
 

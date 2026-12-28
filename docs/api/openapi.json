@@ -3846,7 +3846,7 @@
           "product-controller"
         ],
         "summary": "Search and filter products in the authenticated Store",
-        "description": "STORE_ADMIN or MERCHANDISER. sortBy supports name, sku, category, unit, costPrice, sellingPrice, status, requiresExpiry and stockQuantity; equal values are ordered by product ID.",
+        "description": "STORE_ADMIN or MERCHANDISER. sortBy supports name, sku, category, unit, costPrice, sellingPrice, status, requiresExpiry, stockQuantity, stockPriority and estimatedDaysToSellOut; equal values are ordered by product ID, and products without a stockPriority or estimatedDaysToSellOut always come last. includePriority=true adds these two fields.",
         "operationId": "listProducts",
         "parameters": [
           {
@@ -3911,7 +3911,9 @@
                 "sellingPrice",
                 "status",
                 "requiresExpiry",
-                "stockQuantity"
+                "stockQuantity",
+                "stockPriority",
+                "estimatedDaysToSellOut"
               ]
             }
           },
@@ -3925,6 +3927,15 @@
                 "asc",
                 "desc"
               ]
+            }
+          },
+          {
+            "name": "includePriority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -13240,6 +13251,14 @@
           },
           "description" : {
             "type" : "string"
+          },
+          "stockPriority": {
+            "type": "number",
+            "description": "Only in a list read with includePriority=true: the saved stock priority; left out for a product that tracks expiry"
+          },
+          "estimatedDaysToSellOut": {
+            "type": "number",
+            "description": "Only in a list read with includePriority=true: same value as in the product scores; left out without recent sales or when INACTIVE"
           }
         }
       },
@@ -14692,8 +14711,79 @@
           }
         }
       },
+      "RecProductPriority": {
+        "type": "object",
+        "description": "One product of the group as its own snapshot froze it. A value the snapshot did not record is null (Not available)",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present product name"
+          },
+          "weight": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Frozen W; a priority product has more than 1"
+          },
+          "prioritySource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "EXPIRY",
+              "STOCK"
+            ]
+          },
+          "priorityValue": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Frozen U: expiry risk or stock priority"
+          },
+          "seasonWeight": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Frozen M; 0 when no season applied"
+          },
+          "seasonName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Frozen name of the season that gave M"
+          },
+          "reasons": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Every part that raised W; empty for a product without priority, null when the snapshot does not tell",
+            "items": {
+              "type": "string",
+              "enum": [
+                "EXPIRY",
+                "STOCK",
+                "SEASON"
+              ]
+            }
+          }
+        }
+      },
       "RecAnalysis": {
         "type": "object",
+        "description": "Label and metrics are stored. The sentences, the warning and the products are built from them and from the frozen snapshot at every read",
         "properties": {
           "label": {
             "type": "string",
@@ -14709,9 +14799,23 @@
           },
           "summary": {
             "type": "array",
-            "description": "One or two plain sentences with the real numbers",
+            "description": "Plain sentences with the real numbers",
             "items": {
               "type": "string"
+            }
+          },
+          "warning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set for fewer than 5 baskets (team default, DEC-20261228-19). Advice only: no rule or label uses it"
+          },
+          "products": {
+            "type": "array",
+            "description": "One entry for each product of the group",
+            "items": {
+              "$ref": "#/components/schemas/RecProductPriority"
             }
           }
         }
