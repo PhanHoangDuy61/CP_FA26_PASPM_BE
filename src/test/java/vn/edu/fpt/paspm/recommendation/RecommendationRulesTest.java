@@ -22,7 +22,7 @@ class RecommendationRulesTest {
     FrozenEvidenceReader.Source source(TransactionEvidence evidence,List<FrozenEvidenceReader.SourcePattern> patterns) {
         var run=new MiningContracts.RunView(9,4,7,3,MiningEngine.Algorithm.HUI_MINER,1,"test","COMPLETED",1,"a".repeat(64),MiningInputBuilder.VERSION,null,null,null,null,"test","test",null,1,null,null);
         var snapshot=new SnapshotView(3,7,1,LocalDate.now(),LocalDate.now(),LocalDate.now(),null,"a".repeat(64),"b".repeat(64),BigDecimal.TEN,6,"READY",Instant.EPOCH,List.of());
-        return new FrozenEvidenceReader.Source(run,snapshot,"ABSOLUTE",BigDecimal.ONE,BigDecimal.ONE,"a".repeat(64),patterns,evidence);
+        return new FrozenEvidenceReader.Source(run,snapshot,"ABSOLUTE",BigDecimal.ONE,BigDecimal.ONE,"a".repeat(64),patterns,evidence,Map.of());
     }
     RecPolicy policy(int max,int count,String ratio,String confidence){return new RecPolicy(1,max,count,new BigDecimal(ratio),new BigDecimal(confidence),1,RecommendationPolicyService.RULE_VERSION,20);}
     FrozenEvidenceReader.SourcePattern pattern(List<Integer> ids){return new FrozenEvidenceReader.SourcePattern(1,ids,BigDecimal.TEN,10,ids.size());}

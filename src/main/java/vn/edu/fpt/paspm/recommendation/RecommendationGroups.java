@@ -13,19 +13,21 @@ import vn.edu.fpt.paspm.recommendation.RecommendationContracts.*;
 final class RecommendationGroups {
     /** A stored recommendation with only what is needed to recognise its group. */
     record Copy(long id,String identity,RecType type,String key,Integer anchor,BigDecimal utility,String ruleVersion,long policyVersion,
-        ReviewStatus status,Instant reviewedAt,Long reviewEvent) {}
+        ReviewStatus status,Instant reviewedAt,Long reviewEvent,boolean analysed) {}
     private static final Comparator<Copy> BY_REVIEW=Comparator.comparing(Copy::reviewedAt,Comparator.nullsFirst(Comparator.naturalOrder()))
         .thenComparing(Copy::reviewEvent,Comparator.nullsFirst(Comparator.naturalOrder())).thenComparingLong(Copy::id);
-    private final String data;private final Map<String,List<Copy>> copies=new HashMap<>();
+    private final String data;private final Map<String,List<Copy>> copies=new HashMap<>();private final Set<Long> recognised=new HashSet<>();
 
     RecommendationGroups(FrozenEvidenceReader.Source source,Collection<Copy> stored) {
         data=source.snapshot().snapshotId()+"|"+source.inputHash()+"|"+source.run().minUtilSpmf();
         for(var copy:stored) {
             String identity=identity(copy.type(),copy.key(),copy.anchor(),copy.utility());
-            if(copy.identity().equals(identity)||copy.identity().equals(before20261228(copy)))
-                copies.computeIfAbsent(identity,ignored->new ArrayList<>()).add(copy);
+            if(copy.identity().equals(identity)||copy.identity().equals(before20261228(copy))) {
+                copies.computeIfAbsent(identity,ignored->new ArrayList<>()).add(copy);recognised.add(copy.id());
+            }
         }
     }
+    boolean recognises(long id){return recognised.contains(id);}
     String identity(RecType type,String key,Integer anchor,BigDecimal utility) {
         return MiningInputBuilder.sha("REC_GROUP_V2|"+data+"|"+plain(utility)+"|"+key+"|"+type+"|"+anchor);
     }

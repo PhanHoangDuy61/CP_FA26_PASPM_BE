@@ -66,11 +66,12 @@ public class FrozenEvidenceReader {
             for(var row:rows)rounded=Math.addExact(rounded,row.weightedUtility().setScale(0,java.math.RoundingMode.HALF_UP).longValueExact());
             require(rounded==input.totalUtility());
         }
-        var matrix=new TreeMap<Integer,Set<Integer>>();
+        var matrix=new TreeMap<Integer,Set<Integer>>();var weights=new HashMap<Integer,BigDecimal>();
         for(var row:rows) {
             require(row.transactionId()>0&&row.productId()>0&&row.algorithmItemId()==row.productId());
             require(matrix.computeIfAbsent(row.transactionId(),id->new TreeSet<>()).add(row.productId()));
         }
+        for(var row:rows)if(row.weightValue()!=null)weights.merge(row.productId(),row.weightValue(),BigDecimal::max);
         require(new ArrayList<>(matrix.values()).equals(transactions));
         require(run.patternCount()!=null&&run.patternCount()>=0);
         var evidence=new TransactionEvidence(transactions);
@@ -99,7 +100,7 @@ public class FrozenEvidenceReader {
             require(!result.items().isEmpty());
         }
         require(patterns.size()==run.patternCount());
-        return new Source(run,snapshot,request.mode(),request.value(),input.originalUtility(request.threshold()),input.hash(),List.copyOf(patterns),evidence);
+        return new Source(run,snapshot,request.mode(),request.value(),input.originalUtility(request.threshold()),input.hash(),List.copyOf(patterns),evidence,Map.copyOf(weights));
     }
     private static List<Set<Integer>> parse(MiningInputBuilder.Dataset input) {
         var values=new HashSet<Integer>();
@@ -126,7 +127,8 @@ public class FrozenEvidenceReader {
     private static ApiException invalid(){return new ApiException(409,"Frozen mining source is inconsistent or unavailable");}
     private record FrozenRequest(MiningInputBuilder.Dataset input,UtilityMatrixContracts.SnapshotView snapshot,String mode,BigDecimal value,int threshold,String inputHash,int snapshotId) {}
     private record PatternItem(int store,int product,int dense) {}
-    public record Source(MiningContracts.RunView run,UtilityMatrixContracts.SnapshotView snapshot,String minUtilMode,BigDecimal minUtilValue,BigDecimal effectiveMinUtility,String inputHash,List<SourcePattern> patterns,TransactionEvidence evidence) {
+    public record Source(MiningContracts.RunView run,UtilityMatrixContracts.SnapshotView snapshot,String minUtilMode,BigDecimal minUtilValue,BigDecimal effectiveMinUtility,String inputHash,List<SourcePattern> patterns,TransactionEvidence evidence,Map<Integer,BigDecimal> weights) {
+        List<SourcePattern> patternsByUtility(){return patterns.stream().sorted((a,b)->before(a,b)?-1:before(b,a)?1:0).toList();}
         /** 1 for the group with the highest frozen weighted utility of the run; equal utilities follow the product key. */
         int utilityRank(SourcePattern pattern) {
             int rank=1;for(var other:patterns)if(before(other,pattern))rank++;return rank;
