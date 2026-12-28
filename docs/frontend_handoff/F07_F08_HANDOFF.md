@@ -109,3 +109,7 @@ System Admin owns the capacity policy endpoint. A failed capacity validation at 
 ## Cập nhật dữ liệu theo khu vực
 
 A và B có thêm `sections → blocks → products` trong LayoutView. A trả BUNDLE và FBT rỗng. Dùng một blockNo chung cho các sản phẩm cùng card FBT khi lưu lại Layout B. Chuyển lựa chọn F06 qua API tạo campaign với miningRunId và recommendationIds đã duyệt của cùng Analysis.
+
+## 2026-12-28 — Stock priority suggestions
+
+`priority-suggestions` adds `stock[]` and the mode `STOCK_ONLY`. Show it in Layout A as a separate read-only list when it is not empty. Do not offer `STOCK_ONLY` when a campaign is created. See the [contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md).
