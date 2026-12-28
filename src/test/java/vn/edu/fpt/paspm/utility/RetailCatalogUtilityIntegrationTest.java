@@ -101,7 +101,7 @@ class RetailCatalogUtilityIntegrationTest {
             .andExpect(jsonPath("$.ready").value(true)).andExpect(jsonPath("$.lambdaValid").value(true)));
         assertEquals(today.toString(),current.path("asOfDate").asText());
         assertEquals(zone.id(),current.path("timeZone").asText());
-        assertEquals("W2_EXPIRY_SEASON_V1",current.path("scoringVersion").asText());
+        assertEquals("W2_EXPIRY_STOCK_SEASON_V1",current.path("scoringVersion").asText());
         assertTrue(current.path("warnings").toString().contains("SLOW_MOVING_NO_RECENT_SALES"));
         assertEquals(body(getJson("/api/utility/config",merchant)).path("config").path("version"),current.path("configVersion"));
         int season=season("Today",today.minusDays(1),today,"1");assign(season,product);
