@@ -14,6 +14,7 @@
 1. A group is the same frozen data (snapshot, frozen input, threshold), type, product set and main product. The policy version and the rule version are **not** part of its identity. A run with identical frozen data and threshold reuses the recommendations of an earlier run.
 2. A new policy or rule version never brings back a rejected group and never makes a second copy of an approved or pending one. After a policy or rule change the Merchandiser can generate again from the same run; only groups that were not recorded before are added.
 3. Records made with the old identity are recognised. Their copies are kept. When copies of one group have different statuses, the latest review decision counts; copies without a review never override it.
+   - **Known limit, accepted by the Product Owner on 2026-12-28:** when one copy is approved and another copy of the same group is rejected later, the approved copy stays usable and still counts for `MINED`. This concerns only data created before this decision, because a group no longer gets a second copy.
 4. A storefront bundle is `MINED` when the complete block matches **at least one** `APPROVED` BUNDLE recommendation of the same Store and snapshot that is ready for use now. Otherwise it is `MANUAL`.
 
 ### Rules `F06_RULES_V2`
