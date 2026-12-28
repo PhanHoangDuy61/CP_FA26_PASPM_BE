@@ -25,7 +25,7 @@ public class UtilityConfigurationService {
         var current = settings.policy(false);
         if (previous.lambdaMax().compareTo(current.lambdaMax()) != 0)
             inbox.send(PRIORITY_STRENGTH_UPDATED,null,null,null,String.valueOf(current.version()),
-                    "Giới hạn Priority Strength mới là " + current.lambdaMax());
+                    PRIORITY_STRENGTH_UPDATED.message(current.lambdaMax()));
         return current;
     }
     @Transactional(readOnly=true) public ConfigView config(Jwt jwt) {
@@ -43,7 +43,7 @@ public class UtilityConfigurationService {
         if (old.alpha().compareTo(config.alpha())!=0 || old.beta().compareTo(config.beta())!=0
                 || old.lambda().compareTo(config.lambda())!=0)
             inbox.send(STORE_WEIGHTS_UPDATED,store,null,null,String.valueOf(config.version()),
-                    "Trọng số cửa hàng đã được cập nhật. Phiên bản " + config.version());
+                    STORE_WEIGHTS_UPDATED.message(config.version()));
         return view(config,policy);
     }
     /** Q3: the permitted range is [0, lambdaMax]. */

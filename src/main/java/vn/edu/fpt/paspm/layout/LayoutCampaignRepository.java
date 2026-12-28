@@ -513,7 +513,7 @@ public class LayoutCampaignRepository {
         if (changed != 1) throw new ApiException(409, "Campaign state or version changed");
         if (to == CampaignStatus.ACTIVE)
             inbox.send(CAMPAIGN_ACTIVATED,storeId,null,campaignId,campaignId+":"+expectedVersion,
-                    "Chiến dịch #" + campaignId + " đã được triển khai.");
+                    CAMPAIGN_ACTIVATED.message(campaignId));
     }
 
     public void history(int storeId, long campaignId, String oldStatus, CampaignStatus newStatus,

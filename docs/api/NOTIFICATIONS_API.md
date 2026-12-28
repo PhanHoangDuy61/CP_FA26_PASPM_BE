@@ -10,3 +10,5 @@ Authenticated personal inbox. See [the FE contract and event catalog](../fronten
 | PATCH | /api/notifications/read-all | updatedCount across all pages in current scope |
 
 Both PATCH requests have empty bodies. Scope comes from the authenticated account. A missing or inaccessible ID returns 404 NOTIFICATION_NOT_FOUND. An inactive Store loses access to its staff inbox. No public send endpoint. The clock for expiry uses the F03 Store time zone. Polling is client-driven.
+
+The inbox returns English titles and messages for both new and historical notifications. Product names retain their original spelling.
