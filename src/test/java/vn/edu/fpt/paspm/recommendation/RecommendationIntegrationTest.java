@@ -203,7 +203,7 @@ class RecommendationIntegrationTest {
         jdbc.update("UPDATE inventory_batch SET expiry_date=?,status='BLOCKED' WHERE product_id=?",day.plusDays(5),product);
         getJson("/api/recommendations/"+id,merchant).andExpect(jsonPath("$.currentEligibility.status").value("INELIGIBLE"));
         jdbc.update("UPDATE inventory_batch SET status='ACTIVE' WHERE product_id=?",product);
-        getJson("/api/recommendations/"+id,merchant).andExpect(jsonPath("$.currentEligibility.status").value("ELIGIBLE")).andExpect(jsonPath("$.currentEligibility.products[0].expiryPriorityScore").isNumber()).andExpect(jsonPath("$.currentEligibility.scoringVersion").value("W2_EXPIRY_SEASON_V1"));
+        getJson("/api/recommendations/"+id,merchant).andExpect(jsonPath("$.currentEligibility.status").value("ELIGIBLE")).andExpect(jsonPath("$.currentEligibility.products[0].expiryPriorityScore").isNumber()).andExpect(jsonPath("$.currentEligibility.scoringVersion").value("W2_EXPIRY_STOCK_SEASON_V1"));
     }
     @Test void frozenEvidenceAndHistoricalUtilityStayUnchangedAfterLiveEdits()throws Exception {
         long run=mine(snapshot)[0];long request=jdbc.queryForObject("SELECT request_id FROM mining_run WHERE run_id=?",Long.class,run);
