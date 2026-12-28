@@ -1,5 +1,11 @@
 # F01 — Authentication, User Management and Sessions
 
+## Industry — V45
+
+System Admin can set `industry` in POST /api/system/stores or PUT /api/system/stores/{storeId}. Values are FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD and OTHER. Missing industry defaults to FOOD_BEVERAGE on creation and preserves the current value on update. PUT still requires expectedVersion. StoreView, StoreDetailView and GET /api/store/profile include industry. PUT /api/store/profile still accepts contact fields and expectedVersion only. Existing products and frozen data stay unchanged.
+
+See the [current contract](../../api/F01_STORE_MANAGEMENT_API.md) for details.
+
 On `dev`: session reconciliation merged at `7304e29`, keeping V20/AuthSessionService from `42b8a9c`. Store management (V27) merged in PR #27 (`3d51f5b`). The earlier standalone local session implementation is historical. Current execution status is in the [reconciliation report](../../testing/reports/F01_SESSION_RECONCILIATION_2026-11-12.md); this page does not assert hosted CI or production acceptance.
 
 ## 1. Purpose and scope

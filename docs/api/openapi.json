@@ -34,6 +34,69 @@
     }
   ],
   "paths": {
+    "/api/utility/products/{productId}/stock-priority": {
+      "put": {
+        "tags": [
+          "product-score-controller"
+        ],
+        "summary": "Save stock priority for a product with optional expiry",
+        "operationId": "updateStockPriority",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockPriorityUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scores"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "get": {
         "operationId": "listNotifications",
@@ -6285,7 +6348,7 @@
           "product-score-controller"
         ],
         "summary": "Read the current W2 preview of a product in the authenticated Store",
-        "description": "U_expiry (FEFO), M(i) from active seasons, current W (2 decimals) and the batches missing a push day. Store-local today; not a frozen historical value.",
+        "description": "Expiry risk (FEFO) or stock priority, M(i) from active seasons, current W (2 decimals) and the batches missing a push day. Store-local today; not a frozen historical value.",
         "operationId": "getProductScores",
         "parameters": [
           {
@@ -11750,6 +11813,25 @@
   },
   "components": {
     "schemas": {
+      "StockPriorityUpdate": {
+        "type": "object",
+        "properties": {
+          "stockPriority": {
+            "type": "number",
+            "maximum": 1,
+            "minimum": 0
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "stockPriority"
+        ]
+      },
       "InboxNotification": {
         "type": "object",
         "properties": {
@@ -13931,6 +14013,16 @@
             ],
             "format": "int32",
             "description": "W2: frozen season that supplies M(i); null when none"
+          },
+          "prioritySource": {
+            "type": "string",
+            "enum": [
+              "EXPIRY",
+              "STOCK"
+            ]
+          },
+          "priorityValue": {
+            "type": "number"
           }
         }
       },
@@ -15793,6 +15885,33 @@
             "items": {
               "type": "string"
             }
+          },
+          "prioritySource": {
+            "type": "string",
+            "enum": [
+              "EXPIRY",
+              "STOCK"
+            ]
+          },
+          "priorityValue": {
+            "type": "number"
+          },
+          "stockPriority": {
+            "type": "number"
+          },
+          "stockPriorityVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sellableStock": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedDaysToSellOut": {
+            "type": "number"
+          },
+          "lambda": {
+            "type": "number"
           }
         }
       },
@@ -16047,6 +16166,17 @@
           "slug": {
             "type": "string"
           },
+          "industry": {
+            "type": "string",
+            "enum": [
+              "FOOD_BEVERAGE",
+              "COSMETICS",
+              "FASHION",
+              "ELECTRONICS",
+              "HOUSEHOLD",
+              "OTHER"
+            ]
+          },
           "status": {
             "type": "string"
           },
@@ -16143,6 +16273,17 @@
             "maxLength": 30,
             "minLength": 0,
             "pattern": "[0-9+(). \\-]*"
+          },
+          "industry": {
+            "type": "string",
+            "enum": [
+              "FOOD_BEVERAGE",
+              "COSMETICS",
+              "FASHION",
+              "ELECTRONICS",
+              "HOUSEHOLD",
+              "OTHER"
+            ]
           }
         },
         "required": [
@@ -16162,6 +16303,17 @@
           },
           "slug": {
             "type": "string"
+          },
+          "industry": {
+            "type": "string",
+            "enum": [
+              "FOOD_BEVERAGE",
+              "COSMETICS",
+              "FASHION",
+              "ELECTRONICS",
+              "HOUSEHOLD",
+              "OTHER"
+            ]
           },
           "status": {
             "type": "string"
@@ -16263,6 +16415,17 @@
             "maxLength": 30,
             "minLength": 0,
             "pattern": "[0-9+(). \\-]*"
+          },
+          "industry": {
+            "type": "string",
+            "enum": [
+              "FOOD_BEVERAGE",
+              "COSMETICS",
+              "FASHION",
+              "ELECTRONICS",
+              "HOUSEHOLD",
+              "OTHER"
+            ]
           }
         },
         "required": [

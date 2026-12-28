@@ -264,3 +264,7 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 ## Notifications · 2026-12-26
 
 The shared inbox gives each of the four roles actionable updates within existing access boundaries. See DEC-20261226-01.
+
+## 2026-12-28 — Store industry and product priority
+
+DEC-20261228-17 adds manual stock priority for products with optional expiry. The research evaluation did not cover this input. Industry changes creation defaults and guidance only. The formula and EFIM remain unchanged.

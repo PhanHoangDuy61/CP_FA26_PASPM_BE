@@ -1,5 +1,11 @@
 # F03 — Utility Profiling and Weight Rules
 
+## Product priority — V45
+
+GET `/api/utility/products/{productId}/scores` returns the current Store's Scores for Store Admin or Merchandiser. PUT `/api/utility/products/{productId}/stock-priority` is Merchandiser-only. Send `{"stockPriority":0.65,"expectedVersion":1}` using stockPriorityVersion from the last GET. Success returns 200 and refreshed Scores. The version increments atomically with the value, actor and timestamp. Handle 409 by reloading and reviewing before retry. An invalid value, missing field, legacy stockPriorityScore or required expiry gives 400. Wrong role gives 403. Another Store's product gives 404.
+
+See the [current contract](../../api/F03_UTILITY_API.md) for details.
+
 > Last verified Backend: `dev` @ `11973a0` (merge of PR #11; source tree identical to `a4f1115`, whose code passed the full verification script on `45dbd80`, 23/23 stages). Evidence: [Core release readiness](../../reports/F03_F05_CORE_RELEASE_READINESS_2026-11-02.md), [audit matrix](../../reports/F03_F05_API_AUDIT_MATRIX_2026-11-02.md).
 >
 > **2026-11-15:** `W2_EXPIRY_SEASON_V1` is on `dev` through PRs #18 and #19 (`49cb0b8`, `3e438f8`).

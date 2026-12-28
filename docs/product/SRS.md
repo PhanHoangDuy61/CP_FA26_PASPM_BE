@@ -137,7 +137,8 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 
 ### F03 — Utility profiling, Weight v2 (DONE)
 
-- FR-03.1: `W = 1 + λ(α·U_expiry + β·M)`, rounded half-up to 2 decimals. WeightedUtility = Base × W, at scale 6.
+- FR-03.1: `W = 1 + λ(α·U + β·M)`, rounded half-up to 2 decimals. WeightedUtility = Base × W, at scale 6.
+- FR-03.1a: U uses unchanged expiry risk when expiry is required. Otherwise Merchandisers set stockPriority in [0,1], default 0. Effective U is zero without sellable stock. Freeze source and effective value. Industry only controls new product defaults, help and priority presentation order (DEC-20261228-17).
 - FR-03.2: U_expiry uses FEFO over batch push days with sales rate v over the last N days. A missing push day only warns (`MISSING_PUSH_DAY`). v = 0 gives `SLOW_MOVING`.
 - FR-03.3: Seasons:
   - CRUD with optimistic version;
@@ -286,7 +287,7 @@ BR-01 to BR-13 keep Report 3 numbering. BR-14 onward are new proposals in this d
 | BR-02 | Exactly one role per account. Store Admin and Merchandiser belong to one Store; System Admin and End Customer to none | Valid |
 | BR-03 | Stock is derived from sellable batches and is never stored on the product | Valid |
 | BR-04 | Only COMPLETED transactions with unit price ≥ unit cost are used for utility | Valid |
-| BR-05 | **`W = 1 + λ(α·U_expiry + β·M)`**, with α + β = 1, λ ∈ [0, λmax], W rounded to 2 decimals half-up | **Replaced** (was `λ[αS+βE+γM]`) |
+| BR-05 | **`W = 1 + λ(α·U + β·M)`**, with α + β = 1, λ ∈ [0, λmax], W rounded to 2 decimals half-up | **Replaced** (was `λ[αS+βE+γM]`) |
 | BR-06 | A utility snapshot is immutable once created | Valid |
 | BR-07 | Only a READY snapshot of the Store can be mined. **Mining is EFIM-only** | **Changed** (was "both algorithms receive identical input") |
 | BR-08 | Mining configuration is versioned. A request keeps its version | Valid |

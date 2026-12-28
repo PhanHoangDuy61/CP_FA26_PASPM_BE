@@ -1,5 +1,9 @@
 # API Reference
 
+## 2026-12-28 — Store industry and stock priority
+
+V45 adds industry to Store contracts, a Merchandiser PUT for stock priority and W2_EXPIRY_STOCK_SEASON_V1 for new matrices. Readers must recognize the new tag. Historical rows stay unchanged. The scoped export has **153 paths / 189 operations**. See [F01](F01_STORE_MANAGEMENT_API.md), [F02](F02_PRODUCT_INVENTORY_API.md) and [F03](F03_UTILITY_API.md).
+
 Canonical contract locations stay stable in this directory. `CURRENT` describes present documentation scope, not successful execution of every endpoint; `NEEDS_REVIEW` flags unresolved prose. Source/controllers and the checked-in export remain separately traceable.
 
 | Feature | Contract | Status / caveat | Handoff |

@@ -8,6 +8,10 @@
 
 # F01 / F02 / F03 / F04 / F05 / F06 / F09 RBAC Matrix
 
+## Industry and stock priority — V45
+
+Only System Admin writes industry through Store administration. Store Admin and Merchandiser read their own industry. Store Admin manages requiresExpiry. Only Merchandiser writes stock priority on optional-expiry products in the authenticated Store.
+
 Derived from controller `@PreAuthorize`, `SecurityConfig`, `StoreScope`, and feature service/repository checks (updated 2026-10-23 for F06; F05 rows added 2026-11-02 and generated from the runtime OpenAPI; F04 rows added 2026-11-02 from the controller annotations and `F04_TRANSACTION_API.md`, effective rules checked by `F03F05RbacMatrixTest`). “Public” means the Spring security route is explicitly permitted; “authenticated” requires a valid active bearer token. An authenticated-but-wrong role is 403. Store-scoped foreign or absent resources are hidden as 404 after the controller role gate.
 
 | Feature | Endpoint | System Admin | Store Admin | Merchandiser | End Customer |

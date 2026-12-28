@@ -1,5 +1,9 @@
 # F02 Product and Inventory API Contract
 
+## Expiry default — V45
+
+Read industry from GET /api/store/profile on opening the new product form. Preselect requiresExpiry for FOOD_BEVERAGE and COSMETICS only. Always send the chosen boolean. Editing starts from the saved value. Undated batches still prevent switching to required expiry. Merchandisers use the separate [F03 API](../api/F03_UTILITY_API.md) to set stock priority for optional-expiry products. F02 rejects stockPriorityScore.
+
 ## Current limits — 2026-12-09
 
 Decision: [DEC-20261209-01](../decisions/2026-12-09/DEC-20261209-01-store-and-mining-limits.md). These are server-enforced per-Store limits; Store scope is resolved from the authenticated identity.

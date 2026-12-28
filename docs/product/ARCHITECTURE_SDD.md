@@ -157,6 +157,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V36 *(Java)* | F06 allows nullable review reason on finalized recommendations and review history; reviewer, time, status, version and eligibility evidence remain required/preserved |
 | V37 *(Java)* | F02 persists a normalized Product name key, backfills live Products, and adds unique `(store_id, name_key)`; soft-deleted Products have a NULL key and release the name — DEC-20261201-03 |
 | V38 | F07 replaces layout-wide Product uniqueness with scope Store, layout, zone, block and Product. The existing placement primary key and position uniqueness are retained. Historical revisions are untouched. |
+| V45 | Store industry, versioned and audited Product stock priority, frozen matrix priority source and value (DEC-20261228-17). |
 
 ### 5.2 Tables
 
@@ -384,3 +385,7 @@ Flyway V42 adds customer_order.payment_method and sepay_mode. NULL method retain
 ## Notifications · 2026-12-26
 
 The V43 inbox persists recipient-specific deliveries in the domain transaction. Snapshot failures use an after-rollback listener. A periodic expiry scan uses the configured Store calendar. The UI polls the inbox. See DEC-20261226-01.
+
+## 2026-12-28 — Store industry and product priority
+
+V45 adds store.industry, product.stock_priority, stock_priority_version, stock_priority_updated_by (FK to app_user) and stock_priority_updated_at. The Store-scoped conditional UPDATE guards expectedVersion and required expiry. utility_matrix_item adds nullable paired priority_source and priority_value for new matrix hashes. Include these fields in the next catalog and utility ERD revision.
