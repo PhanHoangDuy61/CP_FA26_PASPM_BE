@@ -13,3 +13,10 @@ W = 1 + λ × (α × U + β × M). Keep the exact FEFO ratio for EXPIRY, the hig
 System Admin sets industry. New FOOD_BEVERAGE and COSMETICS products default to required expiry. FASHION, ELECTRONICS, HOUSEHOLD and OTHER default to optional expiry. The Store Admin can override the default per product. Industry only affects creation defaults, help and priority presentation order. Existing Stores start as FOOD_BEVERAGE. Omitted industry on update preserves the previous value.
 
 After Phase 1, introduce a separate stock list and mode for Priority Layout A under a new policy version. Include the list in COMBINED when populated. Rank active sellable optional-expiry products with positive priority by descending saved value then ascending product ID. Keep the frequency baseline unchanged.
+
+## Additions after the Phase 2 review (approved by the owner on 28 December 2026)
+
+- **Stock held by an order.** It still counts as sellable for the priority; only checkout subtracts it. The 15-minute limit applies only while the order is `PENDING_PAYMENT`. After the Store accepts an unpaid order, the hold stays until the order is completed or cancelled.
+- **Inactive product.** Effective U stays 0 and the saved value is kept. Staff see the real stock, not called sellable, with "Product is inactive: priority is not applied".
+- **Industry values.** Only the documented names are accepted. A number returns 400.
+- **Demo seed.** `team_demo_electronics.sql` refuses to run until the caller sets `@confirm_demo_seed = 'YES'`. The confirmation is good for one run, and the file never writes into a Store that already exists.
