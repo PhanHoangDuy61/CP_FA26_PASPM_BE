@@ -13276,6 +13276,7 @@
             "enum": [
               "EXPIRY",
               "SEASONAL",
+              "STOCK",
               "BANNER",
               "BUNDLE",
               "CROSS_SELL",
@@ -13811,6 +13812,7 @@
             "enum": [
               "SEASONAL_ONLY",
               "EXPIRY_ONLY",
+              "STOCK_ONLY",
               "COMBINED"
             ]
           },
@@ -18345,6 +18347,11 @@
           "name" : {
             "type" : "string"
           },
+          "industry" : {
+            "type" : "string",
+            "description" : "The Store industry, used to pick a default picture",
+            "enum" : [ "FOOD_BEVERAGE", "COSMETICS", "FASHION", "ELECTRONICS", "HOUSEHOLD", "OTHER" ]
+          },
           "iconUrl" : {
             "type" : [ "string", "null" ],
             "description" : "Public URL of the current Store icon, null without one"
@@ -18363,6 +18370,11 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "industry" : {
+            "type" : "string",
+            "description" : "The Store industry, used to pick a default picture",
+            "enum" : [ "FOOD_BEVERAGE", "COSMETICS", "FASHION", "ELECTRONICS", "HOUSEHOLD", "OTHER" ]
           },
           "iconUrl" : {
             "type" : [ "string", "null" ],
@@ -19078,6 +19090,15 @@
             "items": {
               "$ref": "#/components/schemas/SeasonEvidence"
             }
+          },
+          "stockPriority": {
+            "type": "number",
+            "description": "STOCK only: the stock priority when the product was added"
+          },
+          "sellableQuantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "STOCK only: the sellable units when the product was added"
           }
         }
       },
@@ -19181,6 +19202,7 @@
             "enum": [
               "SEASONAL_ONLY",
               "EXPIRY_ONLY",
+              "STOCK_ONLY",
               "COMBINED"
             ]
           },

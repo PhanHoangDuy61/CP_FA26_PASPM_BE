@@ -158,6 +158,7 @@ Never edit V1–V26. The current branch adds V32 and V33 after V31; none changes
 | V37 *(Java)* | F02 persists a normalized Product name key, backfills live Products, and adds unique `(store_id, name_key)`; soft-deleted Products have a NULL key and release the name — DEC-20261201-03 |
 | V38 | F07 replaces layout-wide Product uniqueness with scope Store, layout, zone, block and Product. The existing placement primary key and position uniqueness are retained. Historical revisions are untouched. |
 | V45 | Store industry, versioned and audited Product stock priority, frozen matrix priority source and value (DEC-20261228-17). |
+| V46 *(Java)* | F07 allows the placement zone `STOCK` and the campaign mode `STOCK_ONLY`, and adds the default limit of `STOCK` (1 block, 8 placements) to the saved capacity policy; other values stay (DEC-20261228-18). |
 
 ### 5.2 Tables
 

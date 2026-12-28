@@ -8,6 +8,13 @@
 
 - Additive: `ProductEligibilityV2.prioritySource` and `priorityValue`; new checks use `W2_EXPIRY_STOCK_SEASON_V1`. The frontend must accept the new version before this backend is deployed. No path or operation changes. See [F06](F06_RECOMMENDATION_API.md).
 
+## 2026-12-28 — F07 Stock Priority section; F09 public industry
+
+- **Behaviour (V46):** the zone `STOCK` and the campaign mode `STOCK_ONLY` are accepted. `priorityEvidence` of a STOCK placement adds `stockPriority` and `sellableQuantity`.
+- **Breaking for System Admin clients:** the capacity policy returns and requires the section `STOCK` (default 1 block, 8 placements). A PUT without it answers 400.
+- **Additive:** `industry` in the public Store of F09 and of the F10 cart.
+- Paths and operations are unchanged: **154 / 190** on `dev_v2`. See [F07/F08](F07_F08_LAYOUT_CAMPAIGN_API.md), [F09](F09_STOREFRONT_API.md) and [DEC-20261228-18](../decisions/2026-12-28/DEC-20261228-18-stock-priority-section.md).
+
 ## 2026-12-28 — F06 rules V2, run summary and evidence; F07 two-product blocks
 
 - Add `GET /api/recommendations/summary?miningRunId=` (Store Admin and Merchandiser, own Store): created, reused, skipped groups and checks with reasons, and review counts per type.
