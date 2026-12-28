@@ -8190,7 +8190,7 @@
           "F06 Recommendations"
         ],
         "summary": "List candidates; miningRunId scopes deterministic live ranking",
-        "description": "Without miningRunId, chronological history; raw utility is never ranked across unrelated snapshots. Filters: snapshotId, type, reviewStatus. Rank evaluated before pagination.",
+        "description": "Without miningRunId, chronological history; raw utility is never ranked across unrelated snapshots. Filters: snapshotId, type, reviewStatus. visibility=DEFAULT leaves out pending recommendations below the present rules, HIDDEN shows only those (both need miningRunId). Rank evaluated before pagination.",
         "operationId": "listRecommendations",
         "parameters": [
           {
@@ -8235,6 +8235,20 @@
                 "PENDING_REVIEW",
                 "APPROVED",
                 "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "DEFAULT",
+                "HIDDEN"
               ]
             }
           },
@@ -8344,6 +8358,60 @@
           },
           "404": {
             "description": "Resource not found or outside the authenticated Store"
+          }
+        }
+      }
+    },
+    "/api/recommendations/summary": {
+      "get": {
+        "tags": [
+          "F06 Recommendations"
+        ],
+        "summary": "Read what one own-Store mining run produced and skipped, by type and reason",
+        "description": "Stored with each generation, so it stays available after a reload. Null means Not available: runs generated before this record existed are never recalculated.",
+        "operationId": "getRecommendationSummary",
+        "parameters": [
+          {
+            "name": "miningRunId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecRunSummary"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
           }
         }
       }
@@ -12908,6 +12976,16 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          },
+          "bannerTopN": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional; the present value is kept when it is missing",
+            "maximum": 2000,
+            "minimum": 1
           }
         },
         "required": [
@@ -12946,6 +13024,14 @@
           },
           "ruleVersion": {
             "type": "string"
+          },
+          "bannerTopN": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "BANNER keeps the first N groups of a run by frozen weighted utility; null on a policy stored before F06_RULES_V2"
           }
         }
       },
@@ -14500,6 +14586,160 @@
           }
         }
       },
+      "RecAnalysis": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "HYBRID",
+              "BEHAVIOR",
+              "BUSINESS",
+              "VALUE_ONLY"
+            ]
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/RecMetrics"
+          },
+          "summary": {
+            "type": "array",
+            "description": "One or two plain sentences with the real numbers",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RecGroupDecision": {
+        "type": "object",
+        "description": "Another copy of the same group whose later review counts",
+        "properties": {
+          "recommendationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reviewStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RecMetrics": {
+        "type": "object",
+        "description": "Counts from the frozen baskets of the recommendation's own snapshot. Ratios have six decimals; rules use the counts.",
+        "properties": {
+          "totalTransactions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supportCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supportRatio": {
+            "type": "number"
+          },
+          "anchorSupportCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "CROSS_SELL: baskets with the main product"
+          },
+          "restSupportCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "CROSS_SELL: baskets with all the other products"
+          },
+          "anySupportCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Baskets with at least one product of the group"
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "CROSS_SELL only"
+          },
+          "lift": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "CROSS_SELL only: main product compared with the rest"
+          },
+          "bond": {
+            "type": "number",
+            "description": "Baskets with all products / baskets with at least one. Shown only, never a rule"
+          },
+          "lowestPairLift": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "$ref": "#/components/schemas/RecPairLift",
+            "description": "Null for a one-product group"
+          },
+          "coPurchaseEvidence": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "boolean"
+          },
+          "priorityProductIds": {
+            "type": "array",
+            "description": "Products with a frozen weight above 1",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "utilityRank": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position of the group in its run by frozen weighted utility"
+          },
+          "runGroupCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RecPairLift": {
+        "type": "object",
+        "description": "Two products of the group and how often they were bought together compared with chance (1 = chance)",
+        "properties": {
+          "productA": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productB": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "togetherCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lift": {
+            "type": "number"
+          }
+        }
+      },
       "RecReview": {
         "type": "object",
         "properties": {
@@ -14547,6 +14787,33 @@
                 "$ref": "#/components/schemas/EligibilityV2"
               }
             ]
+          }
+        }
+      },
+      "RecRuleCheck": {
+        "type": "object",
+        "properties": {
+          "createdUnderOlderRules": {
+            "type": "boolean",
+            "description": "Made with an earlier rule version or an earlier Store policy"
+          },
+          "unmetReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "First present rule the group does not meet; null when it meets them or cannot be checked"
+          },
+          "decidedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "$ref": "#/components/schemas/RecGroupDecision"
+          },
+          "hiddenByDefault": {
+            "type": "boolean",
+            "description": "Pending, and either below the present rules or already decided through another copy"
           }
         }
       },
@@ -14793,6 +15060,17 @@
             "items": {
               "$ref": "#/components/schemas/EndedSeason"
             }
+          },
+          "analysis": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "$ref": "#/components/schemas/RecAnalysis",
+            "description": "Null means Not available: the frozen source is missing or failed its check"
+          },
+          "ruleCheck": {
+            "$ref": "#/components/schemas/RecRuleCheck"
           }
         }
       },
@@ -16753,6 +17031,171 @@
           },
           "ordering": {
             "type": "string"
+          },
+          "hiddenCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "With miningRunId: pending recommendations hidden from the default list, for the same type and status filters"
+          }
+        }
+      },
+      "RecGenerationInfo": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "RecRunSummary": {
+        "type": "object",
+        "properties": {
+          "miningRunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "snapshotId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minedGroups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usedGroups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Mined groups with at least one recommendation other than BANNER; each group counts once"
+          },
+          "generationState": {
+            "type": "string",
+            "enum": [
+              "NOT_GENERATED",
+              "UP_TO_DATE",
+              "RULES_CHANGED"
+            ]
+          },
+          "lastGeneration": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "$ref": "#/components/schemas/RecGenerationInfo"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecTypeSummary"
+            }
+          }
+        }
+      },
+      "RecSkipReason": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Reason code; see docs/api/F06_RECOMMENDATION_API.md"
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Mined groups with at least one check skipped for this reason"
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Checks skipped for this reason; CROSS_SELL checks a group once per main product"
+          }
+        }
+      },
+      "RecTypeSummary": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "BUNDLE",
+              "CROSS_SELL",
+              "FBT",
+              "BANNER"
+            ]
+          },
+          "created": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Created by the last generation of this type"
+          },
+          "reused": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Existing recommendations the last generation of this type found again"
+          },
+          "skippedGroups": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Mined groups that gave no recommendation of this type"
+          },
+          "skippedChecks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "skipReasons": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RecSkipReason"
+            }
+          },
+          "approved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Groups whose latest review approved them"
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hiddenPending": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pending groups left out of the default review list"
+          },
+          "approvalRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "approved / (approved + rejected); null before the first review"
           }
         }
       },

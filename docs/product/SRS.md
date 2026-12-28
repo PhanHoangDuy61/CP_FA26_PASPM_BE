@@ -192,11 +192,14 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 
 - FR-06.1: Generate BUNDLE, CROSS_SELL, FBT and BANNER from one COMPLETED run of the same Store, under a versioned Store policy:
   - max bundle size 4;
-  - FBT support count ≥ 2 and support ratio ≥ 0.05;
-  - cross-sell confidence ≥ 0.50;
+  - BUNDLE, FBT and cross-sell support count ≥ 2;
+  - FBT support ratio ≥ 0.01;
+  - cross-sell confidence ≥ 0.50 and lift > 1;
+  - BANNER: the first 20 groups of the run by weighted utility;
   - minimum sellable quantity 1.
 - FR-06.2: Generation is idempotent:
-  - candidates are reused by identity hash;
+  - one group is one recommendation; the policy and rule version are not part of its identity, so a rejected group never returns after a policy change (DEC-20261228-01);
+  - the run keeps created, reused and skipped counts with reasons per type;
   - at most 10,000 candidates per generation, otherwise 409.
 - FR-06.3: Review:
   - approve or reject once with an expected version and an optional review reason;
@@ -253,7 +256,7 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 - FR-10.1: END_CUSTOMER login, one persistent cart per customer/Store, a 99-unit cap per Product, current price and stock checked on adds/increases. A single-item mutation exceeding 99 or available stock is rejected in full. All mutations require `If-Match`. Stale version returns `409 CART_VERSION_CONFLICT`.
 - FR-10.2: Each BUNDLE block on the active selected Layout B supports a whole-bundle action by opaque `bundleKey`. One click requests one bundle. Add up to the requested quantity, sellable stock available for the increment and remaining capacity under 99 per Product. Report requested and added quantities for every component. If no component can be added, return 409 and record rejection.
 - FR-10.3: Each line is independently editable and removable. No reservation, checkout, order or payment. A cart price is a temporary estimate.
-- FR-10.4: Record one event per successful mutation that changes the cart. Record unsuccessful adds when a resolved bundle has no eligible component. Bundle events classify the full block as MINED or MANUAL and store actual units added.
+- FR-10.4: Record one event per successful mutation that changes the cart. Record unsuccessful adds when a resolved bundle has no eligible component. Bundle events classify the full block as MINED (it matches at least one approved, usable BUNDLE recommendation of the same Store and snapshot; DEC-20261228-01) or MANUAL and store actual units added.
 - FR-10.5 (2026-11-29): Each bundle add creates an independent group with requested/added component quantities and the applicable promotion link. Only complete groups receive bundle discounts; adding a missing Product separately does not complete an earlier group. Reducing/removing a line revokes affected group contributions and recalculates the cart. Bundle discount allocation is deterministic and sums exactly to the rounded bundle discount. Product offers may discount only independent units. F10 retains cap 99, stock, If-Match, Store isolation and event semantics.
 - F10 cart remains a temporary estimate. F12 creates the separately versioned checkout quote and order; it does not change F10 cart endpoints or make a cart price/stock claim authoritative.
 

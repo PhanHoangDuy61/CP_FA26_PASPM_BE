@@ -169,7 +169,7 @@ There are **51 tables** on this branch: the 45-table documented V1–V30 baselin
 | Transaction import | `api_connection` (unused), `import_batch`, `import_staging_row`, `sales_transaction`, `transaction_item` |
 | Utility & snapshot | `system_configuration` (λ policy), `utility_snapshot`, `utility_matrix_item`, `utility_matrix_item_legacy_v5`, `utility_snapshot_storage`, `season`, `product_season`, `utility_snapshot_season`, `utility_weight_v2_conversion` |
 | Mining | `mining_config_head`, `mining_config_version`, `mining_request`, `mining_run`, `high_utility_pattern`, `pattern_item`, `mining_schedule`, `mining_schedule_occurrence` |
-| Recommendation | `recommendation_rule_config`, `recommendation`, `recommendation_item`, `recommendation_source`, `recommendation_review_history` |
+| Recommendation | `recommendation_rule_config`, `recommendation`, `recommendation_item`, `recommendation_source`, `recommendation_review_history`; V44: `recommendation_generation`, `recommendation_generation_type`, `recommendation_generation_skip`, `recommendation_analysis` |
 | Layout & campaign | `campaign`, `campaign_history`, `storefront_layout`, `storefront_layout_revision`, `layout_placement`, `comparison_report`, `comparison_report_layout`, `comparison_report_transaction` |
 | V31 (F10 Part 1 branch) | `shopping_cart`, `shopping_cart_item`, `storefront_event` |
 | Campaign offers (V32) | `campaign_promotion` |
@@ -384,3 +384,7 @@ Flyway V42 adds customer_order.payment_method and sepay_mode. NULL method retain
 ## Notifications · 2026-12-26
 
 The V43 inbox persists recipient-specific deliveries in the domain transaction. Snapshot failures use an after-rollback listener. A periodic expiry scan uses the configured Store calendar. The UI polls the inbox. See DEC-20261226-01.
+
+## Recommendation evidence · 2026-12-28
+
+Flyway V44 adds four tables and changes no existing one: `recommendation_generation` (one row per effective generation of a run), `recommendation_generation_type` and `recommendation_generation_skip` (counts per type and reason), and `recommendation_analysis` (metrics, label and sentences of one recommendation, and the hash of its group). Composite foreign keys keep the Store scope. The original recommendation is never rewritten. The ERD diagram needs these four tables. See DEC-20261228-01.

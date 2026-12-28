@@ -1,5 +1,7 @@
 # F06 Recommendation API
 
+> **2026-12-28 — rules `F06_RULES_V2`, group identity, evidence and run summary** ([DEC-20261228-01](../decisions/2026-12-28/DEC-20261228-01-recommendation-rules-v2.md)). All API changes are additive: one new read, one new query parameter, new response fields and one optional request field.
+
 Source-derived contract, 2026-10-20. F06 turns a completed own-Store F05 run into persisted, reviewable candidates. It reads frozen F03/F05 evidence and current F02 inventory without executing SPMF again. Actual exported request/response examples from executed integration tests are linked below. Verified: Java17 clean verify 210/210 (63 new F06 +147 regression), isolated MySQL migrations and27 actual Swagger UI cases. See [verification report](../testing/reports/F06_VERIFICATION.md).
 
 Local default base URL: `http://localhost:8080` (override using Spring Boot `server.port` / `SERVER_PORT`; a deployment-specific `PORT` requires existing application mapping). Swagger entry: `/swagger`, UI: `/swagger-ui/index.html`, runtime OpenAPI: `/v3/api-docs`. The shared [OpenAPI export](openapi.json) was refreshed from the actual isolated backend at `http://localhost:18086/v3/api-docs`: 59 paths,73 operations,8 F06 operations. Its server entry is that test origin; configure the target origin in the integration environment.
@@ -8,14 +10,15 @@ Authenticate with F01 `POST /api/auth/login` (`email`, `password`), use returned
 
 ## Operations and permissions
 
-There are **eight operations total**: seven in RecommendationController and one independent expiry operation. All success responses below are HTTP 200 JSON. STORE_ADMIN and MERCHANDISER can read; only MERCHANDISER can generate/review; only STORE_ADMIN can update configuration. SYSTEM_ADMIN and END_CUSTOMER have no F06 access. Missing/invalid bearer: 401; forbidden role: 403. Own-Store lookup hides foreign records with 404.
+There are **nine operations total**: eight in RecommendationController and one independent expiry operation. All success responses below are HTTP 200 JSON. STORE_ADMIN and MERCHANDISER can read; only MERCHANDISER can generate/review; only STORE_ADMIN can update configuration. SYSTEM_ADMIN and END_CUSTOMER have no F06 access. Missing/invalid bearer: 401; forbidden role: 403. Own-Store lookup hides foreign records with 404.
 
 `POST /api/recommendations/generate` is synchronous. Treat its HTTP 200 `RecGenerationResult` as completion (including a valid zero-candidate result); request errors end loading as errors. F06 has no job ID, status polling endpoint, or progress percentage.
 
 | Method/path | Input | Response | Mutation role |
 |---|---|---|---|
 | POST `/api/recommendations/generate` | RecGenerateRequest | RecGenerationResult | MERCHANDISER |
-| GET `/api/recommendations` | optional miningRunId:int64, snapshotId:int32, type:RecType, reviewStatus:ReviewStatus; page=0, pageSize=20 | RecPage | Read |
+| GET `/api/recommendations` | optional miningRunId:int64, snapshotId:int32, type:RecType, reviewStatus:ReviewStatus, visibility:RecVisibility=ALL; page=0, pageSize=20 | RecPage | Read |
+| GET `/api/recommendations/summary` | miningRunId:int64 (required) | RecRunSummary | Read |
 | GET `/api/recommendations/{id}` | id:int64 | RecView | Read |
 | POST `/api/recommendations/{id}/approve` | RecReviewRequest | RecView | MERCHANDISER |
 | POST `/api/recommendations/{id}/reject` | RecReviewRequest | RecView | MERCHANDISER |
@@ -23,7 +26,7 @@ There are **eight operations total**: seven in RecommendationController and one 
 | PUT `/api/recommendations/config` | RecPolicyRequest | RecPolicy | STORE_ADMIN |
 | GET `/api/recommendations/expiry-push` | optional productId:int32; page=0, pageSize=20 | RecExpiryPage | Read |
 
-Both pages require page >= 0, pageSize 1..100. Expiry rejects `asOfDate` with 400: it always reads the current Store-local date. Unknown JSON request properties are rejected. Unsupported filters/sort options are not part of the contract.
+Both pages require page >= 0, pageSize 1..100. Expiry rejects `asOfDate` with 400: it always reads the current Store-local date. Unknown JSON request properties are rejected. Unsupported filters/sort options are not part of the contract. `visibility=DEFAULT` and `visibility=HIDDEN` need `miningRunId`.
 
 ## Request contracts
 
@@ -31,7 +34,7 @@ Properties are required and non-null unless specifically marked optional or null
 
 - `RecGenerateRequest`: `miningRunId:int64`; `types:RecType[]`, 1..4 unique values. RecType = `BUNDLE | CROSS_SELL | FBT | BANNER`.
 - `RecReviewRequest`: `expectedVersion:int64` required; `reason:string | null` optional. When supplied, it must contain a non-whitespace character and be at most 1000 characters. Omitted and explicit `null` are accepted; blank strings are rejected.
-- `RecPolicyRequest`: `expectedVersion:int64`; `maxBundleSize:int32` 2..256; `minSupportCount:int32` >=1; `minSupportRatio:decimal` and `minConfidence:decimal` each 0..1 inclusive, at most six fractional digits; `minimumSellableQuantity:int32` >=1. PUT replaces the full configuration using the version read from GET, rather than patching selected properties.
+- `RecPolicyRequest`: `expectedVersion:int64`; `maxBundleSize:int32` 2..256; `minSupportCount:int32` >=1; `minSupportRatio:decimal` and `minConfidence:decimal` each 0..1 inclusive, at most six fractional digits; `minimumSellableQuantity:int32` >=1; `bannerTopN:int32 | null` 1..2000, **optional**. PUT replaces the full configuration using the version read from GET, rather than patching selected properties. The one exception is `bannerTopN`: when it is missing or `null` the present value is kept, so a client made before 2026-12-28 still works.
 
 Illustrative requests (IDs must be replaced with actual own-Store results):
 
@@ -50,7 +53,7 @@ The reason may be omitted or sent as `null` for a quick review:
 ```
 
 ```json
-{"expectedVersion":1,"maxBundleSize":4,"minSupportCount":2,"minSupportRatio":0.05,"minConfidence":0.50,"minimumSellableQuantity":1}
+{"expectedVersion":1,"maxBundleSize":4,"minSupportCount":2,"minSupportRatio":0.01,"minConfidence":0.50,"minimumSellableQuantity":1,"bannerTopN":20}
 ```
 
 Executed examples: [generation input](../frontend_handoff/F06_examples/generate_request.json), [generation output](../frontend_handoff/F06_examples/generate_response.json), [detail](../frontend_handoff/F06_examples/detail_response.json), [ranked list](../frontend_handoff/F06_examples/list_response.json), [configuration](../frontend_handoff/F06_examples/config_response.json), [approval input](../frontend_handoff/F06_examples/approve_request.json), [approval output](../frontend_handoff/F06_examples/approve_response.json), [version/state conflict](../frontend_handoff/F06_examples/conflict_response.json), [expiry push](../frontend_handoff/F06_examples/expiry_push_response.json). These contain fixture IDs, not credentials; replace IDs with target Store results. They demonstrate executed test responses, not a browser Swagger session.
@@ -72,6 +75,7 @@ interface RecPolicy {
   version: Int64; maxBundleSize: Int32; minSupportCount: Int32;
   minSupportRatio: Decimal; minConfidence: Decimal;
   minimumSellableQuantity: Int32; ruleVersion: string;
+  bannerTopN: Int32 | null; // null on a policy frozen before F06_RULES_V2
 }
 interface RecTransactionEvidence {
   totalTransactions: Int32; supportCount: Int32 | null;
@@ -120,10 +124,41 @@ interface RecView {
   reviewHistory: RecReview[]; reviewedBy: Int32 | null;
   reviewedAt: Instant | null; reviewReason: string | null;
   createdAt: Instant; rank: Int32 | null;
+  seasonEnded: boolean; endedSeasons: { seasonId: Int32; name: string; endDate: ISODate }[];
+  analysis: RecAnalysis | null; // null = "Not available"
+  ruleCheck: RecRuleCheck;
+}
+type RecVisibility = 'ALL' | 'DEFAULT' | 'HIDDEN';
+type RecLabel = 'HYBRID' | 'BEHAVIOR' | 'BUSINESS' | 'VALUE_ONLY';
+interface RecPairLift { productA: Int32; productB: Int32; togetherCount: Int32; lift: Decimal; }
+interface RecMetrics {
+  totalTransactions: Int32; supportCount: Int32; supportRatio: Decimal;
+  anchorSupportCount: Int32 | null; restSupportCount: Int32 | null; // CROSS_SELL only
+  anySupportCount: Int32; confidence: Decimal | null; lift: Decimal | null; // CROSS_SELL only
+  bond: Decimal; lowestPairLift: RecPairLift | null; // null for a one-product group
+  coPurchaseEvidence: boolean; priority: boolean; priorityProductIds: Int32[];
+  utilityRank: Int32; runGroupCount: Int32;
+}
+interface RecAnalysis { label: RecLabel; metrics: RecMetrics; summary: string[]; }
+interface RecRuleCheck {
+  createdUnderOlderRules: boolean; unmetReason: string | null; hiddenByDefault: boolean;
+  decidedBy: { recommendationId: Int64; reviewStatus: ReviewStatus; reviewedAt: Instant } | null;
+}
+interface RecRunSummary {
+  miningRunId: Int64; snapshotId: Int32; minedGroups: Int32; usedGroups: Int32;
+  generationState: 'NOT_GENERATED' | 'UP_TO_DATE' | 'RULES_CHANGED';
+  lastGeneration: { generatedAt: Instant; policyVersion: Int64; ruleVersion: string } | null;
+  types: RecTypeSummary[];
+}
+interface RecTypeSummary {
+  type: RecType; created: Int32 | null; reused: Int32 | null;
+  skippedGroups: Int32 | null; skippedChecks: Int32 | null;
+  skipReasons: { reason: string; groups: Int32; checks: Int32 }[] | null;
+  approved: Int32; rejected: Int32; pending: Int32; hiddenPending: Int32; approvalRate: Decimal | null;
 }
 interface RecPage {
   items: RecView[]; page: Int32; pageSize: Int32; totalElements: Int64;
-  ordering: string;
+  ordering: string; hiddenCount: Int32 | null; // null without miningRunId
 }
 // Legacy shape (until 2026-11-15). Current: { productId, batchId, pushDay, expiryDate, daysToPush, remainingQuantity,
 // pushRequired, checkedAt, warnings } (src/main/java/vn/edu/fpt/paspm/recommendation/RecommendationExpiryService.java:23).
@@ -142,17 +177,43 @@ Evidence status is `AVAILABLE`, `EVIDENCE_UNAVAILABLE`, or `ZERO_ANCHOR_SUPPORT`
 
 ## Rules, evidence and ranking
 
-Default policy version 1: max bundle size 4; FBT support count >=2 **and** support ratio >=0.05; cross-sell confidence >=0.50; minimum sellable quantity 1. Rule version is `F06_RULES_V1_1`. First configuration update returns version 2. Existing candidates keep their captured policy; configuration updates do not rewrite their evidence, eligibility policy, history or review state.
+Rule version is `F06_RULES_V2`. Default policy version 1: max bundle size 4; support count >=2; FBT support ratio >=0.01 (0.05 until 2026-12-28); cross-sell confidence >=0.50; minimum sellable quantity 1; `bannerTopN` 20. **2 baskets, 1% and 20 are adjustable team defaults without a published basis.** First configuration update returns version 2. A Store that saved its own policy keeps every saved threshold; `bannerTopN` starts at 20 for it. Existing candidates keep their captured policy; configuration updates do not rewrite their evidence, eligibility policy, history or review state.
 
-- BUNDLE: at least two Products, at most captured maxBundleSize. FBT: at least two Products and both support tests. CROSS_SELL: at least two Products; creates one candidate per anchor passing confidence. BANNER: permits singleton or larger patterns. BUNDLE/BANNER do not require support/confidence threshold acceptance.
+- **BUNDLE:** 2 to `maxBundleSize` Products and support count >= `minSupportCount`.
+- **FBT:** at least two Products, support count >= `minSupportCount` and support ratio >= `minSupportRatio`.
+- **CROSS_SELL:** at least two Products and support count >= `minSupportCount`; one candidate per anchor with confidence >= `minConfidence` **and** lift > 1. Lift compares the anchor with the rest of the group: `supportCount × totalTransactions > anchorSupportCount × restSupportCount`. It is a fixed condition, not a setting.
+- **BANNER:** permits one Product or more; only the first `bannerTopN` groups of the run by frozen weighted utility (ties follow the canonical Product key).
+- Without transaction evidence BUNDLE, FBT and CROSS_SELL are skipped with `TRANSACTION_EVIDENCE_UNAVAILABLE`.
 - Support counts distinct frozen transaction baskets containing every Product, independent of quantity and current inventory. `supportRatio = supportCount / totalTransactions`; confidence is supportCount / anchorSupportCount. Cross-sell suggested targets are **productIds excluding anchorProductId**. Do not count the anchor itself as a suggested target.
 - Threshold decisions use exact count comparisons: supportCount >= minSupportRatio × totalTransactions, and supportCount >= minConfidence × anchorSupportCount. Returned ratios use six decimals HALF_UP for display only; never reapply thresholds to rounded ratios in the frontend.
 - Utility is frozen weighted utility, not probability, revenue or a newly computed business score. Historical co-occurrence does not establish causality. Product expiry priority is displayed separately and does not change utility ranking.
 - With `miningRunId`, list ordering is `RANKED_WITHIN_SOURCE_RUN`: live eligibility ELIGIBLE, NEEDS_RECHECK, INELIGIBLE; utility descending; support descending/null last; canonical comma-joined Product key lexicographic ascending; type name; anchor null first/numeric ascending; recommendation ID. Rank is one-based across the filtered result before pagination and can change with inventory. Do not rerank each page locally.
 - Without `miningRunId`, ordering is `CREATED_DESC` (recommendation ID descending), rank null. This is history, not a global utility leaderboard across unrelated snapshots. Detail and review response rank is null.
-- Repeated generation reuses identity for the same snapshot, input hash, converted threshold, exact utility, rule/policy version, canonical Products, type and anchor. Equivalent HUI-Miner/EFIM sources remain in sources without duplicating candidates. Different snapshots/input/threshold/utility/policies stay distinct. Reuse never resets a decision. createdCount/reusedCount describe generation work; recommendationIds is unique, so do not derive counts from its length.
+- **Identity.** One group = the same snapshot, frozen input, converted threshold and exact utility, plus type, Products and anchor. The policy version and the rule version are not part of it. Generating again, also after a policy or rule change, reuses the recorded recommendation: a rejected group never returns and an approved or pending one never gets a second copy. Records made with the identity used before 2026-12-28 are recognised and kept. When such copies have different statuses, the latest review decision counts; a copy without a review never overrides it. Reuse never resets a decision. createdCount/reusedCount describe generation work; recommendationIds is unique, so do not derive counts from its length.
 
-Skipped reasons: `PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS`, `BUNDLE_EXCEEDS_MAX_SIZE`, `TRANSACTION_EVIDENCE_UNAVAILABLE`, `SUPPORT_POLICY_NOT_MET`, `CONFIDENCE_POLICY_NOT_MET`. Generation can succeed with no candidates; show skipped reasons or an empty-result explanation.
+Skipped reasons: `PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS`, `BUNDLE_EXCEEDS_MAX_SIZE`, `TRANSACTION_EVIDENCE_UNAVAILABLE`, `SUPPORT_POLICY_NOT_MET`, `CONFIDENCE_POLICY_NOT_MET`, `LIFT_NOT_ABOVE_ONE`, `BANNER_BELOW_TOP_N`. Generation can succeed with no candidates; show skipped reasons or an empty-result explanation.
+
+## Evidence, labels and present rules (2026-12-28)
+
+`analysis` is computed from the frozen baskets and frozen weights of the recommendation's own snapshot and stored in `recommendation_analysis` (V44). The original record is not changed. Older and reused recommendations get it when they are first read or generated again. `null` means the frozen source is missing or failed its integrity check; show "Not available".
+
+- `lift` and `confidence`: CROSS_SELL only. `lowestPairLift`: the pair of the group with the smallest lift. `bond` = baskets with all Products / baskets with at least one; it is shown only and never filters.
+- Co-purchase evidence = support count >= 2 **and** every pair has lift > 1. Priority = at least one Product with frozen W > 1. Labels: both `HYBRID`, only the first `BEHAVIOR`, only the second `BUSINESS`, neither `VALUE_ONLY`.
+- `summary` holds one or two plain English sentences with the real numbers.
+
+`ruleCheck.createdUnderOlderRules` is true when the rule version or the Store policy version of the record is older than the present one. `unmetReason` is the first present rule that the group does not meet. `hiddenByDefault` is true only for a PENDING_REVIEW record that does not meet the present rules or whose group was already decided through another copy (`decidedBy`). A record whose rules cannot be checked is not hidden.
+
+`GET /api/recommendations`: `visibility=ALL` (default) returns every record, as before. `DEFAULT` leaves out the hidden ones, `HIDDEN` returns only those. `hiddenCount` counts them for the same run, type and status filters. Nothing is rejected or deleted automatically, and approved records stay usable.
+
+## Run summary (2026-12-28)
+
+`GET /api/recommendations/summary?miningRunId=…` reads what is stored for one own-Store run, so skip reasons stay visible after a reload. A foreign or unknown run returns 404.
+
+- `created`, `reused`, `skippedGroups`, `skippedChecks`, `skipReasons`: the last stored generation of that type. **Groups first, checks second:** CROSS_SELL checks a group once per anchor, so one group can have several checks and several reasons. A repeat that changes nothing stores no new generation.
+- All five are `null` when that type was generated before 2026-12-28 or never; nothing is calculated afterwards.
+- `usedGroups`: mined groups with at least one recommendation other than BANNER; one group counts once.
+- `approved`, `rejected`, `pending`, `hiddenPending`: groups by their latest decision. `approvalRate` = approved / (approved + rejected), `null` before the first review.
+- `generationState=RULES_CHANGED`: the rules or the Store policy changed after the last generation, or the recommendations are older than the stored generations. Offer "Generate again".
 
 ## Live inventory and expiry
 
