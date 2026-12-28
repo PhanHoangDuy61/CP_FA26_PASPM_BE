@@ -248,6 +248,15 @@ List relation hydration now uses bounded Store-scoped batches; response fields, 
 - **Expiry push** (`GET /api/recommendations/expiry-push`): a sellable, unexpired batch is due when its push day is on or before the Store-local today. Items: `productId, batchId, pushDay, expiryDate, daysToPush, remainingQuantity, pushRequired, checkedAt, warnings`; ordered by pushDay, productId, batchId. Missing push days appear in `warnings` only.
 - **Ended season:** when a season frozen in the recommendation's snapshot (`utility_snapshot_season`) has `end_date` before today, `explanation` gains a line naming the season and asking to regenerate from a new snapshot if needed. F06 never re-runs mining or generation automatically.
 
+## 2026-12-28 — Stock priority in eligibility (additive, DEC-20261228-17)
+
+New generation, review and current checks use `scoringVersion: "W2_EXPIRY_STOCK_SEASON_V1"`. Every available Product entry adds `prioritySource` (`EXPIRY` or `STOCK`) and `priorityValue`, the U that applies now: the expiry risk, or the saved stock priority, which is 0 when the Product is INACTIVE or has no sellable stock. A group can mix both sources. `expiryPriorityScore` stays and is 0 for a STOCK Product.
+
+- Stored evidence with `W2_EXPIRY_SEASON_V1` is read as it is, without the two fields. An approved older recommendation stays usable. Any other version returns 409 `UNSUPPORTED_SCORING_VERSION`.
+- An unavailable Product has neither field.
+- The inventory fingerprint keeps its format, so the new version alone never sets `inventoryChanged`. A changed stock priority is not an inventory change either.
+- **Release order:** a frontend without this change rejects the new version. Deploy the matching frontend before or together with this backend.
+
 ## 2026-11-16 — Structured ended-season state (additive)
 Every recommendation view (list/detail/review responses) adds `seasonEnded: boolean` and `endedSeasons: {seasonId: integer, name: string, endDate: string(date)}[]`. Empty list/false when no frozen season has `end_date < current Store date`; end date today is not ended. Data comes from Store-scoped snapshot season copies, ordered by seasonId. Existing explanation text stays. No stored eligibility or snapshot is rewritten, and nothing automatically reruns mining/generation.
 

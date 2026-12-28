@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 /** Store-scoped priority ranking independent of F03 snapshots and mining. */
 @Service
 public class PrioritySectionRanking {
-    public static final String POLICY_VERSION = "PRIORITY_SECTIONS_V1";
+    /** V2 adds the stock list. The expiry and seasonal rankings are those of V1, whose saved evidence stays readable. */
+    public static final String POLICY_VERSION = "PRIORITY_SECTIONS_V2";
 
-    public enum Mode { SEASONAL_ONLY, EXPIRY_ONLY, COMBINED }
+    /** STOCK_ONLY is for suggestions: no layout section holds stock-priority products yet, so no campaign can use it. */
+    public enum Mode { SEASONAL_ONLY, EXPIRY_ONLY, STOCK_ONLY, COMBINED }
 
     public record BatchEvidence(int batchId, LocalDate pushDay, LocalDate expiryDate, long remainingQuantity) {}
 
@@ -29,8 +31,12 @@ public class PrioritySectionRanking {
     public record SeasonalRank(int productId, String productName, int position, BigDecimal maxWeight,
                                List<SeasonEvidence> seasons) {}
 
+    /** An active Product without required expiry, a saved stock priority above 0 and sellable stock (DEC-20261228-17). */
+    public record StockRank(int productId, String productName, int position, BigDecimal stockPriority,
+                            long sellableQuantity) {}
+
     public record Ranking(String policyVersion, LocalDate referenceDate, List<ExpiryRank> expiry,
-                          List<SeasonalRank> seasonal) {}
+                          List<SeasonalRank> seasonal, List<StockRank> stock) {}
 
     private static final String PRODUCT_SAFETY = """
             p.store_id=? AND p.status='ACTIVE' AND p.deleted_at IS NULL
@@ -49,10 +55,11 @@ public class PrioritySectionRanking {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Ranking rank(int storeId, LocalDate referenceDate, Mode mode) {
         return switch (mode) {
-            case EXPIRY_ONLY -> new Ranking(POLICY_VERSION, referenceDate, expiry(storeId, referenceDate), List.of());
-            case SEASONAL_ONLY -> new Ranking(POLICY_VERSION, referenceDate, List.of(), seasonal(storeId, referenceDate));
+            case EXPIRY_ONLY -> new Ranking(POLICY_VERSION, referenceDate, expiry(storeId, referenceDate), List.of(), List.of());
+            case SEASONAL_ONLY -> new Ranking(POLICY_VERSION, referenceDate, List.of(), seasonal(storeId, referenceDate), List.of());
+            case STOCK_ONLY -> new Ranking(POLICY_VERSION, referenceDate, List.of(), List.of(), stock(storeId, referenceDate));
             case COMBINED -> new Ranking(POLICY_VERSION, referenceDate, expiry(storeId, referenceDate),
-                    seasonal(storeId, referenceDate));
+                    seasonal(storeId, referenceDate), stock(storeId, referenceDate));
         };
     }
 
@@ -110,5 +117,18 @@ public class PrioritySectionRanking {
             ranked.add(new SeasonalRank(product, names.get(product), ranked.size() + 1, seasons.get(0).weight(), List.copyOf(seasons)));
         });
         return List.copyOf(ranked);
+    }
+
+    private List<StockRank> stock(int storeId, LocalDate date) {
+        return jdbc.query("""
+                SELECT p.product_id,p.name,p.stock_priority,SUM(b.remaining_quantity) AS sellable
+                FROM product p JOIN inventory_batch b ON b.product_id=p.product_id
+                WHERE p.store_id=? AND p.status='ACTIVE' AND p.deleted_at IS NULL
+                    AND p.requires_expiry=FALSE AND p.stock_priority>0
+                    AND b.status='ACTIVE' AND b.remaining_quantity>0 AND (b.expiry_date IS NULL OR b.expiry_date>=?)
+                GROUP BY p.product_id,p.name,p.stock_priority
+                ORDER BY p.stock_priority DESC,p.product_id
+                """, (rs, row) -> new StockRank(rs.getInt("product_id"), rs.getString("name"), row + 1,
+                rs.getBigDecimal("stock_priority"), rs.getLong("sellable")), storeId, date);
     }
 }

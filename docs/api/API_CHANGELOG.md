@@ -1,5 +1,13 @@
 # API Changelog
 
+## 2026-12-28 — F07 stock priority suggestions
+
+- Additive: `stock[]` and `mode=STOCK_ONLY` in `GET /api/layouts/{id}/priority-suggestions`; new priority evidence carries `PRIORITY_SECTIONS_V2`. A campaign with `STOCK_ONLY` is refused with 400. No path, operation or migration. See [F07/F08](F07_F08_LAYOUT_CAMPAIGN_API.md).
+
+## 2026-12-28 — F06 eligibility carries the stock priority
+
+- Additive: `ProductEligibilityV2.prioritySource` and `priorityValue`; new checks use `W2_EXPIRY_STOCK_SEASON_V1`. The frontend must accept the new version before this backend is deployed. No path or operation changes. See [F06](F06_RECOMMENDATION_API.md).
+
 ## 2026-12-28 — F06 rules V2, run summary and evidence; F07 two-product blocks
 
 - Add `GET /api/recommendations/summary?miningRunId=` (Store Admin and Merchandiser, own Store): created, reused, skipped groups and checks with reasons, and review counts per type.

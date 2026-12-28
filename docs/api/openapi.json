@@ -11696,6 +11696,7 @@
               "enum": [
                 "SEASONAL_ONLY",
                 "EXPIRY_ONLY",
+                "STOCK_ONLY",
                 "COMBINED"
               ]
             }
@@ -14675,6 +14676,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "prioritySource": {
+            "type": "string",
+            "enum": [
+              "EXPIRY",
+              "STOCK"
+            ]
+          },
+          "priorityValue": {
+            "type": "number",
+            "description": "Current U in [0,1]: expiry risk for EXPIRY, saved stock priority for STOCK (0 when INACTIVE or without sellable stock)"
           }
         }
       },
@@ -19090,6 +19102,35 @@
             "items": {
               "$ref": "#/components/schemas/SeasonalRank"
             }
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockRank"
+            }
+          }
+        }
+      },
+      "StockRank": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stockPriority": {
+            "type": "number"
+          },
+          "sellableQuantity": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

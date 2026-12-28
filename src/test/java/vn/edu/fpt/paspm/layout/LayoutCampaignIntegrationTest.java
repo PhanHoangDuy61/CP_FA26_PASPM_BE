@@ -188,6 +188,103 @@ class LayoutCampaignIntegrationTest {
         assertEquals(0, new BigDecimal("0.7").compareTo(frozenSeason.weight()));
     }
 
+    @Test
+    void stockPriorityIsAThirdListOfSellableOptionalExpiryProducts() {
+        int first = products.get(0), second = products.get(1), third = products.get(2);
+        jdbc.update("UPDATE product SET requires_expiry=FALSE,stock_priority=0.4 WHERE store_id=?", storeId);
+        jdbc.update("UPDATE product SET stock_priority=0.9 WHERE product_id=?", third);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=NULL,push_day=NULL WHERE product_id IN (?,?,?)", first, second, third);
+        assertEquals(List.of(third, first, second), stockIds(storeId, today), "highest priority first, then product ID");
+        var combined = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
+        var only = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.STOCK_ONLY);
+        assertEquals("PRIORITY_SECTIONS_V2", combined.policyVersion());
+        assertEquals(combined.stock(), only.stock());
+        assertEquals(List.of(1, 2, 3), only.stock().stream().map(row -> row.position()).toList());
+        assertEquals(0, new BigDecimal("0.9").compareTo(only.stock().get(0).stockPriority()));
+        assertEquals(10, only.stock().get(0).sellableQuantity());
+        assertEquals(List.of(), only.expiry());
+        assertEquals(List.of(), only.seasonal());
+        for (var other : List.of(PrioritySectionRanking.Mode.EXPIRY_ONLY, PrioritySectionRanking.Mode.SEASONAL_ONLY)) {
+            assertEquals(List.of(), priorityRanking.rank(storeId, today, other).stock());
+        }
+        assertEquals(List.of(), stockIds(foreignStoreId, today));
+
+        jdbc.update("UPDATE product SET stock_priority=0 WHERE product_id=?", first);
+        assertEquals(List.of(third, second), stockIds(storeId, today), "0 means no priority");
+        jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", second);
+        assertEquals(List.of(third), stockIds(storeId, today), "required expiry uses the expiry list");
+        jdbc.update("UPDATE inventory_batch SET expiry_date=? WHERE product_id=?", today, third);
+        assertEquals(List.of(third), stockIds(storeId, today), "sellable on the expiry date");
+        assertEquals(List.of(), stockIds(storeId, today.plusDays(1)), "expired stock is not sellable");
+        jdbc.update("UPDATE inventory_batch SET expiry_date=NULL WHERE product_id=?", third);
+        jdbc.update("UPDATE product SET status='INACTIVE' WHERE product_id=?", third);
+        assertEquals(List.of(), stockIds(storeId, today));
+        jdbc.update("UPDATE product SET status='ACTIVE' WHERE product_id=?", third);
+        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", third);
+        assertEquals(List.of(), stockIds(storeId, today));
+    }
+
+    private List<Integer> stockIds(int store, LocalDate date) {
+        return priorityRanking.rank(store, date, PrioritySectionRanking.Mode.STOCK_ONLY).stock().stream()
+                .map(row -> row.productId()).toList();
+    }
+
+    /** No layout section holds stock-priority products yet, so a campaign cannot use the mode. */
+    @Test
+    void stockPriorityIsSuggestedButCannotBeTheModeOrTheSectionOfACampaign() throws Exception {
+        int product = products.get(0);
+        jdbc.update("UPDATE product SET requires_expiry=FALSE,stock_priority=0.5 WHERE product_id=?", product);
+        String request = "{\"name\":\"Stock only\",\"source\":\"OPERATIONAL\",\"priorityMode\":\"STOCK_ONLY\"}";
+        post("/api/campaigns/priority", merchantToken, request).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("STOCK_ONLY is available for suggestions only. Use COMBINED, EXPIRY_ONLY or SEASONAL_ONLY for a campaign"));
+        JsonNode created = read(post("/api/campaigns/priority", merchantToken, request.replace("STOCK_ONLY", "COMBINED"))
+                .andExpect(status().isCreated()));
+        String layout = "/api/layouts/" + created.path("layoutAId").asLong();
+        for (String mode : List.of("", "?mode=STOCK_ONLY")) {
+            get(layout + "/priority-suggestions" + mode, merchantToken).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.policyVersion").value("PRIORITY_SECTIONS_V2"))
+                    .andExpect(jsonPath("$.stock[0].productId").value(product))
+                    .andExpect(jsonPath("$.stock[0].stockPriority").value(0.5))
+                    .andExpect(jsonPath("$.stock[0].sellableQuantity").value(10));
+        }
+        put(layout + "/placements", merchantToken, placementRequest(1, new int[] {product}, new String[] {"STOCK"},
+                new int[] {1}, new int[] {1}, new Long[] {null})).andExpect(status().isBadRequest());
+    }
+
+    /** A layout saved under PRIORITY_SECTIONS_V1 opens, keeps its evidence and can be saved again. */
+    @Test
+    void aLayoutSavedUnderTheFirstPolicyVersionStillOpens() throws Exception {
+        int product = products.get(0);
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?", today.plusDays(1), today, product);
+        JsonNode created = read(post("/api/campaigns/priority", merchantToken,
+                "{\"name\":\"Older priority\",\"source\":\"OPERATIONAL\",\"priorityMode\":\"COMBINED\"}").andExpect(status().isCreated()));
+        long layoutId = created.path("layoutAId").asLong();
+        String layout = "/api/layouts/" + layoutId;
+        JsonNode saved = read(put(layout + "/placements", merchantToken, placementRequest(1, new int[] {product}, new String[] {"EXPIRY"},
+                new int[] {1}, new int[] {1}, new Long[] {null})).andExpect(status().isOk()));
+        assertEquals("PRIORITY_SECTIONS_V2", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
+        rewritePolicyVersionAsV1(layoutId);
+        JsonNode old = read(get(layout, merchantToken).andExpect(status().isOk()));
+        assertEquals("PRIORITY_SECTIONS_V1", old.at("/placements/0/priorityEvidence/policyVersion").asText());
+        long placement = old.at("/placements/0/placementId").asLong();
+        JsonNode again = read(put(layout + "/placements", merchantToken, "{\"expectedVersion\":" + old.path("version").asLong()
+                + ",\"placements\":[{\"placementId\":" + placement + ",\"productId\":" + product
+                + ",\"zone\":\"EXPIRY\",\"blockNo\":1,\"position\":1,\"sourceRecommendationId\":null}]}").andExpect(status().isOk()));
+        assertEquals("PRIORITY_SECTIONS_V1", again.at("/placements/0/priorityEvidence/policyVersion").asText());
+    }
+
+    private void rewritePolicyVersionAsV1(long layoutId) throws Exception {
+        String stored = jdbc.queryForObject("""
+                SELECT r.priority_evidence FROM storefront_layout_revision r JOIN storefront_layout l
+                    ON l.layout_id=r.layout_id AND l.version=r.version WHERE r.layout_id=?
+                """, String.class, layoutId);
+        JsonNode node = json.readTree(stored);
+        if (node.isTextual()) stored = node.asText(); // H2 keeps a bound string as a JSON string
+        assertTrue(stored.contains("PRIORITY_SECTIONS_V2"));
+        jdbc.update("UPDATE storefront_layout_revision SET priority_evidence=? WHERE layout_id=? AND version=(SELECT version FROM storefront_layout WHERE layout_id=?)",
+                stored.replace("PRIORITY_SECTIONS_V2", "PRIORITY_SECTIONS_V1"), layoutId, layoutId);
+    }
+
     private int prioritySeason(String name, LocalDate start, LocalDate end, String weight) {
         jdbc.update("""
                 INSERT INTO season(store_id,name,start_date,end_date,weight,created_by,updated_by)
@@ -236,7 +333,7 @@ class LayoutCampaignIntegrationTest {
                 placementRequest(1, new int[] {product}, new String[] {"EXPIRY"}, new int[] {1},
                         new int[] {1}, new Long[] {null})).andExpect(status().isOk()));
         assertTrue(saved.path("valid").asBoolean());
-        assertEquals("PRIORITY_SECTIONS_V1", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
+        assertEquals("PRIORITY_SECTIONS_V2", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
         JsonNode ready = read(post(layout + "/ready", editor, "{\"expectedVersion\":2}").andExpect(status().isOk()));
         assertEquals("READY", ready.path("status").asText());
         JsonNode selected = read(put(campaign + "/decision", editor,

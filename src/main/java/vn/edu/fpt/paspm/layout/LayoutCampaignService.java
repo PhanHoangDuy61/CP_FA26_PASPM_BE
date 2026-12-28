@@ -259,6 +259,9 @@ public class LayoutCampaignService {
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public CampaignView createPriorityCampaign(Jwt jwt, CreatePriorityCampaignRequest request) {
+        if (request.priorityMode() == PrioritySectionRanking.Mode.STOCK_ONLY) {
+            throw new ApiException(400, "STOCK_ONLY is available for suggestions only. Use COMBINED, EXPIRY_ONLY or SEASONAL_ONLY for a campaign");
+        }
         int store = access.currentStoreId(jwt);
         int actor = actorId(jwt);
         Integer snapshot = null;
