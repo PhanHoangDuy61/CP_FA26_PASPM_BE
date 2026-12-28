@@ -492,3 +492,5 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 ## Notifications · 2026-12-26
 
 Each active user can list, filter and mark their own notifications read. Store staff are scoped to their current Store and role. Customers receive only events from their own orders. See [notification rules](../frontend_handoff/NOTIFICATIONS_HANDOFF.md).
+
+The inbox returns English titles and messages for both new and historical notifications. Product names retain their original spelling.

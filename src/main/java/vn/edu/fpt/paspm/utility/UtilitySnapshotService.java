@@ -51,7 +51,7 @@ public class UtilitySnapshotService {
     @org.springframework.transaction.event.TransactionalEventListener(phase=org.springframework.transaction.event.TransactionPhase.AFTER_ROLLBACK)
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void failed(SnapshotFailure failure) {
-        inbox.send(SNAPSHOT_FAILED,failure.store(),failure.actor(),null,failure.key(),"Không thể tạo Snapshot. Vui lòng thử lại.");
+        inbox.send(SNAPSHOT_FAILED,failure.store(),failure.actor(),null,failure.key(),SNAPSHOT_FAILED.message());
     }
 
     private SnapshotView createSnapshot(int store,int actor,RangeRequest request) {
@@ -61,7 +61,7 @@ public class UtilitySnapshotService {
         int id=snapshots.create(store,actor,request,frozen,matrix);
         snapshots.saveSeasons(id,store,frozen.seasons());
         snapshots.saveItems(id,matrix.items());
-        inbox.send(SNAPSHOT_COMPLETED,store,actor,(long)id,String.valueOf(id),"Snapshot #" + id + " đã sẵn sàng.");
+        inbox.send(SNAPSHOT_COMPLETED,store,actor,(long)id,String.valueOf(id),SNAPSHOT_COMPLETED.message(id));
         return require(store,id);
     }
     @Transactional(readOnly=true) public SnapshotView get(Jwt jwt,int id) { return require(access.currentStoreId(jwt),id); }

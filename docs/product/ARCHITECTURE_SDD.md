@@ -384,3 +384,7 @@ Flyway V42 adds customer_order.payment_method and sepay_mode. NULL method retain
 ## Notifications · 2026-12-26
 
 The V43 inbox persists recipient-specific deliveries in the domain transaction. Snapshot failures use an after-rollback listener. A periodic expiry scan uses the configured Store calendar. The UI polls the inbox. See DEC-20261226-01.
+
+### English notifications · 2026-12-28
+
+GET and PATCH return English notification text. Legacy messages are rendered on read without rewriting stored rows or changing event types.

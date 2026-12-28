@@ -458,3 +458,7 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 ## Notifications · 2026-12-26
 
 Four personal inbox endpoints and 19 event types added. See [API contract](NOTIFICATIONS_API.md).
+
+### English notifications · 2026-12-28
+
+GET and PATCH return English notification text. Legacy messages are rendered on read without rewriting stored rows or changing event types.

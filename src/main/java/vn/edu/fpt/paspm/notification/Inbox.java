@@ -54,33 +54,32 @@ public class Inbox {
     public void order(int store, long id, Notice type, long milestone) {
         int customer = jdbc.queryForObject("SELECT customer_user_id FROM customer_order WHERE store_id=? AND order_id=?",
                 Integer.class,store,id);
-        String message = "Đơn hàng #" + id + " · ";
         String key = id + ":" + milestone;
-        send(type,store,customer,id,key,message + type.title);
+        send(type,store,customer,id,key,type.message(id));
         if (type == ORDER_CREATED || type == ORDER_PAYMENT_SUCCEEDED) {
             var staff = type == ORDER_CREATED ? STORE_ORDER_CREATED : STORE_ORDER_PAID;
-            send(staff,store,null,id,key,message + staff.title);
+            send(staff,store,null,id,key,staff.message(id));
         }
     }
 
     public void reconciliation(long event) {
         Integer store = jdbc.queryForObject("SELECT store_id FROM sepay_webhook_event WHERE webhook_event_id=?",Integer.class,event);
         send(PAYMENT_RECONCILIATION_REQUIRED,null,null,store==null ? event : null,String.valueOf(event),
-                store==null ? "Có giao dịch chưa xác định cửa hàng." : "Có giao dịch cần cửa hàng đối soát.");
+                PAYMENT_RECONCILIATION_REQUIRED.reconciliation(store==null ? event : null,null));
         if (store!=null) deliver(PAYMENT_RECONCILIATION_REQUIRED,"STORE_ADMIN",store,null,event,String.valueOf(event),
-                "Kiểm tra giao dịch #" + event + " trong danh sách đối soát.");
+                PAYMENT_RECONCILIATION_REQUIRED.reconciliation(event,store));
     }
 
     public void mining(int store, long id, String result) {
         Integer actor = jdbc.queryForObject("SELECT requested_by FROM mining_request WHERE store_id=? AND request_id=?",
                 Integer.class,store,id);
         boolean failed = "FAILED".equals(result);
-        String msg = "Yêu cầu phân tích #" + id + (failed ? " thất bại." : " đã hoàn tất.");
-        if (actor!=null) send(failed ? MINING_FAILED : MINING_COMPLETED,store,actor,id,id+result,msg);
+        Notice outcome = failed ? MINING_FAILED : MINING_COMPLETED;
+        if (actor!=null) send(outcome,store,actor,id,id+result,outcome.message(id));
         if (failed && jdbc.queryForObject("""
                 SELECT COUNT(*) FROM mining_run WHERE store_id=? AND request_id=?
                 AND failure_code IN ('EXECUTION_FAILED','SPMF_FAILED','TIMED_OUT','INTERRUPTED','INVALID_METRICS','INVALID_OUTPUT')
                 """,Integer.class,store,id)>0)
-            send(ANALYSIS_SYSTEM_ERROR,store,null,id,id+result,msg);
+            send(ANALYSIS_SYSTEM_ERROR,store,null,id,id+result,ANALYSIS_SYSTEM_ERROR.message(id));
     }
 }

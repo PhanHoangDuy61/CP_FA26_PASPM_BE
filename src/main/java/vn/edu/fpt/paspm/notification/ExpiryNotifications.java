@@ -38,7 +38,7 @@ public class ExpiryNotifications {
                 """,(rs,i)->new Due(rs.getInt(1),rs.getLong(2),rs.getString(3),rs.getString(4)),today,today);
         for (Due b : due) {
             inbox.send(Notice.PRODUCT_EXPIRING_SOON,b.store,null,b.batch,b.batch+":"+b.date,
-                    b.name+" · Lô #"+b.batch+" hết hạn ngày "+b.date+".");
+                    Notice.PRODUCT_EXPIRING_SOON.message(b.name,b.batch,b.date));
         }
     }
 }

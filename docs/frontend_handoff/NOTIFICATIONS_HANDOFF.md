@@ -16,10 +16,10 @@ Dùng Bearer token hiện tại. Cả bốn role đọc hộp thư cá nhân. Kh
 Mẫu một dòng cho khách hàng (dữ liệu minh họa)
 
 ```json
-{"notificationId":101,"type":"ORDER_PAYMENT_SUCCEEDED","title":"Thanh toán thành công","message":"Đơn #3 đã thanh toán 65.000 ₫.","entityType":"ORDER","entityId":3,"storeId":2,"storeSlug":"bach-hoa","isRead":false,"createdAt":"2026-12-25T07:16:00Z"}
+{"notificationId":101,"type":"ORDER_PAYMENT_SUCCEEDED","title":"Payment successful","message":"We received your payment for order #3.","entityType":"ORDER","entityId":3,"storeId":2,"storeSlug":"bach-hoa","isRead":false,"createdAt":"2026-12-25T07:16:00Z"}
 ```
 
-ID là số nguyên dương. entityId và storeId có thể null khi không có bản ghi đích hoặc phạm vi toàn hệ thống. Bổ sung storeSlug nullable vì F12 của Customer định tuyến bằng slug. Đọc slug hiện hành khi trả dữ liệu. createdAt là thời điểm UTC, FE hiển thị theo múi giờ người dùng. title và message là văn bản thuần. Không dùng message để suy ra ID, trạng thái hay quyền.
+ID là số nguyên dương. entityId và storeId có thể null khi không có bản ghi đích hoặc phạm vi toàn hệ thống. Bổ sung storeSlug nullable vì F12 của Customer định tuyến bằng slug. Đọc slug hiện hành khi trả dữ liệu. createdAt là thời điểm UTC, FE hiển thị theo múi giờ người dùng. title và message là văn bản thuần bằng tiếng Anh cho cả thông báo mới và lịch sử. FE hiển thị nguyên văn. Tên sản phẩm được giữ theo dữ liệu cửa hàng. Không dùng message để suy ra ID, trạng thái hay quyền.
 
 Lỗi theo mẫu `{"error":"Notification not found","code":"NOTIFICATION_NOT_FOUND"}`. 400 tham số sai, 401 chưa đăng nhập hoặc phiên hết hạn, 403 vai trò hoặc Store bị chặn, 404 tin không tồn tại hoặc ngoài phạm vi. Không tiết lộ chủ sở hữu. Đích đã bị xóa hoặc mất quyền thì quay về danh sách phù hợp.
 

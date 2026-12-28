@@ -1,5 +1,6 @@
 package vn.edu.fpt.paspm.notification;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static vn.edu.fpt.paspm.notification.Notice.*;
@@ -53,13 +54,41 @@ class NotificationIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unreadCount").value(expected));
     }
 
+    @Test void legacyReadPreservesOriginalRowAndBusinessValues() throws Exception {
+        int store=store();
+        String customer=token("END_CUSTOMER",null);
+        jdbc.update("""
+                INSERT INTO notification_inbox(recipient_id,recipient_role,scope_id,event_type,event_key,title,
+                    message,entity_type,entity_id,store_id)
+                VALUES (?,'END_CUSTOMER',0,'ORDER_READY','legacy','Đơn hàng sẵn sàng',
+                    'Đơn hàng #42 · Đơn hàng sẵn sàng','ORDER',42,?)
+                """,lastUser,store);
+        long row=jdbc.queryForObject("SELECT notification_id FROM notification_inbox WHERE recipient_id=?",Long.class,lastUser);
+        mvc.perform(get(URL).header("Authorization",customer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].title").value("Ready for pickup"))
+                .andExpect(jsonPath("$.items[0].message").value("Order #42 is ready for pickup."));
+        mvc.perform(patch(URL+"/"+row+"/read").header("Authorization",customer))
+                .andExpect(jsonPath("$.message").value("Order #42 is ready for pickup."))
+                .andExpect(jsonPath("$.isRead").value(true));
+        assertEquals("Đơn hàng sẵn sàng",jdbc.queryForObject(
+                "SELECT title FROM notification_inbox WHERE notification_id=?",String.class,row));
+        assertEquals("Sữa tươi · Batch #5 expires on 2027-03-04.",PRODUCT_EXPIRING_SOON.legacyMessage(
+                5L,store,"Sữa tươi · Lô #5 hết hạn ngày 2027-03-04."));
+        assertEquals("The new Priority Strength limit is 0.45.",PRIORITY_STRENGTH_UPDATED.legacyMessage(
+                null,null,"Giới hạn Priority Strength mới là 0.45"));
+        assertEquals("Store weights were updated to version 12.",STORE_WEIGHTS_UPDATED.legacyMessage(
+                null,store,"Trọng số cửa hàng đã được cập nhật. Phiên bản 12"));
+        assertEquals("A store needs to reconcile a payment.",PAYMENT_RECONCILIATION_REQUIRED.legacyMessage(
+                null,null,"Có giao dịch cần cửa hàng đối soát."));
+    }
+
     @Test void personalInboxAndReadIsolation() throws Exception {
         int store=store();
         String owner=token("END_CUSTOMER",null);
         int id=lastUser;
         String other=token("END_CUSTOMER",null);
-        for(int i=0;i<2;i++) inbox.send(ORDER_CREATED,store,id,9L,"9","Đơn #9");
-        inbox.send(ORDER_READY,store,id,9L,"9","Nhận hàng");
+        for(int i=0;i<2;i++) inbox.send(ORDER_CREATED,store,id,9L,"9",ORDER_CREATED.message(9));
+        inbox.send(ORDER_READY,store,id,9L,"9",ORDER_READY.message(9));
         unread(owner,2);
         unread(other,0);
         mvc.perform(get(URL+"?pageSize=1&unreadOnly=true").header("Authorization",owner))
@@ -105,6 +134,9 @@ class NotificationIntegrationTest {
                 """,product,java.time.LocalDate.now().plusDays(3),java.time.LocalDate.now().minusDays(1));
         expiry.scan();
         expiry.scan();
+        mvc.perform(get(URL).header("Authorization",admin))
+                .andExpect(jsonPath("$.items[0].title").value("Product expiring soon"))
+                .andExpect(jsonPath("$.items[0].message").value(org.hamcrest.Matchers.startsWith("Milk · Batch #")));
         unread(admin,1);
         unread(m,2);
         unread(peer,1);

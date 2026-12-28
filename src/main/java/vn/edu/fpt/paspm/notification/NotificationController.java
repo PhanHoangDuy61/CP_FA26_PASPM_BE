@@ -28,7 +28,18 @@ public class NotificationController {
     }
 
     public record Item(long notificationId, String type, String title, String message, String entityType,
-                       Long entityId, Integer storeId, String storeSlug, boolean isRead, Instant createdAt) {}
+                       Long entityId, Integer storeId, String storeSlug, boolean isRead, Instant createdAt) {
+        public Item {
+            // Only localize older rows. Unknown event types must still be readable.
+            for (Notice notice : Notice.values()) {
+                if (notice.name().equals(type) && !notice.title.equals(title)) {
+                    title = notice.title;
+                    message = notice.legacyMessage(entityId, storeId, message);
+                    break;
+                }
+            }
+        }
+    }
     public record Page(List<Item> items, int page, int pageSize, long totalElements) {}
     private record Owner(int id, String role, int scope) {}
 
