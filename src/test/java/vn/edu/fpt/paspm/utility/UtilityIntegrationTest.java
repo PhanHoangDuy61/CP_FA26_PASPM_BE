@@ -57,6 +57,116 @@ class UtilityIntegrationTest {
     }
 
     @Autowired FixtureSource fixtures;
+    @Autowired UtilityMatrixBuilder builder;
+    @Autowired UtilitySettingsRepository settings;
+
+    @Test void storedOldW2HashMatchesOriginalPayloadAndExpiryWeightIsIdentical() throws Exception {
+        policy("0.5");
+        put("/api/utility/config",merchant,config("0.6","0.4","0.5")).andExpect(status().isOk());
+        fixture(750);
+        batch("COMPARE",120,ANALYSIS.plusDays(3),ANALYSIS.plusDays(10));
+        var range = json.readValue(RANGE,UtilityMatrixContracts.RangeRequest.class);
+        var config = settings.config(store,false);
+        var old = new UtilityVersionedContracts.FrozenV2(config,settings.policy(false),
+            new UtilityVersionedContracts.CoefficientsV2(config.alpha(),config.beta()), ANALYSIS,builder.sourceType(),
+            6,"HALF_UP",2,"HALF_UP","PRODUCT_ID_V1","Asia/Ho_Chi_Minh",java.util.List.of());
+        assertEquals("W2_EXPIRY_SEASON_V1",old.config().scoringVersion());
+        var matrix = builder.build(store,range,old);
+        var rows = settings.write(matrix.items());
+        assertFalse(rows.contains("prioritySource"));
+        assertFalse(rows.contains("priorityValue"));
+        String original = settings.write(old)+"\n2026-10-01|2026-10-31\n"+matrix.sourceHash()+"\n"+rows;
+        String expected = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(original.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        int actor = jdbc.queryForObject("SELECT MAX(user_id) FROM app_user WHERE store_id=?",Integer.class,store);
+        int id = snapshotRepository.create(store,actor,range,old,matrix);
+        snapshotRepository.saveItems(id,matrix.items());
+        jdbc.update("UPDATE product SET stock_priority=1 WHERE product_id=?",product);
+        var next = json.readTree(postUtility("preview",merchant,RANGE).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].prioritySource").value("EXPIRY")).andReturn().getResponse().getContentAsString());
+        var expiry = new ExpiryRiskCalculator().calculate(true,
+            java.util.List.of(new ExpiryRiskCalculator.Batch(1,ANALYSIS.plusDays(3),ANALYSIS.plusDays(10),120,"ACTIVE")),ANALYSIS,30,750);
+        var originalWeight = UtilityMath.weightV2(config.lambda(),config.alpha(),config.beta(),expiry.riskScaled(),expiry.eligibleScaled(),java.math.BigDecimal.ZERO);
+        assertDecimal(originalWeight.toPlainString(),next.at("/items/0/weightValue").decimalValue());
+        send(get("/api/utility/snapshots/{id}/matrix",id),merchant,null)
+            .andExpect(jsonPath("$.matrixHash").value(expected))
+            .andExpect(jsonPath("$.items[0].prioritySource").doesNotExist())
+            .andExpect(jsonPath("$.configuration.config.scoringVersion").value("W2_EXPIRY_SEASON_V1"));
+        assertEquals(expected,jdbc.queryForObject("SELECT matrix_hash FROM utility_snapshot WHERE snapshot_id=?",String.class,id));
+    }
+    String priorityPath() { return "/api/utility/products/" + product + "/stock-priority"; }
+    String priorityBody(String value, long version) {
+        return "{\"stockPriority\":" + value + ",\"expectedVersion\":" + version + "}";
+    }
+
+    @Test void priorityIsVersionedScopedAuditedAndRetainedAcrossExpiryChanges() throws Exception {
+        String path = priorityPath(), body = priorityBody("1", 1);
+        put(path, merchant, body).andExpect(status().isBadRequest());
+        jdbc.update("UPDATE product SET requires_expiry=FALSE WHERE product_id=?", product);
+        put(path, admin, body).andExpect(status().isForbidden());
+        put(path, system, body).andExpect(status().isForbidden());
+        put(path, foreign, body).andExpect(status().isNotFound());
+        for (var bad : new String[]{"-0.1", "1.01", "0.0000001", "null"})
+            put(path, merchant, priorityBody(bad, 1)).andExpect(status().isBadRequest());
+        put(path, merchant, "{}").andExpect(status().isBadRequest());
+        put(path, merchant, body.replace("stockPriority","stockPriorityScore")).andExpect(status().isBadRequest());
+        batch("RESTOCK", 7, null, java.time.LocalDate.of(2099,1,1));
+        put(path, merchant, body).andExpect(status().isOk())
+            .andExpect(jsonPath("$.stockPriorityVersion").value(2))
+            .andExpect(jsonPath("$.stockPriority").value(1))
+            .andExpect(jsonPath("$.priorityValue").value(1))
+            .andExpect(jsonPath("$.weightValue").value(1))
+            .andExpect(jsonPath("$.sellableStock").value(7))
+            .andExpect(jsonPath("$.estimatedDaysToSellOut").isEmpty());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM product p JOIN app_user u ON u.user_id=p.stock_priority_updated_by WHERE product_id=? AND p.store_id=u.store_id AND stock_priority_updated_at IS NOT NULL", Integer.class, product));
+        put(path, token("MERCHANDISER",store), priorityBody("0",1)).andExpect(status().isConflict());
+        for (boolean required : new boolean[]{true,false}) {
+            jdbc.update("UPDATE product SET requires_expiry=? WHERE product_id=?", required, product);
+            send(get("/api/utility/products/{id}/scores",product),merchant,null)
+                .andExpect(jsonPath("$.prioritySource").value(required ? "EXPIRY" : "STOCK"))
+                .andExpect(jsonPath("$.priorityValue").value(required ? 0 : 1));
+        }
+        put(path,merchant,priorityBody("0",2)).andExpect(status().isOk()).andExpect(jsonPath("$.priorityValue").value(0));
+    }
+
+    @Test void effectiveStockPriorityTracksSellableBatchesAndFreezesWithSeasonAtLambdaMax() throws Exception {
+        policy("0.5");
+        put("/api/utility/config",merchant,config("0.6","0.4","0.5")).andExpect(status().isOk());
+        jdbc.update("UPDATE product SET requires_expiry=FALSE WHERE product_id=?", product);
+        fixture(60);
+        batch("AVAILABLE",10,null,null);
+        batch("OLD",9,null,ANALYSIS.minusDays(1));
+        int season = createSeason(season("Autumn","2026-10-01","2026-10-31","0.5"));
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/utility/seasons/{id}/products/{p}",season,product),merchant,null).andExpect(status().isCreated());
+        put(priorityPath(),merchant,priorityBody("0.8",1)).andExpect(status().isOk());
+        int emptyId = 0;
+        for (int quantity : new int[]{10,0,10}) {
+            jdbc.update("UPDATE inventory_batch SET remaining_quantity=? WHERE product_id=? AND batch_code='AVAILABLE'",quantity,product);
+            var saved = json.readTree(postUtility("snapshots",merchant,RANGE).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.configuration.config.scoringVersion").value("W2_EXPIRY_STOCK_SEASON_V1"))
+                .andReturn().getResponse().getContentAsString());
+            int id = saved.path("snapshotId").asInt();
+            if (quantity==0) emptyId=id;
+            send(get("/api/utility/snapshots/{id}/matrix",id),merchant,null)
+                .andExpect(jsonPath("$.items[0].prioritySource").value("STOCK"))
+                .andExpect(jsonPath("$.items[0].priorityValue").value(quantity==0 ? 0.0 : 0.8))
+                .andExpect(jsonPath("$.items[0].weightValue").value(quantity==0 ? 1.10 : 1.34));
+        }
+        send(get("/api/utility/snapshots/{id}/matrix",emptyId),merchant,null)
+            .andExpect(jsonPath("$.items[0].priorityValue").value(0));
+    }
+
+    @Test void priorityChangesMatrixHashEvenWhenLambdaIsZero() throws Exception {
+        jdbc.update("UPDATE product SET requires_expiry=FALSE WHERE product_id=?",product);
+        fixture(10);
+        batch("SALE",10,null,null);
+        var first = json.readTree(postUtility("preview",merchant,RANGE).andReturn().getResponse().getContentAsString());
+        put(priorityPath(),merchant,priorityBody("0.25",1)).andExpect(status().isOk());
+        var next = json.readTree(postUtility("preview",merchant,RANGE).andReturn().getResponse().getContentAsString());
+        assertEquals(first.get("sourceHash"), next.get("sourceHash"));
+        assertNotEquals(first.get("matrixHash"), next.get("matrixHash"));
+        assertEquals(first.at("/items/0/weightValue"), next.at("/items/0/weightValue"));
+    }
     static final java.time.LocalDate ANALYSIS=java.time.LocalDate.of(2026,10,17);
     static final String RANGE="{\"rangeStart\":\"2026-10-01\",\"rangeEnd\":\"2026-10-31\",\"asOfDate\":\"2026-10-17\"}";
 
@@ -163,7 +273,7 @@ class UtilityIntegrationTest {
         assertEquals("MISSING_PUSH_DAY",item.path("expiryStatus").asText());
         assertTrue(preview.path("warnings").toString().contains("no push day"));
         String created=postUtility("snapshots",merchant,RANGE).andExpect(status().isCreated())
-            .andExpect(jsonPath("$.configuration.config.scoringVersion").value("W2_EXPIRY_SEASON_V1"))
+            .andExpect(jsonPath("$.configuration.config.scoringVersion").value("W2_EXPIRY_STOCK_SEASON_V1"))
             .andExpect(jsonPath("$.configuration.weightScale").value(2))
             .andExpect(jsonPath("$.configuration.seasons.length()").value(1))
             .andExpect(jsonPath("$.configuration.seasons[0].weight").value(0.9))

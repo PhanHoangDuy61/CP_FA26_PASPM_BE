@@ -26,7 +26,19 @@ public final class UtilityMatrixContracts {
         BigDecimal weightValue,BigDecimal weightedUtility,BigDecimal transactionUtility,@Schema(oneOf={ExpiryScoreCalculator.Evidence.class,FefoEvidence.class}) ExpiryEvidence expiryEvidence,
         @Schema(types={"number","null"},description="W2: U_expiry; null for legacy rows") BigDecimal expiryRisk,
         @Schema(types={"number","null"},description="W2: M(i) season weight; null for legacy rows") BigDecimal seasonWeight,
-        @Schema(types={"integer","null"},description="W2: frozen season that supplies M(i); null when none") Integer seasonId) {}
+        @Schema(types={"integer","null"},description="W2: frozen season that supplies M(i); null when none") Integer seasonId,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        PrioritySource prioritySource,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        BigDecimal priorityValue) {
+        public MatrixItem(int transactionId,int productId,int algorithmItemId,int quantity,BigDecimal baseUtility,
+                BigDecimal stockScore,BigDecimal expiryScore,BigDecimal seasonalScore,String expiryStatus,
+                BigDecimal weightValue,BigDecimal weightedUtility,BigDecimal transactionUtility,ExpiryEvidence expiryEvidence,
+                BigDecimal expiryRisk,BigDecimal seasonWeight,Integer seasonId) {
+            this(transactionId,productId,algorithmItemId,quantity,baseUtility,stockScore,expiryScore,seasonalScore,
+                expiryStatus,weightValue,weightedUtility,transactionUtility,expiryEvidence,expiryRisk,seasonWeight,seasonId,null,null);
+        }
+    }
     public record MatrixResult(List<MatrixItem> items,BigDecimal totalWeightedUtility,String sourceHash,String matrixHash,
         List<String> warnings,boolean ready) {}
     public record MatrixPage(List<MatrixItem> items,int page,int pageSize,long totalElements,BigDecimal totalWeightedUtility,

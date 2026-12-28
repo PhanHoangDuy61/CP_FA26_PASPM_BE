@@ -19,7 +19,9 @@ public class UtilityFreezer {
     }
     public FrozenV2 freeze(int store,LocalDate analysisDate,String source) {
         var policy=settings.policy(true);
-        var config=settings.config(store,true);
+        var saved=settings.config(store,true);
+        var config=new WeightV2(saved.alpha(),saved.beta(),saved.lambda(),saved.salesWindowDays(),
+            saved.version(),UtilityVersionedContracts.STOCK_VERSION);
         UtilityConfigurationService.requireLambda(config.lambda(),policy,409);
         return new FrozenV2(config,policy,new CoefficientsV2(config.alpha(),config.beta()),analysisDate,source,
             UtilityMath.SCALE,"HALF_UP",2,"HALF_UP",ITEM_MAPPING,timeZone.id(),weights.activeSeasons(store,analysisDate));

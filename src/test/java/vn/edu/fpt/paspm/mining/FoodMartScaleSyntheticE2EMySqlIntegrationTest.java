@@ -109,7 +109,7 @@ class FoodMartScaleSyntheticE2EMySqlIntegrationTest {
         int snapshotId = snapshot.path("snapshotId").asInt();
         String matrixHash = snapshot.path("matrixHash").asText();
         assertEquals("READY", snapshot.path("status").asText());
-        assertEquals("W2_EXPIRY_SEASON_V1", snapshot.path("configuration").path("config").path("scoringVersion").asText());
+        assertEquals("W2_EXPIRY_STOCK_SEASON_V1", snapshot.path("configuration").path("config").path("scoringVersion").asText());
         assertEquals(1_559, jdbc.queryForObject("SELECT COUNT(DISTINCT product_id) FROM utility_matrix_item WHERE snapshot_id=?", Integer.class, snapshotId));
         assertEquals(1_759, jdbc.queryForObject("SELECT COUNT(*) FROM utility_matrix_item WHERE snapshot_id=?", Integer.class, snapshotId));
         assertEquals(0, new BigDecimal("17590.000000").compareTo(jdbc.queryForObject(
@@ -301,7 +301,7 @@ class FoodMartScaleSyntheticE2EMySqlIntegrationTest {
         JsonNode snapshot=body(post("/api/utility/snapshots",merchant,snapshotPayload).andExpect(status().isCreated()));
         int snapshotId=snapshot.path("snapshotId").asInt();
         assertEquals("READY",snapshot.path("status").asText());
-        assertEquals("W2_EXPIRY_SEASON_V1",snapshot.path("configuration").path("config").path("scoringVersion").asText());
+        assertEquals("W2_EXPIRY_STOCK_SEASON_V1",snapshot.path("configuration").path("config").path("scoringVersion").asText());
         assertEquals(PRODUCT_COUNT,jdbc.queryForObject("SELECT COUNT(DISTINCT product_id) FROM utility_matrix_item WHERE snapshot_id=?",Integer.class,snapshotId));
         assertEquals(DENSE_ROWS,jdbc.queryForObject("SELECT COUNT(*) FROM utility_matrix_item WHERE snapshot_id=?",Integer.class,snapshotId));
         assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_batch b JOIN product p ON p.product_id=b.product_id WHERE p.store_id=? AND b.push_day IS NOT NULL",Integer.class,store)>0);
@@ -516,7 +516,7 @@ class FoodMartScaleSyntheticE2EMySqlIntegrationTest {
             Map.entry("averageProductsPerOrder",(double)rows/DENSE_ORDERS),Map.entry("analysisDate",analysisDate.toString()),
             Map.entry("unitPriceRange",Map.of("min",minPrice.toPlainString(),"max",maxPrice.toPlainString())),
             Map.entry("quantityRange",Map.of("min",minQuantity,"max",maxQuantity)),
-            Map.entry("weightVersion","W2_EXPIRY_SEASON_V1"),Map.entry("fixtureIncludesPushDayBatches",true),
+            Map.entry("weightVersion",jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(config_snapshot,'$.config.scoringVersion')) FROM utility_snapshot WHERE snapshot_id=?",String.class,snapshotId)),Map.entry("fixtureIncludesPushDayBatches",true),
             Map.entry("fixtureIncludesBatchesWithoutPushDay",true),Map.entry("fixtureIncludesActiveSeasonAssignments",true),
             Map.entry("conversionScale",6),Map.entry("gcdDivisor",divisor),
             Map.entry("maxTransactionUtilityAfterConversion",maxTransactionUtility),Map.entry("maxItemTwuAfterConversion",maxItemTwu),
@@ -619,7 +619,7 @@ class FoodMartScaleSyntheticE2EMySqlIntegrationTest {
             Map.entry("csvSha256", sha(csv)), Map.entry("snapshotId", snapshotId),
             Map.entry("snapshotMatrixHash", matrixHash), Map.entry("snapshotStatus", "READY"),
             Map.entry("snapshotWeightedUtilityTotal", "17590.000000"),
-            Map.entry("scoringVersion", "W2_EXPIRY_SEASON_V1"),
+            Map.entry("scoringVersion", jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(config_snapshot,'$.config.scoringVersion')) FROM utility_snapshot WHERE snapshot_id=?",String.class,snapshotId)),
             Map.entry("requestId", requestId), Map.entry("minUtilMode", "ABSOLUTE"),
             Map.entry("minUtilValue", "10"), Map.entry("minUtilSpmf", request.path("minUtilSpmf").asInt()),
             Map.entry("inputHash", input.hash()), Map.entry("conversionVersion", input.conversionVersion()),
