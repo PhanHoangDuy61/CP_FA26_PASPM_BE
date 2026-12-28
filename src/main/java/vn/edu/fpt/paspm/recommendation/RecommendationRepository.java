@@ -24,7 +24,16 @@ public class RecommendationRepository {
         if(records.isEmpty())throw new ApiException(404,"Recommendation not found");
         return withProducts(store,records).get(0);
     }
-    public Long byIdentity(int store,String identity){return jdbc.queryForList("SELECT recommendation_id FROM recommendation WHERE store_id=? AND identity_hash=?",Long.class,store,identity).stream().findFirst().orElse(null);}
+    /** Every stored recommendation of one snapshot, without JSON columns. */
+    List<RecommendationGroups.Copy> copies(int store,int snapshot) {
+        return jdbc.query("SELECT r.recommendation_id,r.identity_hash,r.type,r.canonical_key,r.anchor_product_id,r.utility,r.rule_version,r.policy_version,r.review_status,r.reviewed_at,h.history_id FROM recommendation r LEFT JOIN recommendation_review_history h ON h.store_id=r.store_id AND h.recommendation_id=r.recommendation_id AND h.resulting_version=r.version WHERE r.store_id=? AND r.utility_snapshot_id=?",(r,n)->{
+            var reviewed=r.getTimestamp("reviewed_at");
+            return new RecommendationGroups.Copy(r.getLong("recommendation_id"),r.getString("identity_hash"),RecType.valueOf(r.getString("type")),r.getString("canonical_key"),r.getObject("anchor_product_id",Integer.class),r.getBigDecimal("utility"),r.getString("rule_version"),r.getLong("policy_version"),ReviewStatus.valueOf(r.getString("review_status")),reviewed==null?null:reviewed.toInstant(),r.getObject("history_id",Long.class));
+        },store,snapshot);
+    }
+    boolean anyFromRun(int store,long run) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_source WHERE store_id=? AND run_id=?",Integer.class,store,run)>0;
+    }
     private Stored row(ResultSet r,int n)throws SQLException {
         long id=r.getLong("recommendation_id");int store=r.getInt("store_id");var reviewed=r.getTimestamp("reviewed_at");
         return new Stored(id,store,r.getInt("utility_snapshot_id"),r.getString("canonical_key"),RecType.valueOf(r.getString("type")),List.of(),r.getObject("anchor_product_id",Integer.class),r.getBigDecimal("utility"),ReviewStatus.valueOf(r.getString("review_status")),r.getLong("version"),json.read(r.getString("policy_snapshot"),RecPolicy.class),json.read(r.getString("evidence"),TransactionEvidence.Evidence.class),json.read(r.getString("generation_eligibility"),EligibilityEvidence.class),List.of(json.read(r.getString("explanation"),String[].class)),r.getObject("reviewed_by",Integer.class),reviewed==null?null:reviewed.toInstant(),r.getString("review_reason"),r.getTimestamp("created_at").toInstant());

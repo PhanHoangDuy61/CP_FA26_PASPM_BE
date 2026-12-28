@@ -134,7 +134,7 @@ class RecommendationIntegrationTest {
         mvc.perform(put("/api/recommendations/config").header("Authorization","Bearer "+merchant).contentType(MediaType.APPLICATION_JSON).content(changed)).andExpect(status().isForbidden());
         mvc.perform(put("/api/recommendations/config").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(changed)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
         mvc.perform(put("/api/recommendations/config").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(changed)).andExpect(status().isConflict());
-        JsonNode regenerated=body(generate(run,merchant));assertEquals(5,regenerated.path("createdCount").asInt());assertFalse(regenerated.path("skipped").isEmpty());
+        JsonNode regenerated=body(generate(run,merchant));assertEquals(0,regenerated.path("createdCount").asInt(),"DEC-20261228-01: a policy change never copies a group");assertFalse(regenerated.path("skipped").isEmpty());
         getJson("/api/recommendations/"+id,merchant).andExpect(jsonPath("$.policy.version").value(1)).andExpect(jsonPath("$.policy.minSupportCount").value(2));
         getJson("/api/recommendations/config",foreign).andExpect(jsonPath("$.version").value(1));
         for(String bad:List.of(changed.replace("\"expectedVersion\":1","\"expectedVersion\":2").replace("0.05","-0.1"),changed.replace("0.75","1.01"),changed.replace("\"maxBundleSize\":4","\"maxBundleSize\":1"),changed.replace("\"minimumSellableQuantity\":1","\"minimumSellableQuantity\":0")))

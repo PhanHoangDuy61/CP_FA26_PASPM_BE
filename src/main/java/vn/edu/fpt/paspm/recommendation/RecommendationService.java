@@ -31,13 +31,14 @@ public class RecommendationService {
         int created=0,reused=0;var ids=new LinkedHashSet<Long>();var skipped=new ArrayList<RecSkipped>();
         var current=new HashMap<String,RecommendationVersionedContracts.EligibilityV2>();Integer actor=null;
         var tally=new GenerationTally(request.types());
+        var groups=new RecommendationGroups(input,repository.copies(store,input.snapshot().snapshotId()));
         for(var pattern:input.patterns()) {
             var result=rules.apply(input,pattern,request.types(),policy);skipped.addAll(result.skipped());tally.rules(result);
             for(var candidate:result.candidates()) {
                 if(ids.size()>=MAX_GENERATED_CANDIDATES)throw new ApiException(409,"Generation exceeds the 10000 candidate safety limit; request fewer types");
                 String key=canonical(candidate.productIds());
-                String identity=MiningInputBuilder.sha(input.snapshot().snapshotId()+"|"+input.inputHash()+"|"+input.run().minUtilSpmf()+"|"+candidate.utility().stripTrailingZeros().toPlainString()+"|"+policy.ruleVersion()+"|"+policy.version()+"|"+key+"|"+candidate.type()+"|"+candidate.anchor());
-                Long id=repository.byIdentity(store,identity);
+                String identity=groups.identity(candidate.type(),key,candidate.anchor(),candidate.utility());
+                var existing=groups.deciding(identity);Long id=existing==null?null:existing.id();
                 if(id==null) {
                     var check=current.computeIfAbsent(key,k->eligibility.check(store,candidate.productIds(),policy));
                     if(actor==null)actor=auth.current(jwt).id();
