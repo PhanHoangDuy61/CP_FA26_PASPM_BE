@@ -24,7 +24,55 @@ public class RecommendationRepository {
         if(records.isEmpty())throw new ApiException(404,"Recommendation not found");
         return withProducts(store,records).get(0);
     }
-    public Long byIdentity(int store,String identity){return jdbc.queryForList("SELECT recommendation_id FROM recommendation WHERE store_id=? AND identity_hash=?",Long.class,store,identity).stream().findFirst().orElse(null);}
+    /** Every stored recommendation of one snapshot, without JSON columns. */
+    List<RecommendationGroups.Copy> copies(int store,int snapshot) {
+        return jdbc.query("SELECT r.recommendation_id,r.identity_hash,r.type,r.canonical_key,r.anchor_product_id,r.utility,r.rule_version,r.policy_version,r.review_status,r.reviewed_at,h.history_id,a.recommendation_id AS analysed FROM recommendation r LEFT JOIN recommendation_analysis a ON a.recommendation_id=r.recommendation_id LEFT JOIN recommendation_review_history h ON h.store_id=r.store_id AND h.recommendation_id=r.recommendation_id AND h.resulting_version=r.version WHERE r.store_id=? AND r.utility_snapshot_id=?",(r,n)->{
+            var reviewed=r.getTimestamp("reviewed_at");
+            return new RecommendationGroups.Copy(r.getLong("recommendation_id"),r.getString("identity_hash"),RecType.valueOf(r.getString("type")),r.getString("canonical_key"),r.getObject("anchor_product_id",Integer.class),r.getBigDecimal("utility"),r.getString("rule_version"),r.getLong("policy_version"),ReviewStatus.valueOf(r.getString("review_status")),reviewed==null?null:reviewed.toInstant(),r.getObject("history_id",Long.class),r.getObject("analysed")!=null);
+        },store,snapshot);
+    }
+    Set<Long> fromRun(int store,long run) {
+        return new HashSet<>(jdbc.queryForList("SELECT DISTINCT recommendation_id FROM recommendation_source WHERE store_id=? AND run_id=?",Long.class,store,run));
+    }
+    record RunItem(long id,RecType type,String key,ReviewStatus status,String ruleVersion,long policyVersion) {}
+    List<RunItem> runItems(int store,long run) {
+        return jdbc.query("SELECT r.recommendation_id,r.type,r.canonical_key,r.review_status,r.rule_version,r.policy_version FROM recommendation r WHERE r.store_id=? AND r.recommendation_id IN (SELECT s.recommendation_id FROM recommendation_source s WHERE s.store_id=? AND s.run_id=?) ORDER BY r.recommendation_id",
+            (r,n)->new RunItem(r.getLong(1),RecType.valueOf(r.getString(2)),r.getString(3),ReviewStatus.valueOf(r.getString(4)),r.getString(5),r.getLong(6)),store,store,run);
+    }
+    boolean runNeedsAnalysis(int store,long run) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_source s LEFT JOIN recommendation_analysis a ON a.recommendation_id=s.recommendation_id WHERE s.store_id=? AND s.run_id=? AND a.recommendation_id IS NULL",Integer.class,store,run)>0;
+    }
+    /** For each given recommendation without analysis, the first run it came from. */
+    List<Long> runsNeedingAnalysis(int store,List<Long> ids) {
+        var runs=new TreeSet<Long>();
+        for(var chunk:chunks(ids))runs.addAll(jdbc.queryForList("SELECT MIN(s.run_id) FROM recommendation_source s LEFT JOIN recommendation_analysis a ON a.recommendation_id=s.recommendation_id WHERE s.store_id=? AND a.recommendation_id IS NULL AND s.recommendation_id IN ("+placeholders(chunk.size())+") GROUP BY s.recommendation_id",Long.class,arguments(store,chunk)));
+        return List.copyOf(runs);
+    }
+    record AnalysisRow(long recommendationId,String group,RecAnalysis analysis) {}
+    void saveAnalyses(int store,List<AnalysisRow> rows) {
+        // Another reader may have stored the same derived values first; they are identical, so the first row stays.
+        jdbc.batchUpdate("INSERT INTO recommendation_analysis(recommendation_id,store_id,group_hash,label,metrics,summary) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE recommendation_id=recommendation_analysis.recommendation_id",rows,RELATION_BATCH_SIZE,(ps,row)->{
+            ps.setLong(1,row.recommendationId());ps.setInt(2,store);ps.setString(3,row.group());ps.setString(4,row.analysis().label().name());
+            ps.setString(5,json.write(row.analysis().metrics()));ps.setString(6,json.write(row.analysis().summary()));
+        });
+    }
+    /** Analyses of the given recommendations, and for each group with a review the copy whose review is the latest. */
+    record Analyses(Map<Long,AnalysisRow> rows,Map<String,RecGroupDecision> decisions) {}
+    Analyses analyses(int store,List<Long> ids) {
+        var rows=new HashMap<Long,AnalysisRow>();var decisions=new HashMap<String,RecGroupDecision>();
+        for(var chunk:chunks(ids)) {
+            String in=placeholders(chunk.size());
+            jdbc.query("SELECT recommendation_id,group_hash,label,metrics,summary FROM recommendation_analysis WHERE store_id=? AND recommendation_id IN ("+in+")",
+                (org.springframework.jdbc.core.RowCallbackHandler)r->rows.put(r.getLong(1),new AnalysisRow(r.getLong(1),r.getString(2),new RecAnalysis(RecLabel.valueOf(r.getString(3)),json.read(r.getString(4),RecMetrics.class),List.of(json.read(r.getString(5),String[].class))))),arguments(store,chunk));
+            // Ascending review order: the last row of a group wins.
+            jdbc.query("SELECT a.group_hash,r.recommendation_id,r.review_status,r.reviewed_at FROM recommendation_analysis a JOIN recommendation r ON r.store_id=a.store_id AND r.recommendation_id=a.recommendation_id LEFT JOIN recommendation_review_history h ON h.store_id=r.store_id AND h.recommendation_id=r.recommendation_id AND h.resulting_version=r.version WHERE a.store_id=? AND r.reviewed_at IS NOT NULL AND a.group_hash IN (SELECT own.group_hash FROM recommendation_analysis own WHERE own.recommendation_id IN ("+in+")) ORDER BY r.reviewed_at,h.history_id,r.recommendation_id",
+                (org.springframework.jdbc.core.RowCallbackHandler)r->decisions.put(r.getString(1),new RecGroupDecision(r.getLong(2),ReviewStatus.valueOf(r.getString(3)),r.getTimestamp(4).toInstant())),arguments(store,chunk));
+        }
+        return new Analyses(Map.copyOf(rows),Map.copyOf(decisions));
+    }
+    boolean anyFromRun(int store,long run) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_source WHERE store_id=? AND run_id=?",Integer.class,store,run)>0;
+    }
     private Stored row(ResultSet r,int n)throws SQLException {
         long id=r.getLong("recommendation_id");int store=r.getInt("store_id");var reviewed=r.getTimestamp("reviewed_at");
         return new Stored(id,store,r.getInt("utility_snapshot_id"),r.getString("canonical_key"),RecType.valueOf(r.getString("type")),List.of(),r.getObject("anchor_product_id",Integer.class),r.getBigDecimal("utility"),ReviewStatus.valueOf(r.getString("review_status")),r.getLong("version"),json.read(r.getString("policy_snapshot"),RecPolicy.class),json.read(r.getString("evidence"),TransactionEvidence.Evidence.class),json.read(r.getString("generation_eligibility"),EligibilityEvidence.class),List.of(json.read(r.getString("explanation"),String[].class)),r.getObject("reviewed_by",Integer.class),reviewed==null?null:reviewed.toInstant(),r.getString("review_reason"),r.getTimestamp("created_at").toInstant());
@@ -57,6 +105,10 @@ public class RecommendationRepository {
     public long count(int store,Long run,Integer snapshot,RecType type,ReviewStatus status) {
         var f=filter(store,run,snapshot,type,status);
         return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation r"+f.sql(),Long.class,f.args().toArray());
+    }
+    List<Long> ids(int store,Integer snapshot,RecType type,ReviewStatus status,int limit,long offset) {
+        var f=filter(store,null,snapshot,type,status);f.args().add(limit);f.args().add(offset);
+        return jdbc.queryForList("SELECT r.recommendation_id FROM recommendation r"+f.sql()+" ORDER BY r.recommendation_id DESC LIMIT ? OFFSET ?",Long.class,f.args().toArray());
     }
     public List<Stored> list(int store,Long run,Integer snapshot,RecType type,ReviewStatus status,int limit,long offset) {
         var f=filter(store,run,snapshot,type,status);f.args().add(limit);f.args().add(offset);

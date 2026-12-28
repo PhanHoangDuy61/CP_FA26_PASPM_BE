@@ -33,7 +33,7 @@ class RecommendationIntegrationTest {
             int product=jdbc.queryForObject("SELECT MAX(product_id) FROM product",Integer.class);products.add(product);
             jdbc.update("INSERT INTO inventory_batch(product_id,batch_code,received_at,initial_quantity,remaining_quantity,status) VALUES (?,'available',CURRENT_TIMESTAMP,10,10,'ACTIVE')",product);
         }
-        for(int[] ids:new int[][]{{0,1},{0,1},{0},{1},{1},{2}}) {
+        for(int[] ids:new int[][]{{0,1},{0,1},{0},{1},{1},{2},{2}}) {
             String key=UUID.randomUUID().toString();
             jdbc.update("INSERT INTO sales_transaction(store_id,source_system,source_order_id,occurred_at,status,f03_eligible,total_amount,content_sha256) VALUES (?,'F06_TEST',?,?,'COMPLETED',TRUE,20,?)",store,key,day.atStartOfDay(),"a".repeat(64));
             int tx=jdbc.queryForObject("SELECT transaction_id FROM sales_transaction WHERE store_id=? AND source_order_id=?",Integer.class,store,key);
@@ -78,8 +78,8 @@ class RecommendationIntegrationTest {
             assertEquals("ELIGIBLE",candidate.path("currentEligibility").path("status").asText());assertFalse(candidate.path("explanation").isEmpty());
             assertEquals(snapshot,candidate.path("snapshotId").asInt());assertEquals(1,candidate.path("sources").size());
             if(candidate.path("type").asText().equals("CROSS_SELL")) {
-                assertEquals(2,candidate.path("evidence").path("supportCount").asInt());assertEquals(6,candidate.path("evidence").path("totalTransactions").asInt());
-                assertEquals(0,new java.math.BigDecimal("0.333333").compareTo(candidate.path("evidence").path("supportRatio").decimalValue()));
+                assertEquals(2,candidate.path("evidence").path("supportCount").asInt());assertEquals(7,candidate.path("evidence").path("totalTransactions").asInt());
+                assertEquals(0,new java.math.BigDecimal("0.285714").compareTo(candidate.path("evidence").path("supportRatio").decimalValue()));
                 String confidence=candidate.path("anchorProductId").asInt()==products.get(0)?"0.666667":"0.500000";
                 assertEquals(0,new java.math.BigDecimal(confidence).compareTo(candidate.path("evidence").path("confidence").decimalValue()));
             }
@@ -134,7 +134,7 @@ class RecommendationIntegrationTest {
         mvc.perform(put("/api/recommendations/config").header("Authorization","Bearer "+merchant).contentType(MediaType.APPLICATION_JSON).content(changed)).andExpect(status().isForbidden());
         mvc.perform(put("/api/recommendations/config").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(changed)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
         mvc.perform(put("/api/recommendations/config").header("Authorization","Bearer "+admin).contentType(MediaType.APPLICATION_JSON).content(changed)).andExpect(status().isConflict());
-        JsonNode regenerated=body(generate(run,merchant));assertEquals(5,regenerated.path("createdCount").asInt());assertFalse(regenerated.path("skipped").isEmpty());
+        JsonNode regenerated=body(generate(run,merchant));assertEquals(0,regenerated.path("createdCount").asInt(),"DEC-20261228-01: a policy change never copies a group");assertFalse(regenerated.path("skipped").isEmpty());
         getJson("/api/recommendations/"+id,merchant).andExpect(jsonPath("$.policy.version").value(1)).andExpect(jsonPath("$.policy.minSupportCount").value(2));
         getJson("/api/recommendations/config",foreign).andExpect(jsonPath("$.version").value(1));
         for(String bad:List.of(changed.replace("\"expectedVersion\":1","\"expectedVersion\":2").replace("0.05","-0.1"),changed.replace("0.75","1.01"),changed.replace("\"maxBundleSize\":4","\"maxBundleSize\":1"),changed.replace("\"minimumSellableQuantity\":1","\"minimumSellableQuantity\":0")))

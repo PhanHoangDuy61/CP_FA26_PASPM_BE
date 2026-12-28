@@ -34,11 +34,13 @@ Turns a **COMPLETED own-Store F05 mining run** into persisted, reviewable recomm
 
 Foreign ids answer 404. Matrix: [RBAC matrix](../../api/F01_F02_RBAC_MATRIX.md).
 
-## 3. Implemented functionality (8 operations)
-`POST /generate`, `GET /api/recommendations` (filters `miningRunId`, `snapshotId`, `type`, `reviewStatus`; page 0, size 1..100), `GET /{id}`, `POST /{id}/approve`, `POST /{id}/reject`, `GET`/`PUT /config`, and the independent `GET /api/recommendations/expiry-push` (current Store-local date only; `asOfDate` is rejected with 400).
+## 3. Implemented functionality (9 operations)
+`POST /generate`, `GET /api/recommendations` (filters `miningRunId`, `snapshotId`, `type`, `reviewStatus`, `visibility`; page 0, size 1..100), `GET /summary` (what one run created, reused and skipped, by type), `GET /{id}`, `POST /{id}/approve`, `POST /{id}/reject`, `GET`/`PUT /config`, and the independent `GET /api/recommendations/expiry-push` (current Store-local date only; `asOfDate` is rejected with 400).
 
 ## 4. Business rules
-- Rules `F06_RULES_V1_1` (approved 2026-10-20). Default policy version 1: max bundle size 4 (2..256), minimum support count 2 and ratio 0.05 for FBT, cross-sell confidence ≥ 0.50, minimum sellable quantity 1; the first update creates version 2. Existing candidates keep the policy captured at generation.
+- Rules `F06_RULES_V2` ([DEC-20261228-01](../../decisions/2026-12-28/DEC-20261228-01-recommendation-rules-v2.md); V1.1 was approved 2026-10-20). Default policy version 1: max bundle size 4 (2..256), minimum support count 2 for BUNDLE, FBT and CROSS_SELL, support ratio 0.01 for FBT, cross-sell confidence ≥ 0.50 and lift > 1, BANNER = first 20 groups of the run by weighted utility, minimum sellable quantity 1; the first update creates version 2. Existing candidates keep the policy captured at generation.
+- One group is one recommendation: the policy and rule version are not part of its identity. A rejected group never returns after a policy change, and records made with the old identity are recognised.
+- Lift, bond, label and sentences come from the frozen snapshot and are stored apart from the record. Pending records below the present rules are left out of the default review list, never rejected or deleted.
 - Generation is idempotent and deterministic; equivalent HUI-Miner and EFIM evidence can reuse a candidate; incomplete or invalid evidence, or exceeding the candidate cap, gives 409 with no partial rows (rollback tested).
 - Review: `PENDING_REVIEW → APPROVED | REJECTED` only, Merchandiser only, optional nonblank `reason` (≤ 1000 characters when supplied), `expectedVersion` optimistic lock, history kept even when reason is null; live eligibility is rechecked before approval, rejection is allowed even when ineligible.
 - Live eligibility: Product ACTIVE, ACTIVE batches with remaining quantity ≥ the captured minimum, and an expiry on or after today for expiry-required products (a batch expiring today is still sellable; changed 2026-11-24, DEC-20261124-01). `inventoryChanged` compares fingerprints, not only quantity (W2 fingerprint since 2026-11-15, see status table).
@@ -52,7 +54,7 @@ Mining run COMPLETED (F05) → `generate` → review list/detail with current el
 [F06 API contract](../../api/F06_RECOMMENDATION_API.md) · [Frontend handoff](../../frontend_handoff/F06_HANDOFF.md) · [approved rules v1.1](../../requirements/F06_RECOMMENDATION_RULES_v1_1.md) · [developer guide](../../requirements/F06_DEVELOPER_GUIDE.md) · [runtime OpenAPI](../../api/openapi.json).
 
 ## 7. Entities and migrations
-V10: `recommendation_rule_config`, `recommendation`, `recommendation_item`, `recommendation_source`, `recommendation_review_history`.
+V10: `recommendation_rule_config`, `recommendation`, `recommendation_item`, `recommendation_source`, `recommendation_review_history`. V44: `recommendation_generation`, `recommendation_generation_type`, `recommendation_generation_skip`, `recommendation_analysis`.
 
 ## 8. Dependencies
 F01 (roles), F02 (live inventory, batch push days), F03 (frozen snapshot evidence, U_expiry calculator, snapshot seasons), F05 (completed runs and patterns).

@@ -122,14 +122,14 @@ The two base files hold random baskets: no product pair is bought together more 
 | O1 occasional quad | 0041, 0092, 0551, 0151 | 0.90% | BUNDLE (2, 3, 4), CROSS_SELL |
 | O2 occasional pair | 1342, 1525 | 0.67% | BUNDLE (2), CROSS_SELL |
 
-Why these numbers. The default F06 policy (`F06_RULES_V1_1`) decides:
+Why these numbers. The default F06 policy (`F06_RULES_V2`, DEC-20261228-01) decides:
 
-- **BUNDLE** needs a pattern of 2–4 products and no transaction evidence. Any pattern EFIM outputs gives one candidate, so a group of *n* products also gives its sub-groups (O1: six pairs, four triples and the quad). Bundles of different groups never overlap, so the demo can seed Layout B with up to five disjoint bundle blocks (a product may appear once per layout).
-- **FBT** needs the whole pattern in at least 2 baskets **and in at least 5% of all baskets of the snapshot** (`minSupportRatio 0.05`). That is why F1 and F2 are frequent (5.2–5.8% on the full range and on every single day) and why O1 and O2 correctly give no FBT. The orders are spread over the four days in proportion to the base data.
-- **CROSS_SELL** needs, per anchor product, (baskets with the whole pattern) ÷ (baskets with the anchor) ≥ 0.50. The group products appear in only 3–10 base orders each, so confidence is 0.76–0.96.
+- **BUNDLE** needs a pattern of 2–4 products that is in at least 2 baskets. Any such pattern EFIM outputs gives one candidate, so a group of *n* products also gives its sub-groups (O1: six pairs, four triples and the quad). Bundles of different groups never overlap, so the demo can seed Layout B with up to five disjoint bundle blocks (a product may appear once per layout).
+- **FBT** needs the whole pattern in at least 2 baskets **and in at least 1% of all baskets of the snapshot** (`minSupportRatio 0.01`, 0.05 until 2026-12-28). F1 and F2 were made for the old 5% (5.2–5.8% on the full range and on every single day). On 2026-10-01 to 2026-10-03 the O1 products are together in 39 of 3,448 baskets (1.13%), so O1 now also gives FBT: the quad and its ten sub-groups. O2 is in 29 baskets (0.84%) and gives none. The orders are spread over the four days in proportion to the base data.
+- **CROSS_SELL** needs, per anchor product, (baskets with the whole pattern) ÷ (baskets with the anchor) ≥ 0.50, at least 2 baskets, and lift above 1. The group products appear in only 3–10 base orders each, so confidence is 0.76–0.96.
 - The products are non-perishable and `ACTIVE`, so they stay `ELIGIBLE` (the batches the seed creates are sellable). Quantities are 1–3 (frequent groups) and 2–4 (occasional groups; they need enough utility to pass 0.12%).
 
-The F06 policy is not changed by the seed. A Store Admin can lower `minSupportRatio` (`PUT /api/recommendations/config`), but the demo does not need it.
+The F06 policy is not changed by the seed, so the demo Store has no saved policy and uses the defaults. A Store Admin can change `minSupportRatio` (`PUT /api/recommendations/config`), but the demo does not need it.
 
 Regenerate or verify the file (stdlib only, from the repository root):
 

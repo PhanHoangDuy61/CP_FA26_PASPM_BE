@@ -117,6 +117,7 @@ Derived from controller `@PreAuthorize`, `SecurityConfig`, `StoreScope`, and fea
 | F05 | GET `/api/system/mining/stores/{storeId}/snapshots` | Allowed by default (D1 `SNAPSHOTS`); 403 if the operator removes this group | Forbidden | Forbidden | Forbidden |
 | F06 Generate recommendations | POST `/api/recommendations/generate` | Forbidden | Forbidden | Allowed, own Store; completed own-Store mining run required | Forbidden |
 | F06 List recommendations | GET `/api/recommendations` | Forbidden | Allowed, own Store | Allowed, own Store | Forbidden |
+| F06 Run summary | GET `/api/recommendations/summary` | Forbidden | Allowed, own Store; foreign→404 | Allowed, own Store; foreign→404 | Forbidden |
 | F06 Recommendation detail | GET `/api/recommendations/{id}` | Forbidden | Allowed, own Store; foreign→404 | Allowed, own Store; foreign→404 | Forbidden |
 | F06 Approve recommendation | POST `/api/recommendations/{id}/approve` | Forbidden | Forbidden | Allowed, own Store; pending state/version and current eligibility required | Forbidden |
 | F06 Reject recommendation | POST `/api/recommendations/{id}/reject` | Forbidden | Forbidden | Allowed, own Store; pending state/version required | Forbidden |

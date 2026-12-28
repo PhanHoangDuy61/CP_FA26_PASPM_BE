@@ -103,12 +103,16 @@
 | Term | Definition |
 |---|---|
 | **Recommendation (candidate)** | A merchandising proposal derived from one completed mining run. It records type, products, utility, evidence, explanation, rule version and review status. |
-| **BUNDLE** | 2 to `maxBundleSize` products (default 4) sold together. |
-| **CROSS_SELL** | Anchor product plus suggested targets, created when confidence ≥ minConfidence (default 0.50). |
-| **FBT** (Frequently Bought Together) | ≥ 2 products that pass both the support count (≥ 2) and the support ratio (≥ 0.05). |
-| **BANNER** | Homepage highlight. It is the **only type that may contain a single product**. |
+| **BUNDLE** | 2 to `maxBundleSize` products (default 4) bought together in at least 2 frozen baskets. |
+| **CROSS_SELL** | Anchor product plus suggested targets, created when support count ≥ 2, confidence ≥ minConfidence (default 0.50) and lift > 1. |
+| **FBT** (Frequently Bought Together) | ≥ 2 products that pass both the support count (≥ 2) and the support ratio (≥ 0.01; 0.05 until 2026-12-28). |
+| **BANNER** | Homepage highlight. It is the **only type that may contain a single product**. Only the first `bannerTopN` groups (default 20) of a run by weighted utility are used. |
 | **Support / support ratio / confidence** | Support is the number of frozen baskets that contain every product. Support ratio is support ÷ total transactions. Confidence is support ÷ anchor support. |
-| **Rule version** | `F06_RULES_V1_1`. Policy changes never rewrite existing candidates. |
+| **Lift** | How many times more often products are bought together than by chance (1 = chance): support × total ÷ (anchor support × support of the rest). |
+| **Bond** | Baskets with all products ÷ baskets with at least one of them. Shown only, never a rule. |
+| **Recommendation label** | `HYBRID` (bought together and priority), `BEHAVIOR` (bought together), `BUSINESS` (priority only: frozen W > 1), `VALUE_ONLY` (neither). |
+| **Used group** | A mined group with at least one recommendation other than BANNER. It counts once. |
+| **Rule version** | `F06_RULES_V2` (DEC-20261228-01). 2 baskets, 1% and top 20 are team defaults without a published basis. Policy changes never rewrite existing candidates; older ones are labelled "Created under older rules". |
 | **Review status** | `PENDING_REVIEW → APPROVED / REJECTED`. The Merchandiser decides once; an optional note is retained in review history. Approval publishes nothing and reserves nothing. |
 | **Eligibility** | Live sellability check: `ELIGIBLE`, `NEEDS_RECHECK` or `INELIGIBLE`. |
 | **readyForConsumption** | `true` only when the candidate is **APPROVED and currently ELIGIBLE**. Downstream features (F07–F10) must require `reviewStatus=APPROVED AND readyForConsumption=true` at the moment of use. |

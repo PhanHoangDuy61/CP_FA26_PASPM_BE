@@ -4,7 +4,7 @@ import sys
 
 GROUPS = {
     "backend": ["NotificationIntegrationTest", "AuthIntegrationTest", "RegistrationResumeIntegrationTest", "RegistrationProofIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "CatalogIntegrationTest", "StorefrontIntegrationTest",
-                "LegacyPreflightTest", "MiningInputTest", "FrozenEvidenceReaderTest", "RecommendationRulesTest",
+                "LegacyPreflightTest", "MiningInputTest", "FrozenEvidenceReaderTest", "RecommendationRulesTest", "RecommendationAnalysisTest",
                 "TransactionEvidenceTest", "DatabaseTransactionSourceTest", "TransactionImportIntegrationTest",
                 "TransactionImportSchemaTest", "TransactionCsvParserTest", "TransactionOrderValidatorTest",
                 "TransactionImportCorrectnessIntegrationTest", "TransactionOrderIdentifierTest",

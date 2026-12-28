@@ -776,10 +776,9 @@ public class LayoutCampaignService {
                 ? campaign.status() == CampaignStatus.DRAFT ? capacityErrors(rows) : List.of()
                 : rules.capacityErrors(blocks);
         errors.addAll(capacityErrors);
-        blocks.stream().filter(block -> "BUNDLE".equals(block.zone()))
+        blocks.stream().filter(block -> LayoutRules.needsTwoProducts(block.zone()))
                 .filter(block -> !LayoutRules.hasDistinctBundleProducts(block.productIds()))
-                .forEach(block -> errors.add("BUNDLE block " + block.blockNo()
-                        + ": A bundle must contain at least two different products."));
+                .forEach(block -> errors.add(LayoutRules.tooFewProducts(block.zone(), block.blockNo())));
         errors.addAll(duplicateGroupErrors(blocks, grouped, placementChecks));
         for (PlacementRow row : rows) {
             PlacementCheck check = placementChecks.get(row.placementId());

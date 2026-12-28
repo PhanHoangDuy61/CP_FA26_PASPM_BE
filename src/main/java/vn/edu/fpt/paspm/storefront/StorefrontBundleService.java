@@ -56,12 +56,12 @@ public class StorefrontBundleService {
         var candidates = storefront.approvedBundleCandidates(storeId, snapshotId, canonicalKey);
         var candidateItems = storefront.recommendationProducts(storeId, candidates.stream()
                 .map(StorefrontRepository.RecommendationRow::id).toList());
-        long ready = candidates.stream()
+        // DEC-20261228-01: several matching recommendations no longer make the origin ambiguous.
+        boolean mined = candidates.stream()
                 .filter(candidate -> sorted.equals(candidateItems.get(candidate.id())))
-                .filter(candidate -> eligibility.check(storeId, sorted, json.read(candidate.policy(), RecPolicy.class))
-                        .status() == EligibilityStatus.ELIGIBLE)
-                .limit(2).count();
-        return ready == 1 ? Origin.MINED : Origin.MANUAL;
+                .anyMatch(candidate -> eligibility.check(storeId, sorted, json.read(candidate.policy(), RecPolicy.class))
+                        .status() == EligibilityStatus.ELIGIBLE);
+        return mined ? Origin.MINED : Origin.MANUAL;
     }
 
     private static ApiException unavailable() {

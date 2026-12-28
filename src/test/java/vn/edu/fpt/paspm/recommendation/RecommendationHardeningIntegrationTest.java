@@ -61,12 +61,13 @@ class RecommendationHardeningIntegrationTest {
         jdbc.update("INSERT INTO high_utility_pattern(store_id,run_id,canonical_key,canonical_hash,utility,utility_spmf,pattern_size) VALUES (?,?,?, ?,1,1,1)",store,run,Integer.toString(product),MiningInputBuilder.sha(Integer.toString(product)));
         pattern=jdbc.queryForObject("SELECT pattern_id FROM high_utility_pattern WHERE store_id=?",Long.class,store);
         jdbc.update("INSERT INTO pattern_item(pattern_id,store_id,product_id,algorithm_item_id) VALUES (?,?,?,1)",pattern,store,product);
-        policy=new RecPolicy(1,4,2,new BigDecimal("0.05"),new BigDecimal("0.5"),1,RecommendationPolicyService.RULE_VERSION);
+        policy=new RecPolicy(1,4,2,new BigDecimal("0.05"),new BigDecimal("0.5"),1,RecommendationPolicyService.RULE_VERSION,20);
         eligible=new RecommendationVersionedContracts.EligibilityV2("W2_EXPIRY_SEASON_V1",EligibilityStatus.ELIGIBLE,List.of(),Instant.EPOCH,LocalDate.now(),"Asia/Ho_Chi_Minh",List.of(),"e".repeat(64));
         var runView=new MiningContracts.RunView(run,request,store,snapshot,MiningEngine.Algorithm.HUI_MINER,1,"SPMF_2.67a","COMPLETED",1,"d".repeat(64),MiningInputBuilder.VERSION,null,null,null,null,"synthetic","synthetic",null,1,null,null);
         var snapshotView=new SnapshotView(snapshot,store,actor,LocalDate.now(),LocalDate.now(),LocalDate.now(),null,"a".repeat(64),"b".repeat(64),BigDecimal.ONE,6,"READY",Instant.EPOCH,List.of());
-        source=new FrozenEvidenceReader.Source(runView,snapshotView,"ABSOLUTE",BigDecimal.ONE,BigDecimal.ONE,"d".repeat(64),List.of(new FrozenEvidenceReader.SourcePattern(pattern,List.of(product),BigDecimal.ONE,1,1)),new TransactionEvidence(List.of(Set.of(product))));
-        when(reader.read(store,run)).thenReturn(source);
+        source=new FrozenEvidenceReader.Source(runView,snapshotView,"ABSOLUTE",BigDecimal.ONE,BigDecimal.ONE,"d".repeat(64),List.of(new FrozenEvidenceReader.SourcePattern(pattern,List.of(product),BigDecimal.ONE,1,1)),new TransactionEvidence(List.of(Set.of(product))),Map.of(product,BigDecimal.ONE));
+        when(reader.read(eq(store),anyLong())).thenThrow(new ApiException(409,"Frozen mining source is inconsistent or unavailable"));
+        doReturn(source).when(reader).read(store,run);
         when(reader.read(other,run)).thenThrow(new ApiException(404,"Mining run not found"));
     }
 
@@ -87,7 +88,8 @@ class RecommendationHardeningIntegrationTest {
         assertEquals(0,body(getJson("/api/recommendations?pageSize=100",foreign)).path("totalElements").asInt());
         elapsed.sort(Long::compare);int relationQueries=measured.entrySet().stream().filter(e->e.getKey().startsWith("recommendation")).mapToInt(Map.Entry::getValue).sum();
         System.out.println("F06_PERF "+json.writeValueAsString(Map.of("database",databaseName(),"candidates",count,"relationQueries",relationQueries,"allSelects",measured.values().stream().mapToInt(Integer::intValue).sum(),"medianMillis",elapsed.get(1)/1_000_000.0,"queryCounts",measured)));
-        assertTrue(relationQueries<=5,"Expected <=5 relation SELECTs including count, got "+relationQueries+" "+measured);
+        // DEC-20261228-01 adds one check for missing analyses, the analyses and the group decisions; still independent of the page size.
+        assertTrue(relationQueries<=10,"Expected <=10 relation SELECTs including count, got "+relationQueries+" "+measured);
     }
 
     @ParameterizedTest @ValueSource(ints={9999,10000})

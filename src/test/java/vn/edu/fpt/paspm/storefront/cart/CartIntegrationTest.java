@@ -371,7 +371,7 @@ class CartIntegrationTest {
     }
 
     @Test
-    void exactReadyRecommendationIsMinedEvenWithMissingPlacementProvenanceButAmbiguityIsManual() throws Exception {
+    void oneOrMoreReadyRecommendationsMakeTheBundleMinedEvenWithMissingPlacementProvenance() throws Exception {
         int one = product(storeId, false);
         int two = product(storeId, false);
         batch(one, 10, "ACTIVE", null);
@@ -384,7 +384,7 @@ class CartIntegrationTest {
         assertBundleEvent(block, "BUNDLE_ADDED", "MINED", 2, null);
         recommendation(block, List.of(one, two), 1);
         bundle(key, 1).andExpect(status().isOk());
-        assertEquals(List.of("MINED", "MANUAL"), jdbc.queryForList("""
+        assertEquals(List.of("MINED", "MINED"), jdbc.queryForList("""
                 SELECT bundle_origin FROM storefront_event WHERE store_id=? ORDER BY event_id
                 """, String.class, storeId));
     }
