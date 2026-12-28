@@ -126,6 +126,19 @@ public class FrozenEvidenceReader {
     private static ApiException invalid(){return new ApiException(409,"Frozen mining source is inconsistent or unavailable");}
     private record FrozenRequest(MiningInputBuilder.Dataset input,UtilityMatrixContracts.SnapshotView snapshot,String mode,BigDecimal value,int threshold,String inputHash,int snapshotId) {}
     private record PatternItem(int store,int product,int dense) {}
-    public record Source(MiningContracts.RunView run,UtilityMatrixContracts.SnapshotView snapshot,String minUtilMode,BigDecimal minUtilValue,BigDecimal effectiveMinUtility,String inputHash,List<SourcePattern> patterns,TransactionEvidence evidence) {}
+    public record Source(MiningContracts.RunView run,UtilityMatrixContracts.SnapshotView snapshot,String minUtilMode,BigDecimal minUtilValue,BigDecimal effectiveMinUtility,String inputHash,List<SourcePattern> patterns,TransactionEvidence evidence) {
+        /** 1 for the group with the highest frozen weighted utility of the run; equal utilities follow the product key. */
+        int utilityRank(SourcePattern pattern) {
+            int rank=1;for(var other:patterns)if(before(other,pattern))rank++;return rank;
+        }
+        private static boolean before(SourcePattern a,SourcePattern b) {
+            int utility=a.utility().compareTo(b.utility());
+            return utility>0||utility==0&&compare(a.productIds(),b.productIds())<0;
+        }
+        private static int compare(List<Integer> a,List<Integer> b) {
+            for(int i=0;i<Math.min(a.size(),b.size());i++){int order=a.get(i).compareTo(b.get(i));if(order!=0)return order;}
+            return Integer.compare(a.size(),b.size());
+        }
+    }
     public record SourcePattern(long patternId,List<Integer> productIds,BigDecimal utility,int utilitySpmf,int patternSize) {}
 }

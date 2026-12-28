@@ -36,11 +36,14 @@ public final class RecommendationContracts {
         @NotNull @Min(1) @JsonDeserialize(using=StrictIntegerDeserializer.class) Integer minSupportCount,
         @NotNull @DecimalMin("0") @DecimalMax("1") @Digits(integer=1,fraction=6) BigDecimal minSupportRatio,
         @NotNull @DecimalMin("0") @DecimalMax("1") @Digits(integer=1,fraction=6) BigDecimal minConfidence,
-        @NotNull @Min(1) @JsonDeserialize(using=StrictIntegerDeserializer.class) Integer minimumSellableQuantity) {
+        @NotNull @Min(1) @JsonDeserialize(using=StrictIntegerDeserializer.class) Integer minimumSellableQuantity,
+        @Min(1) @Max(2000) @JsonDeserialize(using=StrictIntegerDeserializer.class)
+        @Schema(types={"integer","null"},description="Optional; the present value is kept when it is missing") Integer bannerTopN) {
         @JsonAnySetter public void unknown(String name,Object value){throw new IllegalArgumentException("Unknown field");}
     }
     public record RecPolicy(long version,int maxBundleSize,int minSupportCount,BigDecimal minSupportRatio,
-        BigDecimal minConfidence,int minimumSellableQuantity,String ruleVersion) {}
+        BigDecimal minConfidence,int minimumSellableQuantity,String ruleVersion,
+        @Schema(types={"integer","null"},description="BANNER keeps the first N groups of a run by frozen weighted utility; null on a policy stored before F06_RULES_V2") Integer bannerTopN) {}
     public record RecProductEligibility(int productId,String productStatus,long sellableQuantity,EligibilityStatus status,
         @Schema(types={"number","null"}) BigDecimal expiryPriorityScore,String expiryStatus,int expiryPushDays,List<String> warnings) {}
     public record RecEligibility(EligibilityStatus status,List<RecProductEligibility> products,Instant checkedAt,

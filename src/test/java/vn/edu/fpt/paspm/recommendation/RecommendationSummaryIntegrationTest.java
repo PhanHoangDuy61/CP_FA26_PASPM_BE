@@ -15,7 +15,7 @@ class RecommendationSummaryIntegrationTest extends RecommendationFixture {
         JsonNode summary=body(getJson("/api/recommendations/summary?miningRunId="+run,merchant).andExpect(status().isOk()));
 
         assertEquals(run,summary.path("miningRunId").asLong());
-        // Baskets {0,1}x2 {0} {1}x2 {2}: groups {0},{1},{2},{0,1}
+        // Baskets {0,1}x2 {0} {1}x2 {2}x2: groups {0},{1},{2},{0,1}
         assertEquals(4,summary.path("minedGroups").asInt());
         JsonNode bundle=type(summary,"BUNDLE");
         assertEquals(1,bundle.path("created").asInt());

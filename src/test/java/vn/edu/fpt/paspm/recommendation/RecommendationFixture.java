@@ -27,7 +27,7 @@ abstract class RecommendationFixture {
     int store,snapshot; List<Integer> products; String merchant,admin,foreign,customer,system;
     final LocalDate day=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
-    int[][] baskets() { return new int[][]{{0,1},{0,1},{0},{1},{1},{2}}; }
+    int[][] baskets() { return new int[][]{{0,1},{0,1},{0},{1},{1},{2},{2}}; }
 
     @BeforeEach void setup() throws Exception {
         store=newStore("Extension");int other=newStore("Foreign");

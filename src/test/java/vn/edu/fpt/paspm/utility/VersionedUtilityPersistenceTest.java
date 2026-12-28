@@ -46,7 +46,7 @@ class VersionedUtilityPersistenceTest {
             db.update("INSERT INTO mining_request(store_id,requested_by,utility_snapshot_id,request_key,payload_hash,algorithms,min_util_mode,min_util_value,min_util_spmf,input_snapshot_hash,frozen_input,utility_config_snapshot,status,comparison_status) VALUES (?,?,?,?,?,'EFIM','ABSOLUTE',1,1,?,?,?,'COMPLETED','NOT_REQUESTED')",store,actor,snapshot,UUID.randomUUID().toString(),"d".repeat(64),input.hash(),json.write(input),json.write(view));
             long request=db.queryForObject("SELECT MAX(request_id) FROM mining_request",Long.class);
             var eligibility=new RecEligibility(EligibilityStatus.ELIGIBLE,List.of(),Instant.parse("2026-10-19T00:00:00Z"),frozen.analysisDate(),frozen.timeZone(),List.of(),"immutable-fingerprint");
-            var policy=new RecPolicy(1,4,2,new BigDecimal("0.05"),new BigDecimal("0.5"),1,"F06_RULES_V1_1");
+            var policy=new RecPolicy(1,4,2,new BigDecimal("0.05"),new BigDecimal("0.5"),1,"F06_RULES_V1_1",null);
             var evidence=new TransactionEvidence.Evidence(1,1,BigDecimal.ONE,null,null,"AVAILABLE");
             db.update("INSERT INTO recommendation(store_id,utility_snapshot_id,identity_hash,canonical_key,type,utility,rule_version,policy_version,policy_snapshot,evidence,generation_eligibility,explanation,created_by) VALUES (?,?,?,'synthetic','BUNDLE',1,'F06_RULES_V1_1',1,?,?,?,'[]',?)",store,snapshot,"e".repeat(64),json.write(policy),json.write(evidence),json.write(eligibility),actor);
             long recommendation=db.queryForObject("SELECT MAX(recommendation_id) FROM recommendation",Long.class);

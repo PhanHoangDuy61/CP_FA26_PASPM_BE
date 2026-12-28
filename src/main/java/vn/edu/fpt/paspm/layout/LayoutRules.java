@@ -31,6 +31,16 @@ public class LayoutRules {
         validateConfiguredCaps(properties.getMaxProductsByZone());
     }
 
+    /** DEC-20261228-01: blocks that show products together need at least two of them. */
+    static boolean needsTwoProducts(String zone) {
+        return "BUNDLE".equals(zone) || "FBT".equals(zone) || "CROSS_SELL".equals(zone);
+    }
+
+    static String tooFewProducts(String zone, int blockNo) {
+        return zone + " block " + blockNo + ": A " + ("BUNDLE".equals(zone) ? "bundle" : "group")
+                + " must contain at least two different products. Add another product to this block or remove the block.";
+    }
+
     public static boolean hasDistinctBundleProducts(List<Integer> products) {
         return products.stream().distinct().limit(2).count() == 2;
     }

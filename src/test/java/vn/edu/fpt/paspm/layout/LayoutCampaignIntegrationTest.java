@@ -482,8 +482,9 @@ class LayoutCampaignIntegrationTest {
         return "{\"expectedVersion\":" + row.path("version").asLong() + "}";
     }
 
-    @Test
-    void incompleteBundleSavesButCannotEnterLifecycleAndDoesNotBlockLayoutA() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"BUNDLE,bundle", "FBT,group", "CROSS_SELL,group"})
+    void oneProductBlockSavesButCannotEnterLifecycleAndDoesNotBlockLayoutA(String zone, String noun) throws Exception {
         JsonNode created = createCampaign(List.of());
         long campaignId = created.path("campaignId").asLong();
         long layoutB = created.path("layoutBId").asLong();
@@ -491,8 +492,8 @@ class LayoutCampaignIntegrationTest {
         String layout = "/api/layouts/" + layoutB;
         String campaign = "/api/campaigns/" + campaignId;
         String singleton = json.writeValueAsString(java.util.Map.of("expectedVersion", 1, "placements",
-                List.of(java.util.Map.of("productId", products.get(0), "zone", "BUNDLE", "blockNo", 1, "position", 1))));
-        String error = "BUNDLE block 1: A bundle must contain at least two different products.";
+                List.of(java.util.Map.of("productId", products.get(0), "zone", zone, "blockNo", 1, "position", 1))));
+        String error = zone + " block 1: A " + noun + " must contain at least two different products. Add another product to this block or remove the block.";
         put(layout + "/placements", merchantToken, singleton).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.valid").value(false))
@@ -608,8 +609,9 @@ class LayoutCampaignIntegrationTest {
         put(layout + "/placements", merchantToken, placementRequest(1,
                 new int[] {a, b, b}, new String[] {"CROSS_SELL", "CROSS_SELL", "CROSS_SELL"},
                 new int[] {1, 1, 2}, new int[] {1, 2, 3}, new Long[] {aToB, aToB, otherAToB}))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors[0]").value(
-                        "Cross-sell Block 2: A group with the same products already exists in Cross-sell Block 1."));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors").value(org.hamcrest.Matchers.contains(
+                        "CROSS_SELL block 2: A group must contain at least two different products. Add another product to this block or remove the block.",
+                        "Cross-sell Block 2: A group with the same products already exists in Cross-sell Block 1.")));
         put(layout + "/placements", merchantToken, placementRequest(2,
                 new int[] {a, b, b, a, a, b},
                 new String[] {"CROSS_SELL", "CROSS_SELL", "CROSS_SELL", "CROSS_SELL", "CROSS_SELL", "CROSS_SELL"},
