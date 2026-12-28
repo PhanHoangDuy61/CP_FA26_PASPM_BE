@@ -181,6 +181,45 @@ class UtilityIntegrationTest {
         assertTrue(matrix.contains("Product is inactive: priority is not applied"), matrix);
     }
 
+    @Test void theProductListShowsAndSortsStockPriorityAndDaysToSellOut() throws Exception {
+        jdbc.update("UPDATE product SET requires_expiry=FALSE,stock_priority=0.2 WHERE product_id=?", product);
+        batch("SHELF",12,null,null);
+        int tracked=listed("List tracked",true,0,5), high=listed("List high",false,0.9,20), tie=listed("List tie",false,0.2,0);
+        // Two of these four sold in the window of 30 days; the list must agree with the product scores.
+        var today=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        fixtures.data.put(store,java.util.stream.IntStream.of(product,tracked).mapToObj(id->new TransactionSource.PreparedTransaction(store,id,today,true,
+            java.util.List.of(new TransactionSource.Item(id,2,java.math.BigDecimal.TEN,java.math.BigDecimal.ZERO,null)))).toList());
+        var byPriority=java.util.List.of(product,tie,high,tracked);
+        assertEquals(byPriority,sorted("stockPriority","asc"));
+        assertEquals(java.util.List.of(high,product,tie,tracked),sorted("stockPriority","desc"));
+        // tie has no stock (0 days), tracked 5 of 2 sold (75), product 12 of 2 sold (180), high never sold.
+        assertEquals(java.util.List.of(tie,tracked,product,high),sorted("estimatedDaysToSellOut","asc"));
+        assertEquals(java.util.List.of(product,tracked,tie,high),sorted("estimatedDaysToSellOut","desc"));
+        var page=json.readTree(send(get("/api/products?includePriority=true&sortBy=estimatedDaysToSellOut&page=1&pageSize=3"),merchant,null).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(4)).andExpect(jsonPath("$.totalPages").value(2)).andReturn().getResponse().getContentAsString()).path("content");
+        assertEquals(1,page.size());assertFalse(page.get(0).has("estimatedDaysToSellOut"),"no recent sales");
+        for(var item:json.readTree(send(get("/api/products?includePriority=true"),merchant,null).andReturn().getResponse().getContentAsString()).path("content")) {
+            var scores=json.readTree(send(get("/api/utility/products/{id}/scores",item.path("id").asInt()),merchant,null).andReturn().getResponse().getContentAsString());
+            if(scores.path("estimatedDaysToSellOut").isNull())assertFalse(item.has("estimatedDaysToSellOut"));
+            else assertEquals(0,scores.path("estimatedDaysToSellOut").decimalValue().compareTo(item.path("estimatedDaysToSellOut").decimalValue()));
+            assertEquals(item.path("requiresExpiry").asBoolean(),!item.has("stockPriority"));
+        }
+        send(get("/api/products"),merchant,null).andExpect(jsonPath("$.content[0].stockPriority").doesNotExist()).andExpect(jsonPath("$.content[0].estimatedDaysToSellOut").doesNotExist());
+        send(get("/api/products?sortBy=stockPriority"),foreign,null).andExpect(jsonPath("$.totalElements").value(0));
+    }
+    int listed(String name,boolean expiry,double priority,int stock) {
+        jdbc.update("INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status,stock_priority) VALUES (?,?,?,'each',?,10,0,'ACTIVE',?)",store,name,name,expiry,priority);
+        int id=jdbc.queryForObject("SELECT MAX(product_id) FROM product",Integer.class);
+        jdbc.update("INSERT INTO inventory_batch(product_id,batch_code,received_at,expiry_date,initial_quantity,remaining_quantity,status) VALUES (?,'LIST',CURRENT_TIMESTAMP,?,20,?,'ACTIVE')",id,expiry?java.time.LocalDate.of(2099,1,1):null,stock);
+        return id;
+    }
+    java.util.List<Integer> sorted(String by,String direction) throws Exception {
+        var ids=new java.util.ArrayList<Integer>();
+        json.readTree(send(get("/api/products?includePriority=true&sortBy="+by+"&sortDirection="+direction),merchant,null).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("content").forEach(p->ids.add(p.path("id").asInt()));
+        return ids;
+    }
+
     @Test void priorityChangesMatrixHashEvenWhenLambdaIsZero() throws Exception {
         jdbc.update("UPDATE product SET requires_expiry=FALSE WHERE product_id=?",product);
         fixture(10);

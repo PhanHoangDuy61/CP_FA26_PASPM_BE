@@ -37,7 +37,7 @@ public class ProductRepository {
                 rs.getString("unit"), rs.getBoolean("requires_expiry"), category,
                 rs.getBigDecimal("selling_price"), rs.getBigDecimal("cost_price"),
                 rs.getString("status"), rs.getLong("stock_quantity"),
-                rs.getString("image_url"), rs.getString("description"));
+                rs.getString("image_url"), rs.getString("description"), null, null);
     };
 
     public ProductRepository(JdbcTemplate jdbc, ProductMetadataPersistence metadata) {
@@ -87,6 +87,26 @@ public class ProductRepository {
         long elements = total == null ? 0 : total;
         int pages = (int) ((elements + pageSize - 1) / pageSize);
         return new ProductPage(content, page, pageSize, elements, pages);
+    }
+
+    /** Saved stock priorities; a product that tracks expiry has none. */
+    java.util.Map<Integer, java.math.BigDecimal> stockPriorities(int storeId) {
+        var values = new java.util.HashMap<Integer, java.math.BigDecimal>();
+        jdbc.query("SELECT product_id, stock_priority FROM product WHERE store_id=? AND deleted_at IS NULL AND requires_expiry=FALSE",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getInt(1), rs.getBigDecimal(2)), storeId);
+        return values;
+    }
+
+    /** The rule of {@link #sellableQuantity} for every product of the Store. */
+    java.util.Map<Integer, Long> sellableQuantities(int storeId, java.time.LocalDate today) {
+        var values = new java.util.HashMap<Integer, Long>();
+        jdbc.query("""
+                SELECT b.product_id, SUM(b.remaining_quantity) FROM inventory_batch b JOIN product p ON p.product_id=b.product_id
+                WHERE p.store_id=? AND b.status='ACTIVE' AND b.remaining_quantity > 0
+                  AND (b.expiry_date IS NULL OR b.expiry_date >= ?)
+                GROUP BY b.product_id
+                """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getInt(1), rs.getLong(2)), storeId, today);
+        return values;
     }
 
     public ProductView create(int storeId, String name, Integer categoryId, String unit,

@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-28 — F06 explanations at read time; F02 product list with stock priority
+
+- Additive: `RecAnalysis.warning` and `RecAnalysis.products`. `summary` keeps its shape; its sentences are now built at every read, so older recommendations show the new text.
+- Additive: `includePriority=true` on `GET /api/products` returns `stockPriority` and `estimatedDaysToSellOut`; `sortBy` accepts both names. Without the parameter the response is unchanged.
+- No path, operation, rule or migration changes: **154 / 190** on `dev_v2`. See [F06](F06_RECOMMENDATION_API.md), [F02](F02_PRODUCT_INVENTORY_API.md) and [DEC-20261228-19](../decisions/2026-12-28/DEC-20261228-19-explanations-at-read-time.md).
+
 ## 2026-12-28 — F07 stock priority suggestions
 
 - Additive: `stock[]` and `mode=STOCK_ONLY` in `GET /api/layouts/{id}/priority-suggestions`; new priority evidence carries `PRIORITY_SECTIONS_V2`. A campaign with `STOCK_ONLY` is refused with 400. No path, operation or migration. See [F07/F08](F07_F08_LAYOUT_CAMPAIGN_API.md).

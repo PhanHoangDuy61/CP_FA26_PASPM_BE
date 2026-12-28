@@ -2,6 +2,8 @@ package vn.edu.fpt.paspm.catalog.product;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Set;
 
@@ -16,7 +18,9 @@ import vn.edu.fpt.paspm.catalog.CatalogContracts.ProductView;
 import vn.edu.fpt.paspm.catalog.CatalogLimits;
 import vn.edu.fpt.paspm.catalog.category.CategoryRepository;
 import vn.edu.fpt.paspm.common.ApiException;
+import vn.edu.fpt.paspm.utility.UtilitySettingsRepository;
 import vn.edu.fpt.paspm.utility.UtilityTimeZone;
+import vn.edu.fpt.paspm.utility.WeightV2Calculator;
 
 @Service
 public class ProductService {
@@ -31,6 +35,9 @@ public class ProductService {
             "status", "p.status",
             "requiresExpiry", "p.requires_expiry",
             "stockQuantity", "stock_quantity");
+    /** Computed for the whole Store, so they are sorted here and not in SQL. */
+    private static final Map<String, java.util.function.Function<ProductView, BigDecimal>> PRIORITY_SORTS = Map.of(
+            "stockPriority", ProductView::stockPriority, "estimatedDaysToSellOut", ProductView::estimatedDaysToSellOut);
     private final ProductRepository products;
     private final CategoryRepository categories;
     private final CatalogAccess access;
@@ -38,19 +45,24 @@ public class ProductService {
 
     private final UtilityTimeZone timeZone;
     private final ProductImageService images;
+    private final WeightV2Calculator weights;
+    private final UtilitySettingsRepository settings;
 
     public ProductService(ProductRepository products, CategoryRepository categories, CatalogAccess access, CatalogLimits limits,
-                          UtilityTimeZone timeZone, ProductImageService images) {
+                          UtilityTimeZone timeZone, ProductImageService images,
+                          WeightV2Calculator weights, UtilitySettingsRepository settings) {
         this.products = products; this.categories = categories; this.access = access; this.limits = limits;
-        this.timeZone = timeZone; this.images = images;
+        this.timeZone = timeZone; this.images = images; this.weights = weights; this.settings = settings;
     }
 
+    @Transactional(readOnly = true)
     public ProductPage list(Jwt jwt, String search, Integer categoryId, String status,
-                            int page, int pageSize, String sortBy, String sortDirection) {
+                            int page, int pageSize, String sortBy, String sortDirection, boolean includePriority) {
         int storeId = access.currentStoreId(jwt);
         if (page < 0 || pageSize < 1 || pageSize > 100) throw new ApiException(400, "Invalid pagination");
         if (!status.isBlank()) validateStatus(status);
-        String column = SORTS.get(sortBy);
+        var prioritySort = PRIORITY_SORTS.get(sortBy);
+        String column = prioritySort == null ? SORTS.get(sortBy) : "p.product_id";
         if (column == null) throw new ApiException(400, "Unsupported sort field");
         String direction = sortDirection.equalsIgnoreCase("asc") ? "ASC"
                 : sortDirection.equalsIgnoreCase("desc") ? "DESC" : null;
@@ -58,7 +70,32 @@ public class ProductService {
         if (categoryId != null && categories.find(storeId, categoryId) == null) {
             throw new ApiException(404, "Category not found");
         }
-        return products.search(storeId, search, categoryId, status, page, pageSize, column, direction);
+        if (prioritySort == null) {
+            var found = products.search(storeId, search, categoryId, status, page, pageSize, column, direction);
+            return includePriority ? withContent(found, withPriorities(storeId, found.content())) : found;
+        }
+        var matching = products.search(storeId, search, categoryId, status, 0, Integer.MAX_VALUE, column, "ASC");
+        var order = direction.equals("ASC") ? Comparator.<BigDecimal>naturalOrder() : Comparator.<BigDecimal>reverseOrder();
+        var sorted = withPriorities(storeId, matching.content()).stream()
+                .sorted(Comparator.comparing(prioritySort, Comparator.nullsLast(order))) // stable: equal values keep the product ID order
+                .skip((long) page * pageSize).limit(pageSize).toList();
+        return new ProductPage(sorted, page, pageSize, matching.totalElements(),
+                (int) ((matching.totalElements() + pageSize - 1) / pageSize));
+    }
+
+    private static ProductPage withContent(ProductPage page, java.util.List<ProductView> content) {
+        return new ProductPage(content, page.page(), page.pageSize(), page.totalElements(), page.totalPages());
+    }
+
+    /** The same present values as GET /api/utility/products/{id}/scores, read once for the whole page. */
+    private java.util.List<ProductView> withPriorities(int storeId, java.util.List<ProductView> page) {
+        var today = timeZone.today();
+        int window = settings.config(storeId, false).salesWindowDays();
+        var sold = weights.unitsSold(storeId, today, window);
+        var sellable = products.sellableQuantities(storeId, today);
+        var priorities = products.stockPriorities(storeId);
+        return page.stream().map(p -> p.withPriority(priorities.get(p.id()), WeightV2Calculator.daysToSellOut("ACTIVE".equals(p.status()),
+                sellable.getOrDefault(p.id(), 0L), window, sold.getOrDefault(p.id(), 0L)))).toList();
     }
 
     public ProductView get(Jwt jwt, int id) { return requireProduct(access.currentStoreId(jwt), id); }

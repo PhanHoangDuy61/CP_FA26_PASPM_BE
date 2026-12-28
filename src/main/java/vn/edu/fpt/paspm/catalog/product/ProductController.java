@@ -33,7 +33,7 @@ public class ProductController {
     public ProductController(ProductService products) { this.products = products; }
 
     @Operation(operationId = "listProducts", summary = "Search and filter products in the authenticated Store",
-            description = "STORE_ADMIN or MERCHANDISER. sortBy supports name, sku, category, unit, costPrice, sellingPrice, status, requiresExpiry and stockQuantity; equal values are ordered by product ID.")
+            description = "STORE_ADMIN or MERCHANDISER. sortBy supports name, sku, category, unit, costPrice, sellingPrice, status, requiresExpiry, stockQuantity, stockPriority and estimatedDaysToSellOut; equal values are ordered by product ID, and products without a stockPriority or estimatedDaysToSellOut always come last. includePriority=true adds these two fields.")
     @GetMapping("/api/products")
     @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
     public ProductPage list(@AuthenticationPrincipal Jwt jwt,
@@ -43,11 +43,12 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int pageSize,
             @Parameter(schema = @Schema(allowableValues = {"name", "sku", "category", "unit", "costPrice",
-                    "sellingPrice", "status", "requiresExpiry", "stockQuantity"}))
+                    "sellingPrice", "status", "requiresExpiry", "stockQuantity", "stockPriority", "estimatedDaysToSellOut"}))
             @RequestParam(defaultValue = "name") String sortBy,
             @Parameter(schema = @Schema(allowableValues = {"asc", "desc"}))
-            @RequestParam(defaultValue = "asc") String sortDirection) {
-        return products.list(jwt, search, categoryId, status, page, pageSize, sortBy, sortDirection);
+            @RequestParam(defaultValue = "asc") String sortDirection,
+            @RequestParam(defaultValue = "false") boolean includePriority) {
+        return products.list(jwt, search, categoryId, status, page, pageSize, sortBy, sortDirection, includePriority);
     }
 
     @Operation(operationId = "getProduct", summary = "Get a product and batch-derived stock for the authenticated Store",

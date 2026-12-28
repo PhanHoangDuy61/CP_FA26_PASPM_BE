@@ -7,7 +7,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 import vn.edu.fpt.paspm.common.ApiException;
+import vn.edu.fpt.paspm.utility.UtilityContracts.PrioritySource;
 import vn.edu.fpt.paspm.utility.UtilitySettingsRepository;
+import vn.edu.fpt.paspm.utility.UtilityVersionedContracts.FrozenSettings;
 import static vn.edu.fpt.paspm.recommendation.RecommendationContracts.*;
 import vn.edu.fpt.paspm.recommendation.RecommendationVersionedContracts.EligibilityEvidence;
 
@@ -49,11 +51,12 @@ public class RecommendationRepository {
         return List.copyOf(runs);
     }
     record AnalysisRow(long recommendationId,String group,RecAnalysis analysis) {}
+    /** The summary column stays empty: sentences are worded at every read, so a better wording also reaches older recommendations. */
     void saveAnalyses(int store,List<AnalysisRow> rows) {
         // Another reader may have stored the same derived values first; they are identical, so the first row stays.
         jdbc.batchUpdate("INSERT INTO recommendation_analysis(recommendation_id,store_id,group_hash,label,metrics,summary) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE recommendation_id=recommendation_analysis.recommendation_id",rows,RELATION_BATCH_SIZE,(ps,row)->{
             ps.setLong(1,row.recommendationId());ps.setInt(2,store);ps.setString(3,row.group());ps.setString(4,row.analysis().label().name());
-            ps.setString(5,json.write(row.analysis().metrics()));ps.setString(6,json.write(row.analysis().summary()));
+            ps.setString(5,json.write(row.analysis().metrics()));ps.setString(6,"[]");
         });
     }
     /** Analyses of the given recommendations, and for each group with a review the copy whose review is the latest. */
@@ -62,13 +65,44 @@ public class RecommendationRepository {
         var rows=new HashMap<Long,AnalysisRow>();var decisions=new HashMap<String,RecGroupDecision>();
         for(var chunk:chunks(ids)) {
             String in=placeholders(chunk.size());
-            jdbc.query("SELECT recommendation_id,group_hash,label,metrics,summary FROM recommendation_analysis WHERE store_id=? AND recommendation_id IN ("+in+")",
-                (org.springframework.jdbc.core.RowCallbackHandler)r->rows.put(r.getLong(1),new AnalysisRow(r.getLong(1),r.getString(2),new RecAnalysis(RecLabel.valueOf(r.getString(3)),json.read(r.getString(4),RecMetrics.class),List.of(json.read(r.getString(5),String[].class))))),arguments(store,chunk));
+            jdbc.query("SELECT recommendation_id,group_hash,label,metrics FROM recommendation_analysis WHERE store_id=? AND recommendation_id IN ("+in+")",
+                (org.springframework.jdbc.core.RowCallbackHandler)r->rows.put(r.getLong(1),new AnalysisRow(r.getLong(1),r.getString(2),new RecAnalysis(RecLabel.valueOf(r.getString(3)),json.read(r.getString(4),RecMetrics.class),List.of(),null,List.of()))),arguments(store,chunk));
             // Ascending review order: the last row of a group wins.
             jdbc.query("SELECT a.group_hash,r.recommendation_id,r.review_status,r.reviewed_at FROM recommendation_analysis a JOIN recommendation r ON r.store_id=a.store_id AND r.recommendation_id=a.recommendation_id LEFT JOIN recommendation_review_history h ON h.store_id=r.store_id AND h.recommendation_id=r.recommendation_id AND h.resulting_version=r.version WHERE a.store_id=? AND r.reviewed_at IS NOT NULL AND a.group_hash IN (SELECT own.group_hash FROM recommendation_analysis own WHERE own.recommendation_id IN ("+in+")) ORDER BY r.reviewed_at,h.history_id,r.recommendation_id",
                 (org.springframework.jdbc.core.RowCallbackHandler)r->decisions.put(r.getString(1),new RecGroupDecision(r.getLong(2),ReviewStatus.valueOf(r.getString(3)),r.getTimestamp(4).toInstant())),arguments(store,chunk));
         }
         return new Analyses(Map.copyOf(rows),Map.copyOf(decisions));
+    }
+    /** Frozen priority facts by snapshot, then product. The two queries do not depend on the number of recommendations. */
+    Map<Integer,Map<Integer,RecProductPriority>> priorities(int store,List<Stored> records) {
+        var result=new HashMap<Integer,Map<Integer,RecProductPriority>>();if(records.isEmpty())return result;
+        var settings=new HashMap<Integer,FrozenSettings>();var names=new TreeMap<Integer,String>();var rows=new ArrayList<Map.Entry<Integer,RecommendationExplanation.FrozenRow>>();
+        var snapshots=records.stream().map(Stored::snapshot).distinct().toList();
+        for(var chunk:chunks(snapshots))jdbc.query("SELECT snapshot_id,config_snapshot FROM utility_snapshot WHERE store_id=? AND snapshot_id IN ("+placeholders(chunk.size())+")",
+            (org.springframework.jdbc.core.RowCallbackHandler)r->settings.put(r.getInt(1),frozenSettings(r.getString(2))),arguments(store,chunk));
+        for(var some:chunks(snapshots))for(var chunk:chunks(records.stream().flatMap(r->r.products().stream()).distinct().toList())) {
+            var arguments=new ArrayList<Object>(some);arguments.add(store);arguments.addAll(chunk);
+            jdbc.query("SELECT DISTINCT m.snapshot_id,p.product_id,p.name,m.weight_value,m.expiry_risk,m.season_weight,m.season_id,m.priority_source,m.priority_value FROM product p LEFT JOIN utility_matrix_item m ON m.product_id=p.product_id AND m.snapshot_id IN ("+placeholders(some.size())+") WHERE p.store_id=? AND p.product_id IN ("+placeholders(chunk.size())+")",
+                (org.springframework.jdbc.core.RowCallbackHandler)r->{
+                    int product=r.getInt(2);names.put(product,r.getString(3));var snapshot=r.getObject(1,Integer.class);if(snapshot==null)return;
+                    rows.add(Map.entry(snapshot,new RecommendationExplanation.FrozenRow(product,r.getString(3),r.getBigDecimal(4),r.getBigDecimal(5),r.getBigDecimal(6),r.getObject(7,Integer.class),r.getString(8)==null?null:PrioritySource.valueOf(r.getString(8)),r.getBigDecimal(9))));
+                },arguments.toArray());
+        }
+        for(int snapshot:snapshots) {
+            var products=new HashMap<Integer,RecProductPriority>();result.put(snapshot,products);
+            names.forEach((id,name)->products.put(id,RecommendationExplanation.product(new RecommendationExplanation.FrozenRow(id,name,null,null,null,null,null,null),null)));
+        }
+        for(var row:rows)result.get(row.getKey()).put(row.getValue().productId(),RecommendationExplanation.product(row.getValue(),settings.get(row.getKey())));
+        return result;
+    }
+    /** Unreadable settings only mean that a reason is not available; they never block the recommendation. */
+    private FrozenSettings frozenSettings(String stored) {
+        try {return json.read(stored,FrozenSettings.class);}catch(RuntimeException ex){return null;}
+    }
+    /** Exact comparison of a pair with chance from the frozen baskets: below 0, 0 or above 0. Null when the snapshot has no rows. */
+    Integer pairRelation(int snapshot,int total,RecPairLift pair) {
+        var counts=jdbc.queryForList("SELECT COUNT(DISTINCT transaction_id) FROM utility_matrix_item WHERE snapshot_id=? AND product_id IN (?,?) GROUP BY product_id",Integer.class,snapshot,pair.productA(),pair.productB());
+        return counts.size()!=2?null:Long.compare((long)pair.togetherCount()*total,(long)counts.get(0)*counts.get(1));
     }
     boolean anyFromRun(int store,long run) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_source WHERE store_id=? AND run_id=?",Integer.class,store,run)>0;
@@ -138,11 +172,11 @@ public class RecommendationRepository {
         return new Relations(Map.copyOf(sources),Map.copyOf(history));
     }
     private RecReview historyRow(ResultSet r)throws SQLException {return new RecReview(ReviewStatus.valueOf(r.getString("old_status")),ReviewStatus.valueOf(r.getString("new_status")),r.getInt("reviewed_by"),r.getTimestamp("reviewed_at").toInstant(),r.getString("reason"),r.getLong("resulting_version"),json.read(r.getString("eligibility_check"),EligibilityEvidence.class));}
-    private static List<List<Long>> chunks(List<Long> ids) {
-        var result=new ArrayList<List<Long>>();for(int start=0;start<ids.size();start+=RELATION_BATCH_SIZE)result.add(ids.subList(start,Math.min(start+RELATION_BATCH_SIZE,ids.size())));return result;
+    private static <T> List<List<T>> chunks(List<T> ids) {
+        var result=new ArrayList<List<T>>();for(int start=0;start<ids.size();start+=RELATION_BATCH_SIZE)result.add(ids.subList(start,Math.min(start+RELATION_BATCH_SIZE,ids.size())));return result;
     }
     private static String placeholders(int size){return String.join(",",Collections.nCopies(size,"?"));}
-    private static Object[] arguments(int store,List<Long> ids){var args=new ArrayList<Object>();args.add(store);args.addAll(ids);return args.toArray();}
+    private static Object[] arguments(int store,List<?> ids){var args=new ArrayList<Object>();args.add(store);args.addAll(ids);return args.toArray();}
     public void review(Stored rec,int actor,String reason,ReviewStatus next,RecommendationVersionedContracts.EligibilityV2 eligibility) {
         int changed=jdbc.update("UPDATE recommendation SET review_status=?,version=version+1,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,review_reason=? WHERE store_id=? AND recommendation_id=? AND version=? AND review_status='PENDING_REVIEW'",next.name(),actor,reason,rec.store(),rec.id(),rec.version());
         if(changed!=1)throw new ApiException(409,"Recommendation review version or state changed");

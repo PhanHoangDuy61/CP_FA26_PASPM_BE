@@ -15,7 +15,8 @@ class RecommendationAnalysisTest {
     static final TransactionEvidence BASKETS=new TransactionEvidence(List.of(Set.of(1,2,3),Set.of(1,2,3),Set.of(1,2),Set.of(1),Set.of(2,3),Set.of(4),Set.of(4),Set.of(4),Set.of(4),Set.of(5)));
     static Map<Integer,BigDecimal> weights(String... values){var map=new HashMap<Integer,BigDecimal>();for(int i=0;i<values.length;i++)map.put(i+1,new BigDecimal(values[i]));return map;}
     static RecAnalysis analyse(RecType type,List<Integer> ids,Integer anchor,String... weights) {
-        return RecommendationAnalysis.of(type,ids,anchor,BASKETS.count(ids,anchor),weights(weights),3,358);
+        var counts=BASKETS.count(ids,anchor);
+        return RecommendationExplanation.describe(type,ids,RecommendationAnalysis.of(type,ids,anchor,counts,weights(weights),3,358),Map.of(),RecommendationExplanation.relation(counts));
     }
     static void same(String expected,BigDecimal actual){assertNotNull(actual);assertEquals(0,new BigDecimal(expected).compareTo(actual),"expected "+expected+" was "+actual);}
 
@@ -52,13 +53,13 @@ class RecommendationAnalysisTest {
         assertEquals(RecLabel.VALUE_ONLY,RecommendationAnalysis.of(RecType.BUNDLE,List.of(1,2),null,chance.count(List.of(1,2),null),weights("1","1"),1,1).label());
     }
     @Test void sentencesUseTheRealNumbersAndNeverClaimACause() {
-        assertEquals(List.of("Bought together in 2 of 10 baskets (20%): 50% of the 4 baskets with the main product also held the other products, 1.67 times as often as expected by chance.",
-            "1 of 3 products has a priority weight above 1."),analyse(RecType.CROSS_SELL,List.of(1,2,3),1,"1","1","1.2").summary());
-        assertEquals("These 3 products were bought together in 2 of 10 baskets (20%); the weakest pair was bought together 1.67 times as often as expected by chance.",
-            analyse(RecType.BUNDLE,List.of(1,2,3),null,"1","1","1").summary().get(0));
-        assertEquals("These 2 products were bought together in 3 of 10 baskets (30%), 1.88 times as often as expected by chance.",
-            analyse(RecType.FBT,List.of(1,2),null,"1","1").summary().get(0));
-        assertEquals(List.of("Number 3 of 358 mined groups by weighted value; one product alone gives no co-purchase evidence.","No product has a priority weight above 1: high value only, check carefully."),
+        // Fewer than 5 baskets: the counts are given, the lift is not. RecommendationExplanationTest covers 5 baskets and more.
+        assertEquals(List.of("Bought together in 2 of 10 baskets (20%): 50% of the 4 baskets with the main product also held the other products.",
+            "1 of 3 products is a priority product: Product 3 (reason: Not available)."),analyse(RecType.CROSS_SELL,List.of(1,2,3),1,"1","1","1.2").summary());
+        assertEquals(List.of("These 3 products were bought together in 2 of 10 baskets (20%).","No priority product."),
+            analyse(RecType.BUNDLE,List.of(1,2,3),null,"1","1","1").summary());
+        assertEquals("These 2 products were bought together in 3 of 10 baskets (30%).",analyse(RecType.FBT,List.of(1,2),null,"1","1").summary().get(0));
+        assertEquals(List.of("Number 3 of 358 mined groups by weighted value; one product alone gives no co-purchase evidence.","No priority product: high value only, check carefully."),
             analyse(RecType.BANNER,List.of(1),null,"1").summary());
         assertEquals("Number 3 of 358 mined groups by weighted value; its 2 products were bought together in 3 of 10 baskets (30%).",analyse(RecType.BANNER,List.of(1,2),null,"1","1").summary().get(0));
         for(var type:RecType.values()) {

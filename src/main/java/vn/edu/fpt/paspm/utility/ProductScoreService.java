@@ -44,10 +44,7 @@ public class ProductScoreService {
         if(!lambdaValid) { weight=null;warnings.add("Selected lambda is outside the current system policy [0, lambdaMax]; update the Store weight configuration"); }
         var seasons=active.stream().filter(s->s.productIds().contains(id)).toList();
         long sold = units.getOrDefault(id,0L);
-        boolean activeProduct = "ACTIVE".equals(product.status());
-        BigDecimal days = !activeProduct ? null : result.sellableStock() == 0 ? BigDecimal.ZERO : sold == 0 ? null :
-            BigDecimal.valueOf(result.sellableStock()).multiply(BigDecimal.valueOf(config.salesWindowDays()))
-                .divide(BigDecimal.valueOf(sold),2,java.math.RoundingMode.HALF_UP);
+        BigDecimal days = WeightV2Calculator.daysToSellOut("ACTIVE".equals(product.status()), result.sellableStock(), config.salesWindowDays(), sold);
         return new Scores(id,result.expiry().score(),result.season().weight(),result.season().seasonId(),weight,result.expiry().status(),
             result.expiry().evidence(),result.expiry().batchesMissingPushDay(),seasons,date,timeZone.id(),config.version(),UtilityVersionedContracts.STOCK_VERSION,
             lambdaValid,weight!=null,List.copyOf(warnings),result.prioritySource(),result.priorityValue(),
