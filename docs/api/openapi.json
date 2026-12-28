@@ -19090,15 +19090,6 @@
             "items": {
               "$ref": "#/components/schemas/SeasonEvidence"
             }
-          },
-          "stockPriority": {
-            "type": "number",
-            "description": "STOCK only: the stock priority when the product was added"
-          },
-          "sellableQuantity": {
-            "type": "integer",
-            "format": "int64",
-            "description": "STOCK only: the sellable units when the product was added"
           }
         }
       },
@@ -19281,6 +19272,15 @@
             "items": {
               "$ref": "#/components/schemas/SeasonEvidence"
             }
+          },
+          "stockPriority": {
+            "type": "number",
+            "description": "STOCK only: the stock priority when the product was added"
+          },
+          "sellableQuantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "STOCK only: the sellable units when the product was added"
           }
         }
       },
