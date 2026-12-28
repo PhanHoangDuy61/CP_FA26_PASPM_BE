@@ -2,7 +2,7 @@ name: Backend verification
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, dev_v2]
   workflow_dispatch:
 
 permissions:
