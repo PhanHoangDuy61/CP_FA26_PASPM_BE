@@ -28,7 +28,10 @@ The [utility contract](../../api/F03_UTILITY_API.md) adds PUT stock-priority. St
 
 ## 5. Verification
 
-Full Maven clean verify with CI opt-ins and FoodMart enabled ran 1,296 tests. 1,284 passed, 2 failed assertions, 1 errored and 9 were skipped. The current GET scores tag differs in RetailCatalogUtilityIntegrationTest and its MySQL subclass. UtilitySnapshotRoutingTest builds its own schema without the new columns. The same three classes passed 22/22 on origin/dev 5821443.
+The final Maven clean verify with MySQL, Java 17 backend, multi-JVM and FoodMart enabled succeeded. The 156 Surefire reports confirm 1,296 tests, 1,287 passed, zero failures or errors and 9 skipped by existing conditions (5 pilot clone, 2 natural lease, 1 legacy jar and 1 stability matrix).
+
+The first run had two current scoring version mismatches and one missing fixture column. These did not reproduce on origin/dev 5821443 (22/22 passed). Commit 372a147 updated only the expected current version in RetailCatalogUtilityIntegrationTest line 104 and added nullable V45 source and value columns to the current table in UtilitySnapshotRoutingTest lines 18–19. The legacy table and numeric assertions stayed unchanged. All 22 focused tests passed on Phase 2 (8 H2, 8 MySQL and 6 routing tests).
+
 Standalone FoodMart run with paspm.test.foodmart-e2e=true passed all three tests. The realistic dense measurement reports OUTPUT_LIMIT under ABSOLUTE 500 as previously documented. The standard fixture retained total 17590.000000. A disposable MySQL V43 to V45 upgrade preserved the complete original matrix and hash. Concurrent writes returned 200 and 409.
 
 FE lint, build and 1,107 tests passed. Both browser fixture scripts stopped at pre-existing mismatches on the batch code input and saved mining submission. Both were reproduced against the base UI. Six screenshots were captured against the local demo.
