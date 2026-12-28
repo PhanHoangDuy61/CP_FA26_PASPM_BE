@@ -1,5 +1,9 @@
 # API Changelog
 
+## 2026-12-28 — F06 eligibility carries the stock priority
+
+- Additive: `ProductEligibilityV2.prioritySource` and `priorityValue`; new checks use `W2_EXPIRY_STOCK_SEASON_V1`. The frontend must accept the new version before this backend is deployed. No path or operation changes. See [F06](F06_RECOMMENDATION_API.md).
+
 ## 2026-12-28 — F06 rules V2, run summary and evidence; F07 two-product blocks
 
 - Add `GET /api/recommendations/summary?miningRunId=` (Store Admin and Merchandiser, own Store): created, reused, skipped groups and checks with reasons, and review counts per type.

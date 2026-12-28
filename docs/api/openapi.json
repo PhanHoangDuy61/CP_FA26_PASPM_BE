@@ -14675,6 +14675,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "prioritySource": {
+            "type": "string",
+            "enum": [
+              "EXPIRY",
+              "STOCK"
+            ]
+          },
+          "priorityValue": {
+            "type": "number",
+            "description": "Current U in [0,1]: expiry risk for EXPIRY, saved stock priority for STOCK (0 when INACTIVE or without sellable stock)"
           }
         }
       },

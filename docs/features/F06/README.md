@@ -12,7 +12,7 @@ Code paths are relative to `src/main/java/vn/edu/fpt/paspm/` on `c8c837a` (code 
 | Eligibility record | New and current eligibility is `EligibilityV2` (`scoringVersion`, no `expiryPushDays`); `expiryPriorityScore` = current U_expiry | `recommendation/ProductEligibilityService.java:44`, `:56` |
 | Fingerprint | W2 version, date, minimum quantity, product status/requiresExpiry, each batch incl. push day | `recommendation/ProductEligibilityService.java:28`, `:39` |
 | One-time `inventoryChanged` | Frozen vs current fingerprint compare; the format changed, so every pre-W2 recommendation shows `true` once (accepted by the owner) | `recommendation/RecommendationService.java:81`; `recommendation/RecommendationContracts.java:59` |
-| Old eligibility JSON | No `scoringVersion` → legacy `RecEligibility`, read byte-identical; `W2_EXPIRY_SEASON_V1` → `EligibilityV2`; other → rejected | `recommendation/RecommendationJsonVersions.java:21-22` |
+| Old eligibility JSON | No `scoringVersion` → legacy `RecEligibility`, read byte-identical; `W2_EXPIRY_SEASON_V1` or `W2_EXPIRY_STOCK_SEASON_V1` → `EligibilityV2`; other → rejected | `recommendation/RecommendationJsonVersions.java:21-22` |
 | Season ended | A season frozen in the recommendation's snapshot with `end_date` before today adds an `explanation` line | `recommendation/RecommendationRepository.java:42`; `recommendation/RecommendationService.java:80` |
 | No automatic re-run | No code path in `recommendation/` triggers mining or generation; generation is only `POST /api/recommendations/generate` | `recommendation/RecommendationController.java:20` |
 

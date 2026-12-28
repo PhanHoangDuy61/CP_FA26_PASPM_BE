@@ -104,3 +104,7 @@ Read `seasonEnded` and `endedSeasons: Array<{seasonId: number; name: string; end
 - **Card and detail:** `analysis.label`, `analysis.summary`, lift, bond and `lowestPairLift`. `analysis=null` shows "Not available". Bond is information only.
 - **Older records:** show "Created under older rules" when `ruleCheck.createdUnderOlderRules` is true and explain `unmetReason`. An approved one stays usable.
 - **New skip reasons:** `LIFT_NOT_ABOVE_ONE`, `BANNER_BELOW_TOP_N`. Show a neutral text for a reason you do not know.
+
+## 2026-12-28 — Stock priority in eligibility
+
+Accept `W2_EXPIRY_STOCK_SEASON_V1` next to `W2_EXPIRY_SEASON_V1` in `generationEligibility`, `currentEligibility` and review checks. Show "Stock Priority" with `priorityValue` when `prioritySource` is `STOCK`; otherwise keep "Expiry Priority Score". Both fields are absent in older evidence and for an unavailable Product. See the [contract](../api/F06_RECOMMENDATION_API.md).
