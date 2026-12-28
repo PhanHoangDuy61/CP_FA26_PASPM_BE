@@ -6,7 +6,11 @@
 - Additive: query parameter `visibility=ALL|DEFAULT|HIDDEN` (default `ALL`) and `RecPage.hiddenCount`; `RecView.analysis` and `RecView.ruleCheck`; `bannerTopN` in the policy, optional in `PUT /api/recommendations/config`.
 - **Behaviour:** rule version `F06_RULES_V2`; default FBT ratio 0.05 → 0.01; new skip reasons `LIFT_NOT_ABOVE_ONE` and `BANNER_BELOW_TOP_N`; generating again after a policy change reuses recorded groups. A Store with its own saved policy keeps its thresholds.
 - **Behaviour:** FBT and CROSS_SELL layout blocks need two different products, like BUNDLE; the BUNDLE error text now ends with how to fix it. F10 `MINED` needs at least one matching approved recommendation, not exactly one.
-- Migration V44 (new tables only). OpenAPI: **153 paths / 189 operations** (was 152 / 188). See [F06](F06_RECOMMENDATION_API.md) and [DEC-20261228-01](../decisions/2026-12-28/DEC-20261228-01-recommendation-rules-v2.md).
+- Migration V44 (new tables only). On `dev_v2`, with Phase 2, OpenAPI has **154 paths / 190 operations** (`dev` has 152 / 188). See [F06](F06_RECOMMENDATION_API.md) and [DEC-20261228-01](../decisions/2026-12-28/DEC-20261228-01-recommendation-rules-v2.md).
+
+## 2026-12-28 — Store industry and stock priority
+
+V45 adds industry to Store contracts, a Merchandiser PUT for stock priority and W2_EXPIRY_STOCK_SEASON_V1 for new matrices. Readers must recognize the new tag. Historical rows stay unchanged. On `dev_v2`, with Phase 1, the export has **154 paths / 190 operations**. See [F01](F01_STORE_MANAGEMENT_API.md), [F02](F02_PRODUCT_INVENTORY_API.md) and [F03](F03_UTILITY_API.md).
 
 ## 2026-12-25 — F01 registration requires proof of verification
 

@@ -34,8 +34,10 @@ public class UtilitySnapshotRepository {
         int store=owner(snapshot);
         if(route(store,snapshot,false).legacy())throw invalid();
         jdbc.update("INSERT INTO utility_snapshot_storage(snapshot_id,store_id,storage_kind,source_namespace) SELECT snapshot_id,store_id,'F04_LIVE','F04_DATABASE_V1' FROM utility_snapshot WHERE snapshot_id=? AND NOT EXISTS (SELECT 1 FROM utility_snapshot_storage WHERE snapshot_id=?)",snapshot,snapshot);
-        jdbc.batchUpdate("INSERT INTO utility_matrix_item(snapshot_id,transaction_id,product_id,quantity,base_utility,stock_score,expiry_score,seasonal_score,expiry_status,weight_value,weighted_utility,expiry_evidence,expiry_risk,season_weight,season_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            items,500,(ps,item)-> { ps.setInt(1,snapshot);ps.setInt(2,item.transactionId());ps.setInt(3,item.productId());ps.setInt(4,item.quantity());ps.setBigDecimal(5,item.baseUtility());ps.setBigDecimal(6,item.stockScore());ps.setBigDecimal(7,item.expiryScore());ps.setBigDecimal(8,item.seasonalScore());ps.setString(9,item.expiryStatus());ps.setBigDecimal(10,item.weightValue());ps.setBigDecimal(11,item.weightedUtility());ps.setString(12,json.write(item.expiryEvidence()));ps.setBigDecimal(13,item.expiryRisk());ps.setBigDecimal(14,item.seasonWeight());ps.setObject(15,item.seasonId(),java.sql.Types.INTEGER); });
+        jdbc.batchUpdate("INSERT INTO utility_matrix_item(snapshot_id,transaction_id,product_id,quantity,base_utility,stock_score,expiry_score,seasonal_score,expiry_status,weight_value,weighted_utility,expiry_evidence,expiry_risk,season_weight,season_id,priority_source,priority_value) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            items,500,(ps,item)-> { ps.setInt(1,snapshot);ps.setInt(2,item.transactionId());ps.setInt(3,item.productId());ps.setInt(4,item.quantity());ps.setBigDecimal(5,item.baseUtility());ps.setBigDecimal(6,item.stockScore());ps.setBigDecimal(7,item.expiryScore());ps.setBigDecimal(8,item.seasonalScore());ps.setString(9,item.expiryStatus());ps.setBigDecimal(10,item.weightValue());ps.setBigDecimal(11,item.weightedUtility());ps.setString(12,json.write(item.expiryEvidence()));ps.setBigDecimal(13,item.expiryRisk());ps.setBigDecimal(14,item.seasonWeight());ps.setObject(15,item.seasonId(),java.sql.Types.INTEGER);
+                ps.setString(16,item.prioritySource()==null ? null : item.prioritySource().name());
+                ps.setBigDecimal(17,item.priorityValue()); });
     }
     /** Q8: the snapshot keeps its own copy of every active season, by value. */
     public void saveSeasons(int snapshot,int store,List<SeasonCopy> seasons) {
@@ -106,13 +108,15 @@ public class UtilitySnapshotRepository {
     public long countItems(int store,int id){var route=route(store,id,true);return jdbc.queryForObject("SELECT COUNT(*) FROM "+route.table()+" WHERE snapshot_id=?",Long.class,id);}
     public List<MatrixItem> page(int store,int id,int page,int size) {
         var route=route(store,id,true);
-        String projection=route.legacy()?"m.*,NULL AS expiry_evidence,NULL AS expiry_risk,NULL AS season_weight,NULL AS season_id":"m.*";
+        String projection=route.legacy()?"m.*,NULL AS expiry_evidence,NULL AS expiry_risk,NULL AS season_weight,NULL AS season_id,NULL AS priority_source,NULL AS priority_value":"m.*";
         return jdbc.query("""
             SELECT %s,t.total AS transaction_total FROM %s m
             JOIN utility_snapshot s ON s.snapshot_id=m.snapshot_id
             JOIN (SELECT transaction_id,SUM(weighted_utility) AS total FROM %s
                   WHERE snapshot_id=? GROUP BY transaction_id) t ON t.transaction_id=m.transaction_id
             WHERE s.store_id=? AND m.snapshot_id=? ORDER BY m.transaction_id,m.product_id LIMIT ? OFFSET ?
-            """.formatted(projection,route.table(),route.table()),(rs,row)->new MatrixItem(rs.getInt("transaction_id"),rs.getInt("product_id"),rs.getInt("product_id"),rs.getInt("quantity"),rs.getBigDecimal("base_utility"),rs.getBigDecimal("stock_score"),rs.getBigDecimal("expiry_score"),rs.getBigDecimal("seasonal_score"),rs.getString("expiry_status"),rs.getBigDecimal("weight_value"),rs.getBigDecimal("weighted_utility"),rs.getBigDecimal("transaction_total"),rs.getString("expiry_evidence")==null?null:json.read(rs.getString("expiry_evidence"),ExpiryEvidence.class),rs.getBigDecimal("expiry_risk"),rs.getBigDecimal("season_weight"),rs.getObject("season_id",Integer.class)),id,store,id,size,(long)page*size);
+            """.formatted(projection,route.table(),route.table()),(rs,row)->new MatrixItem(rs.getInt("transaction_id"),rs.getInt("product_id"),rs.getInt("product_id"),rs.getInt("quantity"),rs.getBigDecimal("base_utility"),rs.getBigDecimal("stock_score"),rs.getBigDecimal("expiry_score"),rs.getBigDecimal("seasonal_score"),rs.getString("expiry_status"),rs.getBigDecimal("weight_value"),rs.getBigDecimal("weighted_utility"),rs.getBigDecimal("transaction_total"),rs.getString("expiry_evidence")==null?null:json.read(rs.getString("expiry_evidence"),ExpiryEvidence.class),rs.getBigDecimal("expiry_risk"),rs.getBigDecimal("season_weight"),rs.getObject("season_id",Integer.class),
+                rs.getString("priority_source")==null ? null : UtilityContracts.PrioritySource.valueOf(rs.getString("priority_source")),
+                rs.getBigDecimal("priority_value")),id,store,id,size,(long)page*size);
     }
 }

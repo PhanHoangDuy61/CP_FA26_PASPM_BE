@@ -55,11 +55,12 @@
 | Term | Definition |
 |---|---|
 | **Base utility** | `quantity × (unit price − unit cost)` for one transaction line, at scale 6 with HALF_UP rounding. FoodMart data uses its original utility values. |
-| **W(i)**, the product weight | `W = 1 + λ·(α·U_expiry + β·M)`, rounded half-up to 2 decimals, so `1 ≤ W ≤ round(1+λ, 2)`. |
+| **W(i)**, the product weight | `W = 1 + λ·(α·U + β·M)`, rounded half-up to 2 decimals, so `1 ≤ W ≤ round(1+λ, 2)`. |
 | **Weighted utility** | `BaseUtility × W(i)`, at scale 6. This is a priority score, **not revenue or profit**. |
 | **λ (lambda)** | Impact strength, chosen by the Merchandiser within `[0, λmax]`. |
 | **λmax** | The upper bound of λ, and the only λ setting the System Admin controls. Default is 0.5. If λmax is lowered below a stored λ, the stored value is not clamped. It is reported as `lambdaValid=false`, and new snapshots get 409. |
-| **α, β** | Weights of expiry risk and season, each in [0,1], with α + β = 1. Set by the Merchandiser. |
+| **α, β** | Weights of product priority U and season, each in [0,1], with α + β = 1. Set by the Merchandiser. |
+| **U(i)** | EXPIRY risk for required expiry. Otherwise STOCK priority, saved in [0,1] and effective only with sellable stock. |
 | **U_expiry(i)** (expiry risk) | `Q_risk / Q_eligible`, in [0,1]. It is the share of eligible stock that is not expected to sell by its batch push days at the current sales rate, simulated in FEFO order. A push day on or before the analysis date counts the whole remaining batch as risk. |
 | **Q_eligible / Q_risk** | Q_eligible is the remaining units of eligible batches: ACTIVE, remaining > 0, not expired, with a push day. Q_risk is the part of those units expected to be unsold at the push day. |
 | **v(i)** (sales rate) | Units sold in COMPLETED, eligible transactions over the last **N** days, up to and including the analysis date, divided by N. |
@@ -72,7 +73,7 @@
 | **Analysis date / asOfDate** | The date the weights are computed for, usually the snapshot range end. |
 | **Utility matrix** | One row per (transaction, product) of a date range, holding base utility, scores, W and weighted utility. |
 | **Utility snapshot** | An **immutable** frozen utility matrix for a date range. It also stores λ, α, β, N, λmax, the active seasons (copied by value), U_expiry, M, W, warnings and source/matrix hashes. Status `READY`; the schema allows `FAILED`. Mining and recommendations always read a snapshot, never live data. |
-| **scoringVersion** | The version tag inside frozen JSON. The current tag is `W2_EXPIRY_SEASON_V1`. Readers dispatch by this tag. Old JSON is never rewritten and unknown versions are rejected (`UNSUPPORTED_SCORING_VERSION`, 409, by the F03 and F06 readers). |
+| **scoringVersion** | The version tag inside frozen JSON. New snapshots use `W2_EXPIRY_STOCK_SEASON_V1`. Prior W2 snapshots use `W2_EXPIRY_SEASON_V1`. Readers dispatch by this tag. Old JSON is never rewritten and unknown versions are rejected (`UNSUPPORTED_SCORING_VERSION`, 409, by the F03 and F06 readers). |
 | *(legacy)* S, E, γ, stock priority score, expiry-push days, expiry window, `[λmin, λmax]` | The Weight model before 2026-11-15. It survives only in frozen historical JSON. The columns were dropped by V26, and the routes return 404 or 405. |
 
 ## 4. Mining (F05)

@@ -25,7 +25,7 @@ public class StoreRepository {
         this.jdbc = jdbc;
     }
 
-    public record StoreRow(int storeId, String name, String slug, String status, String address, String phone,
+    public record StoreRow(int storeId, String name, String slug, StoreContracts.Industry industry, String status, String address, String phone,
                            String iconKey, String bannerKey, long version, Instant createdAt, Instant updatedAt,
                            Instant deactivatedAt, Integer deactivatedBy) {
         public boolean active() {
@@ -39,13 +39,13 @@ public class StoreRepository {
     }
 
     private static StoreRow map(ResultSet rs, int row) throws SQLException {
-        return new StoreRow(rs.getInt("store_id"), rs.getString("name"), rs.getString("slug"), rs.getString("status"),
+        return new StoreRow(rs.getInt("store_id"), rs.getString("name"), rs.getString("slug"), StoreContracts.Industry.valueOf(rs.getString("industry")), rs.getString("status"),
                 rs.getString("address"), rs.getString("phone"), rs.getString("icon_key"), rs.getString("banner_key"),
                 rs.getLong("version"), instant(rs, "created_at"), instant(rs, "updated_at"), instant(rs, "deactivated_at"),
                 rs.getObject("deactivated_by", Integer.class));
     }
 
-    private static final String COLUMNS = "store_id,name,slug,status,address,phone,icon_key,banner_key,version,created_at,"
+    private static final String COLUMNS = "store_id,name,slug,industry,status,address,phone,icon_key,banner_key,version,created_at,"
             + "updated_at,deactivated_at,deactivated_by";
 
     /** {@code status} null = every status; {@code q} matches name or slug, ignoring case. Ordered by name, then id. */
@@ -103,12 +103,12 @@ public class StoreRepository {
         return jdbc.queryForObject("SELECT COUNT(*) FROM store WHERE slug=? AND store_id<>?", Integer.class, slug, excludeStoreId) > 0;
     }
 
-    public int insert(String name, String slug, String address, String phone) {
+    public int insert(String name, String slug, String address, String phone, StoreContracts.Industry industry) {
         var key = new GeneratedKeyHolder();
         Timestamp now = Timestamp.from(Instant.now());
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO store(name,slug,status,address,phone,version,created_at,updated_at) VALUES(?,?,'ACTIVE',?,?,1,?,?)",
+                    "INSERT INTO store(name,slug,status,address,phone,version,created_at,updated_at,industry) VALUES(?,?,'ACTIVE',?,?,1,?,?,?)",
                     new String[]{"store_id"});
             ps.setString(1, name);
             ps.setString(2, slug);
@@ -116,14 +116,15 @@ public class StoreRepository {
             ps.setString(4, phone);
             ps.setTimestamp(5, now);
             ps.setTimestamp(6, now);
+            ps.setString(7, industry.name());
             return ps;
         }, key);
         return Objects.requireNonNull(key.getKey()).intValue();
     }
 
-    public int update(int storeId, long expectedVersion, String name, String slug, String address, String phone) {
-        return jdbc.update("UPDATE store SET name=?,slug=?,address=?,phone=?,version=version+1,updated_at=? WHERE store_id=? AND version=?",
-                name, slug, address, phone, Timestamp.from(Instant.now()), storeId, expectedVersion);
+    public int update(int storeId, long expectedVersion, String name, String slug, String address, String phone, StoreContracts.Industry industry) {
+        return jdbc.update("UPDATE store SET name=?,slug=?,address=?,phone=?,industry=?,version=version+1,updated_at=? WHERE store_id=? AND version=?",
+                name, slug, address, phone, industry.name(), Timestamp.from(Instant.now()), storeId, expectedVersion);
     }
 
     public int updateContact(int storeId, long expectedVersion, String address, String phone) {

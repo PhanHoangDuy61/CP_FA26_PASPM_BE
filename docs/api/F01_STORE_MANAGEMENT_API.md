@@ -1,5 +1,9 @@
 # F01 — Store management API (UC34, UC35)
 
+## Industry — V45
+
+System Admin can set `industry` in POST /api/system/stores or PUT /api/system/stores/{storeId}. Values are FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD and OTHER. Any other value, also a number such as 3, returns 400. Missing industry defaults to FOOD_BEVERAGE on creation and preserves the current value on update. PUT still requires expectedVersion. StoreView, StoreDetailView and GET /api/store/profile include industry. PUT /api/store/profile still accepts contact fields and expectedVersion only. Existing products and frozen data stay unchanged.
+
 Rules: [DEC-20261123-01](../decisions/2026-11-23/DEC-20261123-01-store-management.md). Branch `Khoi/feat/store-management` (base `dev` `6d2a877`), PR to `dev` pending. Migration **V27**.
 
 ## Conventions
@@ -15,6 +19,7 @@ Rules: [DEC-20261123-01](../decisions/2026-11-23/DEC-20261123-01-store-managemen
 | Field | Type | Notes |
 |---|---|---|
 | `storeId` | int | |
+| `industry` | string | Store industry from the V45 list above |
 | `name` | string | Trimmed. Unique ignoring case (service rule) |
 | `slug` | string | `[a-z0-9]+(-[a-z0-9]+)*`, at most 50 characters, unique. The F09 public `storeSlug` |
 | `status` | `ACTIVE` \| `INACTIVE` | |
@@ -33,9 +38,9 @@ Rules: [DEC-20261123-01](../decisions/2026-11-23/DEC-20261123-01-store-managemen
 | Method and path | Role | Request | Response | Errors |
 |---|---|---|---|---|
 | `GET /api/system/stores?page&pageSize&q&status` | SYSTEM_ADMIN | `page` ≥ 0 (default 0), `pageSize` 1..100 (default 20). `status` = `ACTIVE` (default), `INACTIVE` or `ALL`. `q` matches name or slug, ignoring case | `Page<StoreView>` ordered by name, then `storeId` | 400 bad pagination or status |
-| `POST /api/system/stores` | SYSTEM_ADMIN | `{name, slug, address?, phone?}` | **201** `StoreDetailView` (ACTIVE, version 1) | 400 validation; 409 `Store name already exists` / `Store slug already exists` |
+| `POST /api/system/stores` | SYSTEM_ADMIN | `{name, slug, address?, phone?, industry?}` | **201** `StoreDetailView` (ACTIVE, version 1) | 400 validation; 409 `Store name already exists` / `Store slug already exists` |
 | `GET /api/system/stores/{storeId}` | SYSTEM_ADMIN | — | `StoreDetailView` | 404 |
-| `PUT /api/system/stores/{storeId}` | SYSTEM_ADMIN | `{expectedVersion, name, slug, address, phone}` (address and phone: null or blank clears them) | `StoreDetailView` | 400 (including `status`); 404; 409 stale or duplicate |
+| `PUT /api/system/stores/{storeId}` | SYSTEM_ADMIN | `{expectedVersion, name, slug, address, phone, industry?}` (address and phone: null or blank clears them) | `StoreDetailView` | 400 (including `status`); 404; 409 stale or duplicate |
 | `PATCH /api/system/stores/{storeId}/status` | SYSTEM_ADMIN | `{expectedVersion, status: ACTIVE\|INACTIVE}` | `StoreDetailView`. INACTIVE sets `deactivatedAt`/`deactivatedBy`; ACTIVE clears them | 400; 404; 409 stale, or `Store is already ACTIVE/INACTIVE` |
 | `GET /api/store/profile` | STORE_ADMIN, MERCHANDISER | — | `StoreView` of the account's own Store | 403 other roles |
 | `PUT /api/store/profile` | STORE_ADMIN | `{expectedVersion, address, phone}` only | `StoreView` | 400 (`name`/`slug`/`status` are unknown fields); 403; 409 stale |

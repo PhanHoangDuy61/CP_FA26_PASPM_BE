@@ -1,10 +1,18 @@
-# F03 Utility API — Weight v2 (`W2_EXPIRY_SEASON_V1`, current since 2026-11-15)
+# F03 Utility API — Weight v2 with expiry or stock priority
+
+## Product priority — V45
+
+GET `/api/utility/products/{productId}/scores` returns the current Store's Scores for Store Admin or Merchandiser. PUT `/api/utility/products/{productId}/stock-priority` is Merchandiser-only. Send `{"stockPriority":0.65,"expectedVersion":1}` using stockPriorityVersion from the last GET. Success returns 200 and refreshed Scores. The version increments atomically with the value, actor and timestamp. Handle 409 by reloading and reviewing before retry. An invalid value, missing field, legacy stockPriorityScore or required expiry gives 400. Wrong role gives 403. Another Store's product gives 404.
+
+The input accepts 0 through 1 with up to six decimal places. A cleared form sends numeric 0. The initial saved value is 0. Scores adds stockPriority, stockPriorityVersion, prioritySource, priorityValue, sellableStock, estimatedDaysToSellOut and lambda. Show expiryEvidence.dailySalesRate and salesWindowDays. Days = sellableStock × N / unitsSold, rounded HALF_UP to two decimals. With no sales show “No sales in the last N days” and unavailable days for positive stock. At zero stock show 0 days and “Out of stock: priority is not applied”. An INACTIVE product also has effective U = 0: sellableStock is 0 and estimatedDaysToSellOut is null, while productStatus and stockOnHand (all remaining units, as on the Products page) show its real state. Show “Product is inactive: priority is not applied” and never call that stock sellable. Never autofill. Saving at lambda zero is allowed.
+
+When requiresExpiry is true, U uses unchanged EXPIRY risk. Otherwise U uses STOCK priority while sellable units remain and 0 when depleted. Retain the saved value across depletion and expiry changes. Alpha applies to either source. New Scores and frozen configuration.config use W2_EXPIRY_STOCK_SEASON_V1. MatrixItem adds prioritySource and effective priorityValue to the new hash. Old rows omit both. Existing policy, live settings and FEFO evidence retain their own W2_EXPIRY_SEASON_V1 tag. Read stored data by version.
 
 > Owner decisions Q1–Q10 and P1–P6 of 2026-11-15 (see [record of changes](../record-of-changes/2026-11-15/04-f03-weight-v2-expiry-season.md)). Schema: [V24/V25 notes](../architecture/F03_W2_SCHEMA_V24_V25.md). Breaking changes for the Frontend: [F03 W2 breaking changes](../frontend_handoff/F03_W2_BREAKING_CHANGES.md). The v1.2 contract below this section is kept **only** to read snapshots, mining requests and recommendations created before V25.
 
 ## Formula
 
-`W(i) = 1 + λ·[α·U_expiry(i) + β·M(i)]`, computed exactly and rounded **half-up to 2 decimals** before it is applied (Q9, experiment assumption A1). `1 ≤ W ≤ round(1 + λ, 2)`. `WeightedUtility = BaseUtility × W(i)`, scale 6 HALF_UP as before.
+`W(i) = 1 + λ·[α·U(i) + β·M(i)]`, computed exactly and rounded **half-up to 2 decimals** before it is applied (Q9, experiment assumption A1). `1 ≤ W ≤ round(1 + λ, 2)`. `WeightedUtility = BaseUtility × W(i)`, scale 6 HALF_UP as before.
 
 - **U_expiry(i) = Q_risk / Q_eligible** by FEFO simulation (experiment assumption A4). Eligible batches: `ACTIVE`, `remaining > 0`, `expiry_date` null or **on or after** the analysis date (*2026-11-24, DEC-20261124-01: a batch is expired only when the date is after its expiry date; before that it was "after the analysis date"*), and a push day. Order: push day ascending, then `batch_id` as an integer. Each batch can sell at most `v(i) × days_to_push − units already sold from earlier batches`; the rest is Q_risk. Q_eligible = 0 → U_expiry = 0. A push day on or before the analysis date gives 0 selling days, so the whole remaining batch is at risk (P4).
 - **v(i)** = units of `COMPLETED`, `f03_eligible` transactions dated within the **N days ending on and including** the analysis date (Store time zone), divided by N. N = `salesWindowDays`, default 30 (Q6).
@@ -15,7 +23,7 @@
 
 `expiryStatus` values for W2 rows (`ExpiryRiskCalculator`): `NOT_APPLICABLE` when the product does not require expiry. Otherwise, with no eligible quantity: `MISSING_PUSH_DAY` if a sellable batch lacks a push day, else `NO_SELLABLE_BATCH`. With eligible quantity: `SLOW_MOVING` when v(i) = 0, else `MISSING_PUSH_DAY` if another sellable batch lacks a push day, else `AVAILABLE`.
 
-## Endpoints (same paths, P6)
+## Endpoints
 
 | Method | Endpoint | Role | Request → response | Notes |
 |---|---|---|---|---|
@@ -24,6 +32,7 @@
 | GET | `/api/utility/config` | STORE_ADMIN, MERCHANDISER | → `ConfigView {config: WeightV2, lambdaPolicy: LambdaV2, lambdaValid}` | |
 | PUT | `/api/utility/config` | MERCHANDISER | `WeightUpdate {alpha, beta, lambda, salesWindowDays?}` → `ConfigView` | 400 if `alpha + beta ≠ 1`, either outside [0,1], `lambda` outside `[0, lambdaMax]`, `salesWindowDays` outside 1..365 or not an integer, or any removed field (`enableStock`, `enableExpiry`, `enableSeason`, `gamma`) |
 | ~~PUT~~ | ~~`/api/utility/config/expiry-window`~~ | — | **Deleted 2026-11-16** ([DEC-20261116-03](../decisions/2026-11-16/DEC-20261116-03-p6-delete-obsolete-routes.md)); 404 like any unknown path (410 until then) | use batch `pushDay` (create/PATCH, `DELETE /api/inventory-batches/{id}/push-day`) |
+| PUT | `/api/utility/products/{productId}/stock-priority` | MERCHANDISER | StockPriorityUpdate → Scores | V45 |
 | GET | `/api/utility/products/{productId}/scores` | STORE_ADMIN, MERCHANDISER | → `Scores` (W2) | current preview, Store-local today |
 | ~~PATCH~~ | ~~`/api/utility/products/{productId}/scores`~~ | — | **Deleted 2026-11-16**; `GET` stays, so `PATCH` answers 405 (410 until then) | use season assignment |
 | POST | `/api/utility/preview` | MERCHANDISER | `PreviewRequest` → `MatrixPage` | unchanged request |

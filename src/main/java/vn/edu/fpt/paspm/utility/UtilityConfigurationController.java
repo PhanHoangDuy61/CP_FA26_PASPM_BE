@@ -23,7 +23,7 @@ public class UtilityConfigurationController {
     @Operation(summary="Read Store Weight v2 settings (alpha, beta, lambda, salesWindowDays) and the permitted lambda range")
     public ConfigView config(@AuthenticationPrincipal Jwt jwt) { return service.config(jwt); }
     @PutMapping("/api/utility/config") @PreAuthorize("hasRole('MERCHANDISER')")
-    @Operation(operationId="updateUtilityConfig", summary="Merchandiser sets alpha (expiry) + beta (season) = 1, lambda in [0, lambdaMax] and the sales window N",
+    @Operation(operationId="updateUtilityConfig", summary="Merchandiser sets alpha (expiry or stock) + beta (season) = 1, lambda in [0, lambdaMax] and the sales window N",
         description="400 when alpha + beta != 1 or lambda is outside [0, lambdaMax]. Removed fields (enableStock/enableExpiry/enableSeason/gamma) are rejected as unknown.")
     public ConfigView config(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody WeightUpdate request) { return service.weights(jwt,request); }
 }

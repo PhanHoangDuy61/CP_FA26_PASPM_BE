@@ -21,6 +21,7 @@ ID ngày: `ROC-YYYYMMDD`; ID phiên: `ROC-YYYYMMDD-NNN`. File phiên dùng số 
 | Date / timezone | Daily record | Sessions | Scope | Release status |
 |---|---|---:|---|---|
 | 2026-12-28 / Asia/Ho_Chi_Minh | [ROC-20261228 — Recommendation rules V2, group identity and evidence](2026-12-28/README.md) | 1 | F06 rules V2, stored skip reasons, evidence, labels, run summary; F07 two-product blocks; F10 MINED rule; V44 (001) | COMMITTED locally |
+| 2026-12-28 / Asia/Ho_Chi_Minh | [ROC-20261228 — Product priority and industry](2026-12-28/README.md) | 1 | F01–F03, V45 and F05 version checks | UNRELEASED |
 | 2026-12-25 / Asia/Ho_Chi_Minh | [ROC-20261225 — Registration: start again and proof of verification](2026-12-25/README.md) | 3 | F01 `POST /api/auth/register` for unfinished e-mail registrations (001, merged PR #80); `register/complete` requires a verification token (002), SePay (003) | 001 MERGED_TO_DEV; 002 PR_OPEN |
 | 2026-12-19 / Asia/Ho_Chi_Minh | [ROC-20261219 — Store Admin-only order status; FEFO allocation](2026-12-19/README.md) | 2 | F12 enforced order transitions (Store Admin only), staff cancel, kept hold; F11 pay-at-pickup revenue fix (001, merged PR #78); F12 FEFO allocation (002) | 001 MERGED_TO_DEV (`35ad410`); 002 PR_OPEN |
 | 2026-12-09 / Asia/Ho_Chi_Minh | [ROC-20261209 — Store and Mining limits](2026-12-09/README.md) | 1 | F02 Store catalogue caps, F05 per-user daily quota, demo seed subset, API/docs/tests | UNRELEASED |

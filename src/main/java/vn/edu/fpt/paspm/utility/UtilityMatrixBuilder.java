@@ -9,7 +9,7 @@ import vn.edu.fpt.paspm.common.ApiException;
 import vn.edu.fpt.paspm.utility.UtilityMatrixContracts.*;
 import vn.edu.fpt.paspm.utility.UtilityVersionedContracts.FrozenV2;
 
-/** Builds W2_EXPIRY_SEASON_V1 matrices. Legacy snapshots are read from storage and never rebuilt. */
+/** Builds versioned W2 matrices. Legacy snapshots are read from storage and never rebuilt. */
 @Service
 public class UtilityMatrixBuilder {
     private final TransactionSource source;
@@ -23,6 +23,7 @@ public class UtilityMatrixBuilder {
     public MatrixResult build(int store,RangeRequest range,FrozenV2 frozen) {
         if(range.rangeStart().isAfter(range.rangeEnd()))throw new ApiException(400,"rangeStart must not exceed rangeEnd");
         if(!range.asOfDate().equals(frozen.analysisDate()))throw new IllegalArgumentException("Frozen analysis date differs from the range");
+        boolean includePriority = UtilityVersionedContracts.STOCK_VERSION.equals(frozen.config().scoringVersion());
         var transactions=new ArrayList<>(source.load(store,range.rangeStart(),range.rangeEnd()));
         transactions.sort(Comparator.comparingInt(TransactionSource.PreparedTransaction::transactionId));
         var unitsSold=weights.unitsSold(store,frozen.analysisDate(),frozen.config().salesWindowDays());
@@ -54,10 +55,11 @@ public class UtilityMatrixBuilder {
                 sourceContent.append(item.productId()).append('|').append(item.quantity()).append('|').append(number(item.unitPrice())).append('|').append(number(item.unitCost())).append('|').append(number(item.sourceUtility())).append('\n');
                 BigDecimal weighted=UtilityMath.weighted(base,weight.weight());total=total.add(weighted);
                 transactionRows.add(new MatrixItem(transaction.transactionId(),product.id(),product.id(),item.quantity(),base,null,null,null,
-                    weight.expiry().status(),weight.weight(),weighted,null,weight.expiry().evidence(),weight.expiry().score(),weight.season().weight(),weight.season().seasonId()));
+                    weight.expiry().status(),weight.weight(),weighted,null,weight.expiry().evidence(),weight.expiry().score(),weight.season().weight(),weight.season().seasonId(),
+                    includePriority ? weight.prioritySource() : null, includePriority ? weight.priorityValue() : null));
             }
             BigDecimal transactionTotal=UtilityMath.utility(total);
-            for(var row:transactionRows) rows.add(new MatrixItem(row.transactionId(),row.productId(),row.algorithmItemId(),row.quantity(),row.baseUtility(),row.stockScore(),row.expiryScore(),row.seasonalScore(),row.expiryStatus(),row.weightValue(),row.weightedUtility(),transactionTotal,row.expiryEvidence(),row.expiryRisk(),row.seasonWeight(),row.seasonId()));
+            for(var row:transactionRows) rows.add(new MatrixItem(row.transactionId(),row.productId(),row.algorithmItemId(),row.quantity(),row.baseUtility(),row.stockScore(),row.expiryScore(),row.seasonalScore(),row.expiryStatus(),row.weightValue(),row.weightedUtility(),transactionTotal,row.expiryEvidence(),row.expiryRisk(),row.seasonWeight(),row.seasonId(),row.prioritySource(),row.priorityValue()));
         }
         BigDecimal total=UtilityMath.utility(rows.stream().map(MatrixItem::weightedUtility).reduce(BigDecimal.ZERO,BigDecimal::add));
         String sourceHash=hash(sourceContent.toString());

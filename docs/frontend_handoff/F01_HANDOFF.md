@@ -2,6 +2,12 @@
 
 # F01 Frontend Handoff
 
+## Industry — V45
+
+System Admin can set `industry` in POST /api/system/stores or PUT /api/system/stores/{storeId}. Values are FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD and OTHER. Missing industry defaults to FOOD_BEVERAGE on creation and preserves the current value on update. PUT still requires expectedVersion. StoreView, StoreDetailView and GET /api/store/profile include industry. PUT /api/store/profile still accepts contact fields and expectedVersion only. Existing products and frozen data stay unchanged.
+
+See the [current contract](../api/F01_STORE_MANAGEMENT_API.md) for details.
+
 For React + TypeScript. Contract and synthetic JSON files: [`../api/F01_AUTH_USER_API.md`](../api/F01_AUTH_USER_API.md), [`F01_examples/`](F01_examples), and shared [`../api/openapi.json`](../api/openapi.json).
 
 ## Base URL and development setup

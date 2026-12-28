@@ -15,6 +15,8 @@ class UtilitySnapshotRoutingTest {
   jdbc.execute("CREATE TABLE product(product_id INT,store_id INT)");jdbc.execute("CREATE TABLE sales_transaction(transaction_id INT,store_id INT)");
   String columns="(snapshot_id INT,transaction_id INT,product_id INT,quantity INT,base_utility DECIMAL,stock_score DECIMAL,expiry_score DECIMAL,seasonal_score DECIMAL,expiry_status VARCHAR,weight_value DECIMAL,weighted_utility DECIMAL)";
   jdbc.execute("CREATE TABLE utility_matrix_item_legacy_v5"+columns);jdbc.execute("CREATE TABLE utility_matrix_item"+columns);jdbc.execute("ALTER TABLE utility_matrix_item ADD expiry_evidence VARCHAR");jdbc.execute("ALTER TABLE utility_matrix_item ADD expiry_risk DECIMAL(24,18)");jdbc.execute("ALTER TABLE utility_matrix_item ADD season_weight DECIMAL(7,6)");jdbc.execute("ALTER TABLE utility_matrix_item ADD season_id INT");
+  jdbc.execute("ALTER TABLE utility_matrix_item ADD priority_source VARCHAR(6) NULL");
+  jdbc.execute("ALTER TABLE utility_matrix_item ADD priority_value DECIMAL(19,18) NULL");
   jdbc.update("INSERT INTO utility_snapshot VALUES(1,1,2,'{}'),(2,2,3,'{}')");jdbc.update("INSERT INTO product VALUES(11,1),(22,2)");
   jdbc.update("INSERT INTO utility_snapshot_storage VALUES(1,1,'LEGACY_V5_ARCHIVE','V5:TEST'),(2,2,'LEGACY_V5_ARCHIVE','V5:TEST')");
   jdbc.update("INSERT INTO utility_matrix_item_legacy_v5 VALUES(1,7,11,1,2,NULL,NULL,NULL,'NOT_APPLICABLE',1,2),(2,7,22,1,3,NULL,NULL,NULL,'NOT_APPLICABLE',1,3)");

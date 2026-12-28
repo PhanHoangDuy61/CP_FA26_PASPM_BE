@@ -10,6 +10,12 @@
 
 # F03 React/TypeScript handoff — v1.2
 
+## Product priority — V45
+
+GET `/api/utility/products/{productId}/scores` returns the current Store's Scores for Store Admin or Merchandiser. PUT `/api/utility/products/{productId}/stock-priority` is Merchandiser-only. Send `{"stockPriority":0.65,"expectedVersion":1}` using stockPriorityVersion from the last GET. Success returns 200 and refreshed Scores. The version increments atomically with the value, actor and timestamp. Handle 409 by reloading and reviewing before retry. An invalid value, missing field, legacy stockPriorityScore or required expiry gives 400. Wrong role gives 403. Another Store's product gives 404.
+
+See the [current contract](../api/F03_UTILITY_API.md) for details.
+
 Use [F03 API contract](../api/F03_UTILITY_API.md), [actual OpenAPI](../api/openapi.json) and [business rules](../requirements/README.md#f03-v12-source-gap). This handoff supersedes earlier Store-window/linear examples for new results. Frontend code was not modified.
 
 ## Environment
