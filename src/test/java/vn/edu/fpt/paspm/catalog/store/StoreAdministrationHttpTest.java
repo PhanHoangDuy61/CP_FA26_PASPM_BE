@@ -38,6 +38,25 @@ class StoreAdministrationHttpTest {
     @Autowired UserRepository users;
     @Autowired AuthService auth;
     final ObjectMapper json = new ObjectMapper();
+    @Test void industryPreservesExistingProductsAndOldClients() throws Exception {
+        String actor = admin(), name = "demo-" + tag();
+        var store = create(actor, name, name);
+        assertEquals("FOOD_BEVERAGE", store.path("industry").asText());
+        int id = store.path("storeId").asInt();
+        jdbc.update("INSERT INTO product(store_id,sku,name,unit,requires_expiry,selling_price,cost_price,status) VALUES (?,'SKU-00000000001','Tea','box',TRUE,10,6,'ACTIVE')", id);
+        String path = "/api/system/stores/" + id;
+        String fields = "\"name\":\"" + name + "\",\"slug\":\"" + name + "\",\"address\":null,\"phone\":null";
+        send(put(path), actor, "{" + fields + ",\"expectedVersion\":1,\"industry\":\"ELECTRONICS\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.industry").value("ELECTRONICS"));
+        send(put(path), actor, "{" + fields + ",\"expectedVersion\":2}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.industry").value("ELECTRONICS"));
+        assertTrue(jdbc.queryForObject("SELECT requires_expiry FROM product WHERE store_id=?", Boolean.class, id));
+        String staff = token("STORE_ADMIN", id);
+        send(get("/api/store/profile"), staff, null).andExpect(jsonPath("$.industry").value("ELECTRONICS"));
+        send(put("/api/store/profile"), staff, "{\"expectedVersion\":3,\"industry\":\"OTHER\"}").andExpect(status().isBadRequest());
+        send(put(path), staff, "{" + fields + ",\"expectedVersion\":3,\"industry\":\"OTHER\"}").andExpect(status().isForbidden());
+        send(post("/api/system/stores"), actor, "{" + fields + ",\"industry\":\"INVALID\"}").andExpect(status().isBadRequest());
+    }
 
     String token(String role, Integer store) {
         var user = users.createPendingUser("Store admin test " + role, UUID.randomUUID() + "@example.test", role, store, null, null);

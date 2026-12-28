@@ -54,7 +54,8 @@ public class StoreService {
         if (stores.slugTaken(request.slug(), 0)) {
             throw new ApiException(409, "Store slug already exists");
         }
-        int id = stores.insert(name, request.slug(), optional(request.address()), optional(request.phone()));
+        int id = stores.insert(name, request.slug(), optional(request.address()), optional(request.phone()),
+                request.industry() == null ? StoreContracts.Industry.FOOD_BEVERAGE : request.industry());
         return detail(id);
     }
 
@@ -62,7 +63,7 @@ public class StoreService {
     public StoreDetailView detail(int storeId) {
         StoreRow row = stores.find(storeId).orElseThrow(StoreService::notFound);
         var users = stores.assignedUsers(storeId);
-        return new StoreDetailView(row.storeId(), row.name(), row.slug(), row.status(), row.address(), row.phone(),
+        return new StoreDetailView(row.storeId(), row.name(), row.slug(), row.industry(), row.status(), row.address(), row.phone(),
                 imageUrl(row, row.iconKey()), imageUrl(row, row.bannerKey()), row.version(), row.createdAt(), row.updatedAt(),
                 row.deactivatedAt(), row.deactivatedBy(), users.size(), users);
     }
@@ -76,7 +77,8 @@ public class StoreService {
         if (stores.slugTaken(request.slug(), storeId)) {
             throw new ApiException(409, "Store slug already exists");
         }
-        if (stores.update(storeId, request.expectedVersion(), name, request.slug(), optional(request.address()), optional(request.phone())) != 1) {
+        if (stores.update(storeId, request.expectedVersion(), name, request.slug(), optional(request.address()), optional(request.phone()),
+                request.industry() == null ? row.industry() : request.industry()) != 1) {
             throw versionConflict();
         }
         return detail(storeId);
@@ -112,7 +114,7 @@ public class StoreService {
     }
 
     static StoreView view(StoreRow row) {
-        return new StoreView(row.storeId(), row.name(), row.slug(), row.status(), row.address(), row.phone(),
+        return new StoreView(row.storeId(), row.name(), row.slug(), row.industry(), row.status(), row.address(), row.phone(),
                 imageUrl(row, row.iconKey()), imageUrl(row, row.bannerKey()), row.version(), row.createdAt(), row.updatedAt(),
                 row.deactivatedAt());
     }
