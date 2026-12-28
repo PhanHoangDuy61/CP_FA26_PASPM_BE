@@ -1,10 +1,22 @@
 -- Fictional demo data made by the PASPM team. Run once on a disposable MySQL 8.4 demo schema after V45.
--- Use the mysql client without --force. A duplicate slug must abort the transaction.
+-- The file refuses to run without a confirmation. Each confirmation is good for one run:
+--   mysql --init-command="SET @confirm_demo_seed='YES'" <disposable demo schema> < scripts/seed/team_demo_electronics.sql
+-- Do not use --force. A duplicate slug aborts the run, and even with --force no existing Store changes.
 -- Assign staff through System Admin. The script creates no credentials or manual priority edits.
+SET @demo_seed_guard = IF(COALESCE(@confirm_demo_seed, '') = 'YES', 'DO 0',
+    'SELECT * FROM `Refused, first run SET @confirm_demo_seed = ''YES''`');
+PREPARE demo_seed_guard FROM @demo_seed_guard;
+EXECUTE demo_seed_guard;
+DEALLOCATE PREPARE demo_seed_guard;
+
 START TRANSACTION;
+-- @demo_store is NULL when no Store was created: LAST_INSERT_ID() alone would still name a row of an earlier INSERT.
+-- Keep the next two statements together, without a comment between them: the mysql client sends comments to the
+-- server and ROW_COUNT() would then describe the comment.
 INSERT INTO store(name,slug,status,industry)
-VALUES ('Team Demo Electronics (fictional)','team-demo-electronics','ACTIVE','ELECTRONICS');
-SET @demo_store = LAST_INSERT_ID();
+SELECT 'Team Demo Electronics (fictional)','team-demo-electronics','ACTIVE','ELECTRONICS'
+WHERE @confirm_demo_seed = 'YES';
+SET @demo_store = IF(ROW_COUNT() = 1, LAST_INSERT_ID(), NULL);
 
 INSERT INTO product(store_id,sku,name,name_key,unit,requires_expiry,selling_price,cost_price,status,description)
 SELECT @demo_store, sku, title, LOWER(title), 'Piece', FALSE, price, cost, 'ACTIVE',
@@ -33,3 +45,4 @@ SELECT t.store_id,t.transaction_id,p.product_id,IF(RIGHT(p.sku,1)='1',2,1),p.sel
 FROM sales_transaction t JOIN product p ON p.store_id=t.store_id
 WHERE t.store_id=@demo_store AND (RIGHT(p.sku,1) IN ('1','2') OR (RIGHT(p.sku,1)='3' AND t.total_amount=1750000));
 COMMIT;
+SET @confirm_demo_seed = NULL, @demo_store = NULL;
