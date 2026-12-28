@@ -3,6 +3,8 @@ package vn.edu.fpt.paspm.catalog.store;
 import java.time.Instant;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -11,7 +13,15 @@ import jakarta.validation.constraints.Size;
 
 /** DEC-20261123-01: Store management contracts (F01). Request records are strict: unknown fields return 400. */
 public final class StoreContracts {
-    public enum Industry { FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD, OTHER }
+    public enum Industry {
+        FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD, OTHER;
+
+        /** Only the exact names. Without this, Jackson also reads 3 as the constant at position 3. */
+        @JsonCreator
+        static Industry from(String name) {
+            return name == null ? null : valueOf(name);
+        }
+    }
 
     /** Lowercase letters, digits and single hyphens (the F09 {@code storeSlug}). */
     public static final String SLUG = "[a-z0-9]+(-[a-z0-9]+)*";

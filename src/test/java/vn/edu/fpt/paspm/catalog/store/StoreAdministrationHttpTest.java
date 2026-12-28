@@ -58,6 +58,21 @@ class StoreAdministrationHttpTest {
         send(post("/api/system/stores"), actor, "{" + fields + ",\"industry\":\"INVALID\"}").andExpect(status().isBadRequest());
     }
 
+    /** Jackson turns a number into the enum constant at that position unless the contract refuses it. */
+    @Test void industryAcceptsOnlyTheDocumentedNames() throws Exception {
+        String actor = admin(), name = "names-" + tag();
+        int id = create(actor, name, name).path("storeId").asInt();
+        String fields = "\"name\":\"" + name + "\",\"slug\":\"" + name + "\",\"address\":null,\"phone\":null";
+        for (String bad : new String[]{"0", "3", "\"3\"", "\"electronics\"", "\"\"", "true"}) {
+            send(put("/api/system/stores/" + id), actor, "{" + fields + ",\"expectedVersion\":1,\"industry\":" + bad + "}")
+                    .andExpect(status().isBadRequest());
+            send(post("/api/system/stores"), actor, "{\"name\":\"n\",\"slug\":\"x-" + tag() + "\",\"address\":null,\"phone\":null,\"industry\":" + bad + "}")
+                    .andExpect(status().isBadRequest());
+        }
+        send(put("/api/system/stores/" + id), actor, "{" + fields + ",\"expectedVersion\":1,\"industry\":\"FASHION\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.industry").value("FASHION"));
+    }
+
     String token(String role, Integer store) {
         var user = users.createPendingUser("Store admin test " + role, UUID.randomUUID() + "@example.test", role, store, null, null);
         jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?", user.id());

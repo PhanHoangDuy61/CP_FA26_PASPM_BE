@@ -2,7 +2,7 @@
 
 ## Industry — V45
 
-System Admin can set `industry` in POST /api/system/stores or PUT /api/system/stores/{storeId}. Values are FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD and OTHER. Missing industry defaults to FOOD_BEVERAGE on creation and preserves the current value on update. PUT still requires expectedVersion. StoreView, StoreDetailView and GET /api/store/profile include industry. PUT /api/store/profile still accepts contact fields and expectedVersion only. Existing products and frozen data stay unchanged.
+System Admin can set `industry` in POST /api/system/stores or PUT /api/system/stores/{storeId}. Values are FOOD_BEVERAGE, COSMETICS, FASHION, ELECTRONICS, HOUSEHOLD and OTHER. Any other value, also a number such as 3, returns 400. Missing industry defaults to FOOD_BEVERAGE on creation and preserves the current value on update. PUT still requires expectedVersion. StoreView, StoreDetailView and GET /api/store/profile include industry. PUT /api/store/profile still accepts contact fields and expectedVersion only. Existing products and frozen data stay unchanged.
 
 Rules: [DEC-20261123-01](../decisions/2026-11-23/DEC-20261123-01-store-management.md). Branch `Khoi/feat/store-management` (base `dev` `6d2a877`), PR to `dev` pending. Migration **V27**.
 
