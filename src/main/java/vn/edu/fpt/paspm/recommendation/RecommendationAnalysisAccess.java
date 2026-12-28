@@ -15,6 +15,7 @@ public class RecommendationAnalysisAccess {
         this.analyses=analyses;this.repository=repository;this.access=access;
     }
     public void prepare(Jwt jwt,long id){analyses.complete(access.currentStoreId(jwt),java.util.List.of(id));}
+    public void prepareRun(Jwt jwt,long run){analyses.completeRun(access.currentStoreId(jwt),run);}
     public void prepareList(Jwt jwt,Long run,Integer snapshot,RecType type,ReviewStatus status,int page,int size) {
         int store=access.currentStoreId(jwt);
         if(run!=null){analyses.completeRun(store,run);return;}

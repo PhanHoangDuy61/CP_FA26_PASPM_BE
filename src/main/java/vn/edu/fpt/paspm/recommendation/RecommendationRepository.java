@@ -34,6 +34,11 @@ public class RecommendationRepository {
     Set<Long> fromRun(int store,long run) {
         return new HashSet<>(jdbc.queryForList("SELECT DISTINCT recommendation_id FROM recommendation_source WHERE store_id=? AND run_id=?",Long.class,store,run));
     }
+    record RunItem(long id,RecType type,String key,ReviewStatus status,String ruleVersion,long policyVersion) {}
+    List<RunItem> runItems(int store,long run) {
+        return jdbc.query("SELECT r.recommendation_id,r.type,r.canonical_key,r.review_status,r.rule_version,r.policy_version FROM recommendation r WHERE r.store_id=? AND r.recommendation_id IN (SELECT s.recommendation_id FROM recommendation_source s WHERE s.store_id=? AND s.run_id=?) ORDER BY r.recommendation_id",
+            (r,n)->new RunItem(r.getLong(1),RecType.valueOf(r.getString(2)),r.getString(3),ReviewStatus.valueOf(r.getString(4)),r.getString(5),r.getLong(6)),store,store,run);
+    }
     boolean runNeedsAnalysis(int store,long run) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_source s LEFT JOIN recommendation_analysis a ON a.recommendation_id=s.recommendation_id WHERE s.store_id=? AND s.run_id=? AND a.recommendation_id IS NULL",Integer.class,store,run)>0;
     }

@@ -26,7 +26,7 @@ public class RecommendationController {
         return service.list(jwt,miningRunId,snapshotId,type,reviewStatus,visibility,page,pageSize);
     }
     @GetMapping("/summary") @Operation(operationId="getRecommendationSummary", summary="Read what one own-Store mining run produced and skipped, by type and reason",description="Stored with each generation, so it stays available after a reload. Null means Not available: runs generated before this record existed are never recalculated.")
-    public RecommendationSummaryContracts.RecRunSummary summary(@AuthenticationPrincipal Jwt jwt,@RequestParam Long miningRunId){return summaries.summary(jwt,miningRunId);}
+    public RecommendationSummaryContracts.RecRunSummary summary(@AuthenticationPrincipal Jwt jwt,@RequestParam Long miningRunId){analyses.prepareRun(jwt,miningRunId);return summaries.summary(jwt,miningRunId);}
     @GetMapping("/{id}") @Operation(operationId="getRecommendation", summary="Get immutable evidence, review history and rechecked live eligibility",description="Downstream must require reviewStatus=APPROVED and readyForConsumption=true at time of use. Inventory is not reserved; recheck again when actually activating/fulfilling.")
     public RecView get(@AuthenticationPrincipal Jwt jwt,@PathVariable long id){analyses.prepare(jwt,id);return service.get(jwt,id);}
     @PostMapping("/{id}/approve") @PreAuthorize("hasRole('MERCHANDISER')") @Operation(summary="Approve a pending eligible candidate with optimistic version check")

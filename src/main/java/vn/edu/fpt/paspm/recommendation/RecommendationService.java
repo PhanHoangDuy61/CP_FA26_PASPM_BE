@@ -85,26 +85,13 @@ public class RecommendationService {
         return view(record,rank,cache,null,new HashMap<>(),new RuleView(policies.current(record.store()),repository.analyses(record.store(),List.of(record.id()))));
     }
     private static List<Long> ids(List<RecommendationRepository.Stored> records){return records.stream().map(RecommendationRepository.Stored::id).toList();}
-    /** The present policy and the stored analyses, read once per request. */
-    private record RuleView(RecPolicy policy,RecommendationRepository.Analyses stored) {
-        RecAnalysis analysis(long id){var row=stored.rows().get(id);return row==null?null:row.analysis();}
-        RecRuleCheck check(RecommendationRepository.Stored record) {
-            boolean older=!policy.ruleVersion().equals(record.policy().ruleVersion())||policy.version()!=record.policy().version();
-            var row=stored.rows().get(record.id());
-            if(row==null)return new RecRuleCheck(older,null,null,false);
-            var metrics=row.analysis().metrics();
-            String unmet=RecommendationRules.rejection(record.type(),record.products().size(),RecommendationAnalysis.counts(metrics),metrics.utilityRank(),policy);
-            var decision=stored.decisions().get(row.group());if(decision!=null&&decision.recommendationId()==record.id())decision=null;
-            return new RecRuleCheck(older,unmet,decision,record.status()==ReviewStatus.PENDING_REVIEW&&(unmet!=null||decision!=null));
-        }
-    }
     private RecView view(RecommendationRepository.Stored record,Integer rank,Map<String,RecommendationVersionedContracts.EligibilityV2> cache,RecommendationRepository.Relations relations,Map<Integer,List<EndedSeason>> seasons,RuleView rules) {
         String key=record.policy().minimumSellableQuantity()+"|"+record.key();
         var current=cache==null?eligibility.check(record.store(),record.products(),record.policy()):cache.computeIfAbsent(key,k->eligibility.check(record.store(),record.products(),record.policy()));
         var explanations=new ArrayList<>(record.explanation());explanations.addAll(record.eligibility().warnings());explanations.addAll(current.warnings());
         var ended=seasons.computeIfAbsent(record.snapshot(),id->repository.endedSeasons(record.store(),id,current.asOfDate()));
         for(var season:ended)explanations.add("Season "+season.seasonId()+" ("+season.name()+") used by snapshot "+record.snapshot()+" ended on "+season.endDate()+"; regenerate recommendations from a new snapshot if needed (no automatic re-run)");
-        return new RecView(record.id(),record.store(),record.snapshot(),record.type(),record.products(),record.anchor(),record.utility(),record.status(),record.version(),record.policy().ruleVersion(),record.policy(),record.evidence(),record.eligibility(),current,!record.eligibility().fingerprint().equals(current.fingerprint()),record.status()==ReviewStatus.APPROVED&&current.status()==EligibilityStatus.ELIGIBLE,relations==null?repository.sources(record.store(),record.id()):relations.sources().getOrDefault(record.id(),List.of()),List.copyOf(explanations),relations==null?repository.history(record.store(),record.id()):relations.history().getOrDefault(record.id(),List.of()),record.reviewer(),record.reviewedAt(),record.reason(),record.createdAt(),rank,!ended.isEmpty(),ended,rules.analysis(record.id()),rules.check(record));
+        return new RecView(record.id(),record.store(),record.snapshot(),record.type(),record.products(),record.anchor(),record.utility(),record.status(),record.version(),record.policy().ruleVersion(),record.policy(),record.evidence(),record.eligibility(),current,!record.eligibility().fingerprint().equals(current.fingerprint()),record.status()==ReviewStatus.APPROVED&&current.status()==EligibilityStatus.ELIGIBLE,relations==null?repository.sources(record.store(),record.id()):relations.sources().getOrDefault(record.id(),List.of()),List.copyOf(explanations),relations==null?repository.history(record.store(),record.id()):relations.history().getOrDefault(record.id(),List.of()),record.reviewer(),record.reviewedAt(),record.reason(),record.createdAt(),rank,!ended.isEmpty(),ended,rules.analysis(record.id()),rules.check(record.id(),record.type(),record.products().size(),record.status(),record.policy().ruleVersion(),record.policy().version()));
     }
     private static RecView withRank(RecView v,Integer rank){return new RecView(v.recommendationId(),v.storeId(),v.snapshotId(),v.type(),v.productIds(),v.anchorProductId(),v.utility(),v.reviewStatus(),v.version(),v.ruleVersion(),v.policy(),v.evidence(),v.generationEligibility(),v.currentEligibility(),v.inventoryChanged(),v.readyForConsumption(),v.sources(),v.explanation(),v.reviewHistory(),v.reviewedBy(),v.reviewedAt(),v.reviewReason(),v.createdAt(),rank,v.seasonEnded(),v.endedSeasons(),v.analysis(),v.ruleCheck());}
     static String canonical(List<Integer> ids){return ids.stream().map(Object::toString).collect(java.util.stream.Collectors.joining(","));}

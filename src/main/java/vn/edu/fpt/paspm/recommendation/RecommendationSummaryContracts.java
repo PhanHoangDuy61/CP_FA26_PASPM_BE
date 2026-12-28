@@ -1,6 +1,7 @@
 package vn.edu.fpt.paspm.recommendation;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import vn.edu.fpt.paspm.recommendation.RecommendationContracts.RecType;
@@ -18,7 +19,11 @@ public final class RecommendationSummaryContracts {
         @Schema(types={"integer","null"},description="Existing recommendations the last generation of this type found again") Integer reused,
         @Schema(types={"integer","null"},description="Mined groups that gave no recommendation of this type") Integer skippedGroups,
         @Schema(types={"integer","null"}) Integer skippedChecks,
-        @Schema(types={"array","null"}) List<RecSkipReason> skipReasons) {}
-    public record RecRunSummary(long miningRunId,int snapshotId,int minedGroups,GenerationState generationState,
+        @Schema(types={"array","null"}) List<RecSkipReason> skipReasons,
+        @Schema(description="Groups whose latest review approved them") int approved,int rejected,int pending,
+        @Schema(description="Pending groups left out of the default review list") int hiddenPending,
+        @Schema(types={"number","null"},description="approved / (approved + rejected); null before the first review") BigDecimal approvalRate) {}
+    public record RecRunSummary(long miningRunId,int snapshotId,int minedGroups,
+        @Schema(description="Mined groups with at least one recommendation other than BANNER; each group counts once") int usedGroups,GenerationState generationState,
         @Schema(types={"object","null"}) RecGenerationInfo lastGeneration,List<RecTypeSummary> types) {}
 }
