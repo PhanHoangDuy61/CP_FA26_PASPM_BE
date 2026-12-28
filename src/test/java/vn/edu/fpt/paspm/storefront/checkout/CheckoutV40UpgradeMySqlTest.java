@@ -51,6 +51,8 @@ class CheckoutV40UpgradeMySqlTest {
         // This historical fixture deliberately stays on V38–V40, before the V43 inbox exists.
         org.springframework.test.util.ReflectionTestUtils.setField(checkout, "inbox",
                 org.mockito.Mockito.mock(vn.edu.fpt.paspm.notification.Inbox.class));
+        // The current storefront also reads the Store industry, a V44 column that V38–V40 do not have.
+        jdbc.execute("ALTER TABLE store ADD COLUMN industry VARCHAR(30) NOT NULL DEFAULT 'FOOD_BEVERAGE'");
         var fixture = seedStore();
 
         long historicalOrderId = settleAndComplete(fixture, "before-upgrade");
