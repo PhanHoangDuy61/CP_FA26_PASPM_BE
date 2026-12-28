@@ -1800,7 +1800,7 @@
         "tags": [
           "utility-configuration-controller"
         ],
-        "summary": "Merchandiser sets alpha (expiry) + beta (season) = 1, lambda in [0, lambdaMax] and the sales window N",
+        "summary": "Merchandiser sets alpha (expiry or stock) + beta (season) = 1, lambda in [0, lambdaMax] and the sales window N",
         "description": "400 when alpha + beta != 1 or lambda is outside [0, lambdaMax]. Removed fields (enableStock/enableExpiry/enableSeason/gamma) are rejected as unknown.",
         "operationId": "updateUtilityConfig",
         "requestBody": {
