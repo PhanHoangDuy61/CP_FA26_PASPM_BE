@@ -15,6 +15,7 @@ import java.util.TreeSet;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
+import vn.edu.fpt.paspm.catalog.store.StoreContracts.Industry;
 import vn.edu.fpt.paspm.catalog.store.StoreImageUrls;
 import vn.edu.fpt.paspm.utility.UtilitySettingsRepository;
 import vn.edu.fpt.paspm.storefront.StorefrontContracts.PublicStore;
@@ -33,15 +34,15 @@ public class StorefrontRepository {
         this.json = json;
     }
 
-    public record StoreRow(int id, String slug, String name, String iconKey, String bannerKey) {
+    public record StoreRow(int id, String slug, String name, Industry industry, String iconKey, String bannerKey) {
         /** The public Store of the stores list and the cart; the image URLs come from the shared Store URL builder. */
         public PublicStore toPublic() {
-            return new PublicStore(slug, name, StoreImageUrls.publicUrl(id, iconKey), StoreImageUrls.publicUrl(id, bannerKey));
+            return new PublicStore(slug, name, industry, StoreImageUrls.publicUrl(id, iconKey), StoreImageUrls.publicUrl(id, bannerKey));
         }
 
         /** The Store of the home view. */
         public StoreSummary toSummary() {
-            return new StoreSummary(slug, name, StoreImageUrls.publicUrl(id, iconKey), StoreImageUrls.publicUrl(id, bannerKey));
+            return new StoreSummary(slug, name, industry, StoreImageUrls.publicUrl(id, iconKey), StoreImageUrls.publicUrl(id, bannerKey));
         }
     }
     public record ProductRow(int id, String name, String description, String imageUrl, String unit,
@@ -69,7 +70,7 @@ public class StorefrontRepository {
     /** A Store is public exactly when it is ACTIVE (DEC-20261123-01); its F09 storeSlug is store.slug (V27). */
     public List<StoreRow> publicStores() {
         return jdbc.query("""
-                SELECT store_id,slug,name,icon_key,banner_key FROM store
+                SELECT store_id,slug,name,industry,icon_key,banner_key FROM store
                 WHERE status='ACTIVE'
                 ORDER BY name,slug
                 """, (rs, row) -> storeRow(rs));
@@ -85,14 +86,14 @@ public class StorefrontRepository {
 
     private StoreRow publicStore(String slug, boolean lock) {
         return jdbc.query("""
-                SELECT store_id,slug,name,icon_key,banner_key FROM store
+                SELECT store_id,slug,name,industry,icon_key,banner_key FROM store
                 WHERE slug=? AND status='ACTIVE'
                 """ + (lock ? " FOR UPDATE" : ""), (rs, row) -> storeRow(rs), slug).stream().findFirst().orElse(null);
     }
 
     private static StoreRow storeRow(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new StoreRow(rs.getInt("store_id"), rs.getString("slug"), rs.getString("name"),
-                rs.getString("icon_key"), rs.getString("banner_key"));
+                Industry.valueOf(rs.getString("industry")), rs.getString("icon_key"), rs.getString("banner_key"));
     }
 
     public boolean categoryExists(int storeId, int categoryId) {

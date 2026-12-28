@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import vn.edu.fpt.paspm.catalog.store.StoreContracts.Industry;
 
 public final class StorefrontContracts {
     private StorefrontContracts() {}
@@ -18,10 +19,12 @@ public final class StorefrontContracts {
      * The Store id is not a field; it only appears inside those URLs.
      */
     public record PublicStore(String storeSlug, String name,
+            @Schema(description = "The Store industry, used to pick a default picture") Industry industry,
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store icon, null without one") String iconUrl,
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store banner, null without one") String bannerUrl) {}
     /** The Store inside the home view; the same fields as {@link PublicStore}. */
     public record StoreSummary(String storeSlug, String name,
+            @Schema(description = "The Store industry, used to pick a default picture") Industry industry,
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store icon, null without one") String iconUrl,
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store banner, null without one") String bannerUrl) {}
     public record ProductCategory(Integer categoryId, String name) {}

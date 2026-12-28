@@ -163,8 +163,9 @@ class StorefrontIntegrationTest {
         String slug = slug(store);
         JsonNode publicStore = findStore(stores, slug);
         assertNotNull(publicStore);
-        // storeSlug, name and the two nullable branding URLs (DEC-20261123-01); no internal id field.
-        assertEquals(4, publicStore.size());
+        // storeSlug, name, industry and the two nullable branding URLs (DEC-20261123-01); no internal id field.
+        assertEquals(5, publicStore.size());
+        assertEquals("FOOD_BEVERAGE", publicStore.path("industry").asText());
         assertTrue(publicStore.path("iconUrl").isNull(), "No icon uploaded: iconUrl is JSON null");
         assertTrue(publicStore.path("bannerUrl").isNull(), "No banner uploaded: bannerUrl is JSON null");
         assertFalse(publicStore.has("storeId"));
@@ -464,9 +465,11 @@ class StorefrontIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()), slug);
         assertEquals(icon, listed.path("iconUrl").asText());
         assertEquals(banner, listed.path("bannerUrl").asText());
-        assertEquals(4, listed.size());
+        assertEquals(5, listed.size());
+        jdbc.update("UPDATE store SET industry='ELECTRONICS' WHERE store_id=?", store);
         mvc.perform(get("/api/storefront/" + slug + "/home")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.store.storeSlug").value(slug))
+                .andExpect(jsonPath("$.store.industry").value("ELECTRONICS"))
                 .andExpect(jsonPath("$.store.iconUrl").value(icon))
                 .andExpect(jsonPath("$.store.bannerUrl").value(banner));
 
@@ -516,7 +519,7 @@ class StorefrontIntegrationTest {
         assertFalse(productSchema.path("properties").has("stockQuantity"));
         for (String schema : List.of("PublicStore", "StoreSummary")) {
             JsonNode properties = api.path("components").path("schemas").path(schema).path("properties");
-            assertEquals(List.of("storeSlug", "name", "iconUrl", "bannerUrl"), propertyNames(properties), schema);
+            assertEquals(List.of("storeSlug", "name", "industry", "iconUrl", "bannerUrl"), propertyNames(properties), schema);
         }
         JsonNode storefrontPage = api.path("components").path("schemas").path("StorefrontProductPage");
         assertTrue(storefrontPage.path("properties").has("items"));
@@ -808,7 +811,7 @@ class StorefrontIntegrationTest {
     private static List<String> propertyNames(JsonNode properties) {
         List<String> names = new java.util.ArrayList<>();
         properties.fieldNames().forEachRemaining(names::add);
-        names.sort(java.util.Comparator.comparingInt(List.of("storeSlug", "name", "iconUrl", "bannerUrl")::indexOf));
+        names.sort(java.util.Comparator.comparingInt(List.of("storeSlug", "name", "industry", "iconUrl", "bannerUrl")::indexOf));
         return names;
     }
 

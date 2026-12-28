@@ -1,5 +1,6 @@
 package vn.edu.fpt.paspm.layout;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
@@ -38,7 +39,11 @@ public final class LayoutContracts {
 
     public record PriorityPlacementEvidence(String source, String policyVersion, LocalDate referenceDate,
             int rankingPosition, List<PrioritySectionRanking.BatchEvidence> batches,
-            List<PrioritySectionRanking.SeasonEvidence> seasons) {}
+            List<PrioritySectionRanking.SeasonEvidence> seasons,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "STOCK only: the stock priority when the product was added")
+            BigDecimal stockPriority,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "STOCK only: the sellable units when the product was added")
+            Long sellableQuantity) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record CreateCampaignRequest(
@@ -57,7 +62,7 @@ public final class LayoutContracts {
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record PlacementRequest(
             @NotNull @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer productId,
-            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
+            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "STOCK", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
             @NotBlank String zone,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int blockNo,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int position,
@@ -136,7 +141,7 @@ public final class LayoutContracts {
         @Schema(accessMode = Schema.AccessMode.READ_ONLY)
         public List<LayoutSection> sections() {
             var zones = new java.util.LinkedHashMap<String, TreeMap<Integer, List<PlacementView>>>();
-            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "BANNER", "BUNDLE",
+            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "STOCK", "BANNER", "BUNDLE",
                     "CROSS_SELL", "FBT", "PROMOTION")) {
                 zones.put(zone, new TreeMap<>());
             }

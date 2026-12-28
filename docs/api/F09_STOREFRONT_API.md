@@ -6,7 +6,7 @@ F09 exposes a read-only public catalogue and selected F08 homepage. It does not 
 
 | Method and path | Access | Behavior |
 |---|---|---|
-| `GET /api/storefront/stores` | Public, no bearer required | Lists only ACTIVE Stores; each has `storeSlug` (= the Store's `slug`), `name`, and the nullable `iconUrl` and `bannerUrl` (see "Store branding"). There is no `storeId` field. |
+| `GET /api/storefront/stores` | Public, no bearer required | Lists only ACTIVE Stores; each has `storeSlug` (= the Store's `slug`), `name`, `industry`, and the nullable `iconUrl` and `bannerUrl` (see "Store branding"). There is no `storeId` field. |
 | `GET /api/storefront/{storeSlug}/home` | Public, no bearer required | Returns the currently ACTIVE campaign's selected READY layout, or `DEFAULT_CATALOG` only when there is no ACTIVE campaign. |
 | `GET /api/storefront/{storeSlug}/products` | Public, no bearer required | Pages ACTIVE, non-deleted Products from the selected Store. |
 | `GET /api/storefront/{storeSlug}/products/{productId}` | Public, no bearer required | Reads ACTIVE, non-deleted Product detail from the selected Store. |
@@ -26,7 +26,7 @@ A Store is public exactly when `store.status = ACTIVE` (DEC-20261125-04). There 
 Every public Store object has two nullable image URLs: `GET /api/storefront/stores` items, `store` in `GET /api/storefront/{storeSlug}/home`, and `store` in the F10 cart view (the same fields everywhere). They follow [DEC-20261123-01](../decisions/2026-11-23/DEC-20261123-01-store-management.md).
 
 ```json
-{ "storeSlug": "green-market", "name": "Green Market",
+{ "storeSlug": "green-market", "name": "Green Market", "industry": "FOOD_BEVERAGE",
   "iconUrl": "/api/public/stores/7/images/3f6c0d0e-5a2b-4c1e-9d55-0a6b8f2d9c11.png",
   "bannerUrl": null }
 ```
@@ -35,7 +35,8 @@ Every public Store object has two nullable image URLs: `GET /api/storefront/stor
 - `null` means the Store has no such image; the client shows a placeholder. Each image is independent.
 - Replacing an image gives a new UUID file name, so the URL changes and the old one answers 404; removing it makes the field `null`.
 - Visibility is unchanged: only ACTIVE Stores are listed, and deactivating a Store also makes its image URLs answer 404. The Store id is not a field of the DTO; it appears only inside these URLs, as in the staff Store API.
-- Additive change: no request, route, status code or existing field changed (OpenAPI stays at 118 paths / 147 operations; only the `PublicStore` and `StoreSummary` schemas gained the two properties).
+- `industry` (2026-12-28, additive) is one of `FOOD_BEVERAGE`, `COSMETICS`, `FASHION`, `ELECTRONICS`, `HOUSEHOLD`, `OTHER`. A client uses it only to choose a default picture for a Store without its own banner.
+- Additive change of 2026-11-27: no request, route, status code or existing field changed (OpenAPI stays at 118 paths / 147 operations; only the `PublicStore` and `StoreSummary` schemas gained the two properties).
 
 ## Public Product fields
 
@@ -97,7 +98,7 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 
 ## Phase 3 active layouts
 
-For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
+For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL, STOCK and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. A STOCK zone is named `STOCK`; the response holds no stock priority or score, and customers see the title "Store picks". Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
 
 ## Phase 4 recommendation interactions — local branch
 

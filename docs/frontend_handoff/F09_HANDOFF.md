@@ -4,7 +4,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 
 ## Base URL and public access
 
-- `GET /api/storefront/stores` returns ACTIVE Stores only, as `{storeSlug,name,iconUrl,bannerUrl}`. `storeSlug` is the Store's `slug` from Store management (DEC-20261123-01). There is no public Store id field. `iconUrl` and `bannerUrl` are nullable public image URLs (2026-11-27, below); `home.store` and `cart.store` carry the same four fields.
+- `GET /api/storefront/stores` returns ACTIVE Stores only, as `{storeSlug,name,industry,iconUrl,bannerUrl}`. `storeSlug` is the Store's `slug` from Store management (DEC-20261123-01). There is no public Store id field. `iconUrl` and `bannerUrl` are nullable public image URLs (2026-11-27, below); `home.store` and `cart.store` carry the same four fields.
 - Public paths require no bearer token: `GET /api/storefront/{storeSlug}/home`, `/products`, and `/products/{productId}`.
 - A Store is public exactly when it is ACTIVE (DEC-20261125-04). There is **no** storefront visibility endpoint: the System Admin deactivates/reactivates the Store and edits its slug through the existing Store management screens (`/api/system/stores`).
 - Unknown and INACTIVE Store slugs intentionally share a 404 response so the API does not reveal the existence of inactive Stores.
@@ -66,7 +66,7 @@ The public storefront is anonymous and read-only. Staff routes remain protected.
 
 ```ts
 export type Availability = 'AVAILABLE' | 'OUT_OF_STOCK';
-export interface PublicStore { storeSlug: string; name: string; iconUrl: string | null; bannerUrl: string | null }
+export interface PublicStore { storeSlug: string; name: string; industry: 'FOOD_BEVERAGE' | 'COSMETICS' | 'FASHION' | 'ELECTRONICS' | 'HOUSEHOLD' | 'OTHER'; iconUrl: string | null; bannerUrl: string | null }
 export interface ProductCard {
   productId: number; name: string; description: string | null; imageUrl: string | null;
   unit: string; sellingPrice: number;
@@ -99,7 +99,7 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 
 ## Phase 3 active placements and prices
 
-Render EXPIRY, SEASONAL and PROMOTION when present in the active layout's zones. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
+Render EXPIRY, SEASONAL, STOCK and PROMOTION when present in the active layout's zones. Title STOCK "Store picks". Use `industry` only for a neutral default picture when a Store outside food and beverage has no banner. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
 
 ## Phase 4 recommendation tracking
 

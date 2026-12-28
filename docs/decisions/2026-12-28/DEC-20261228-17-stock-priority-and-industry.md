@@ -20,4 +20,4 @@ After Phase 1, introduce a separate stock list and mode for Priority Layout A un
 - **Inactive product.** Effective U stays 0 and the saved value is kept. Staff see the real stock, not called sellable, with "Product is inactive: priority is not applied".
 - **Industry values.** Only the documented names are accepted. A number returns 400.
 - **Demo seed.** `team_demo_electronics.sql` refuses to run until the caller sets `@confirm_demo_seed = 'YES'`. The confirmation is good for one run, and the file never writes into a Store that already exists.
-- **Stock list in Layout A, first part.** Policy `PRIORITY_SECTIONS_V2` returns the list as suggestions. Placing these Products in a layout section needs a new zone, zone limits and a migration, which the owner has not decided yet.
+- **Stock list in Layout A, first part.** Policy `PRIORITY_SECTIONS_V2` returns the list as suggestions. Placing these Products in a layout section needs a new zone, zone limits and a migration, which the owner has not decided yet. **Decided later the same day:** see [DEC-20261228-18](DEC-20261228-18-stock-priority-section.md).

@@ -20,7 +20,7 @@ GROUPS = {
                 "PushDayIntegrationTest", "WeightV2CalculationTest", "VersionedUtilityJsonTest", "VersionedUtilityPersistenceTest", "WeightRulesV12MigrationTest",
                 "StoreMigrationV27Test", "StoreInactiveGuardHttpTest", "StoreAdministrationHttpTest", "StoreProfileHttpTest",
                 "StoreImageHttpTest", "ProductImageHttpTest", "LocalMediaStorageTest", "MediaFileMissingHttpTest",
-                "LayoutCampaignIntegrationTest", "LayoutCapacityPolicyTest", "FrozenHuimUtilityTest", "OfflineLayoutSimulationTest",
+                "LayoutCampaignIntegrationTest", "LayoutCapacityPolicyTest", "StockZoneV46MigrationTest", "FrozenHuimUtilityTest", "OfflineLayoutSimulationTest",
                 "PromotionPricingTest", "CampaignPromotionServiceTest", "CartIntegrationTest", "OrderStatusTransitionIntegrationTest", "FefoAllocationIntegrationTest", "CheckoutDemoSettlementGuardTest", "DashboardIntegrationTest", "CampaignTimelineTest", "CampaignRevenueTest",
                 "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest", "CampaignSourceRunV35MigrationTest", "StorefrontInteractionMigrationTest",
                 "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
@@ -29,7 +29,7 @@ GROUPS = {
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
-              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "DemoElectronicsSeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
+              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "DemoElectronicsSeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "StockZoneV46MySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
 }
 
 if __name__ == "__main__":
