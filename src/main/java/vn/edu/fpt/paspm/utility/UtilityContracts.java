@@ -32,7 +32,7 @@ public final class UtilityContracts {
     /** Q3: the System Admin sets only the upper bound; the lower bound is fixed at 0. */
     public record PolicyUpdate(
         @Schema(example="0.5") @NotNull @DecimalMin("0") @Digits(integer=24,fraction=6) BigDecimal lambdaMax) {}
-    /** Q3/Q6: the Merchandiser sets alpha (expiry) and beta (season), alpha + beta = 1, lambda in [0, lambdaMax] and N. */
+    /** Q3/Q6: the Merchandiser sets alpha (expiry or stock) and beta (season), alpha + beta = 1, lambda in [0, lambdaMax] and N. */
     public record WeightUpdate(
         @Schema(example="0.6") @NotNull @DecimalMin("0") @DecimalMax("1") @Digits(integer=1,fraction=6) BigDecimal alpha,
         @Schema(example="0.4") @NotNull @DecimalMin("0") @DecimalMax("1") @Digits(integer=1,fraction=6) BigDecimal beta,
@@ -41,6 +41,10 @@ public final class UtilityContracts {
         @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=StrictIntegerDeserializer.class)
         @Min(1) @Max(365) Integer salesWindowDays) {}
     public record ConfigView(WeightV2 config, LambdaV2 lambdaPolicy, boolean lambdaValid) {}
+    public enum PrioritySource { EXPIRY, STOCK }
+    public record StockPriorityUpdate(
+        @NotNull @DecimalMin("0") @DecimalMax("1") @Digits(integer=1,fraction=6) BigDecimal stockPriority,
+        @NotNull @Min(1) Long expectedVersion) {}
     public record Scores(
         int productId,
         @Schema(description="Current U_expiry preview in [0,1] (scale 18)") BigDecimal expiryRisk,
@@ -57,5 +61,7 @@ public final class UtilityContracts {
         String scoringVersion,
         boolean lambdaValid,
         boolean ready,
-        List<String> warnings) {}
+        List<String> warnings,
+        PrioritySource prioritySource, BigDecimal priorityValue, BigDecimal stockPriority,
+        long stockPriorityVersion, long sellableStock, BigDecimal estimatedDaysToSellOut, BigDecimal lambda) {}
 }

@@ -1,6 +1,8 @@
 package vn.edu.fpt.paspm.utility;
 
 import java.math.BigDecimal;
+import vn.edu.fpt.paspm.catalog.inventory.BatchExpiryRules;
+import vn.edu.fpt.paspm.utility.UtilityContracts.PrioritySource;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -21,7 +23,8 @@ public class WeightV2Calculator {
         this.source=source;this.products=products;this.risk=risk;this.seasons=seasons;
     }
     public record SeasonScore(BigDecimal weight,Integer seasonId) { public static final SeasonScore NONE=new SeasonScore(BigDecimal.ZERO,null); }
-    public record ProductWeight(int productId,ExpiryRiskCalculator.Result expiry,SeasonScore season,BigDecimal weight,List<String> warnings) {}
+    public record ProductWeight(int productId,ExpiryRiskCalculator.Result expiry,SeasonScore season,BigDecimal weight,List<String> warnings,
+        PrioritySource prioritySource, BigDecimal priorityValue, long sellableStock) {}
 
     public List<SeasonCopy> activeSeasons(int store,LocalDate analysisDate) { return seasons.active(store,analysisDate); }
 
@@ -48,11 +51,25 @@ public class WeightV2Calculator {
         var batches="ACTIVE".equals(product.status())?products.riskBatches(store,product.id()):List.<ExpiryRiskCalculator.Batch>of();
         var expiry=risk.calculate(product.requiresExpiry(),batches,analysisDate,config.salesWindowDays(),unitsSold.getOrDefault(product.id(),0L));
         var season=seasonScores.getOrDefault(product.id(),SeasonScore.NONE);
-        var weight=UtilityMath.weightV2(config.lambda(),config.alpha(),config.beta(),expiry.riskScaled(),expiry.eligibleScaled(),season.weight());
+        long stock = batches.stream().filter(b -> "ACTIVE".equals(b.status()) && b.remainingQuantity() > 0
+                && !BatchExpiryRules.isExpired(b.expiryDate(),analysisDate))
+            .mapToLong(ExpiryRiskCalculator.Batch::remainingQuantity).sum();
+        var source = product.requiresExpiry() ? PrioritySource.EXPIRY : PrioritySource.STOCK;
+        var value = expiry.score();
+        var numerator = expiry.riskScaled();
+        var denominator = expiry.eligibleScaled();
+        if (source == PrioritySource.STOCK) {
+            value = stock == 0 ? BigDecimal.ZERO : product.stockPriority();
+            numerator = value.unscaledValue();
+            denominator = java.math.BigInteger.TEN.pow(value.scale());
+        }
+        var weight=UtilityMath.weightV2(config.lambda(),config.alpha(),config.beta(),numerator,denominator,season.weight());
         var warnings=new ArrayList<String>(expiry.evidence().warnings());
         if(!expiry.batchesMissingPushDay().isEmpty())warnings.add("Product "+product.id()+": batches "+expiry.batchesMissingPushDay()+" have no push day and are excluded from expiry risk");
         if(expiry.evidence().warnings().contains(ExpiryRiskCalculator.SLOW_MOVING))warnings.add("Product "+product.id()+": "+ExpiryRiskCalculator.SLOW_MOVING+" (no units sold in the last "+config.salesWindowDays()+" days; U_expiry = 0)");
         if("NO_SELLABLE_BATCH".equals(expiry.status()))warnings.add("Product "+product.id()+": no sellable batch; historical transactions retained");
-        return new ProductWeight(product.id(),expiry,season,weight,List.copyOf(warnings));
+        if (source == PrioritySource.STOCK && stock == 0)
+            warnings.add("Product " + product.id() + ": Out of stock: priority is not applied");
+        return new ProductWeight(product.id(),expiry,season,weight,List.copyOf(warnings),source,value,stock);
     }
 }

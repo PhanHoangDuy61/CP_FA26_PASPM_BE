@@ -11,15 +11,31 @@ import vn.edu.fpt.paspm.common.ApiException;
 @Repository
 public class UtilityProductRepository {
     /** Live product facts used by W2 scoring and F06 eligibility. The legacy scoring columns were dropped by V26. */
-    public record Product(int id,boolean requiresExpiry,String status) {}
-    private static final String COLUMNS="product_id,requires_expiry,status";
-    private final RowMapper<Product> mapper=(rs,row)->new Product(rs.getInt(1),rs.getBoolean(2),rs.getString(3));
+    public record Product(int id,boolean requiresExpiry,String status, BigDecimal stockPriority, long priorityVersion) {}
+    private static final String COLUMNS="product_id,requires_expiry,status,stock_priority,stock_priority_version";
+    private final RowMapper<Product> mapper=(rs,row)->new Product(rs.getInt(1),rs.getBoolean(2),rs.getString(3),rs.getBigDecimal(4),rs.getLong(5));
     private final JdbcTemplate jdbc;
     public UtilityProductRepository(JdbcTemplate jdbc) { this.jdbc=jdbc; }
     public Product product(int storeId,int id) {
         return jdbc.query("SELECT "+COLUMNS+" FROM product WHERE store_id=? AND product_id=?",mapper,storeId,id)
             .stream().findFirst().orElseThrow(()->new ApiException(404,"Product not found"));
     }
+    public void savePriority(int store, int id, int actor, UtilityContracts.StockPriorityUpdate update) {
+        int changed = jdbc.update("""
+            UPDATE product SET stock_priority=?, stock_priority_version=stock_priority_version+1,
+                stock_priority_updated_by=?, stock_priority_updated_at=CURRENT_TIMESTAMP(6)
+            WHERE store_id=? AND product_id=? AND deleted_at IS NULL AND requires_expiry=FALSE
+                AND stock_priority_version=?
+            """, update.stockPriority(), actor, store, id, update.expectedVersion());
+        if (changed == 0) {
+            var current = jdbc.query("SELECT requires_expiry FROM product WHERE store_id=? AND product_id=? AND deleted_at IS NULL",
+                (rs, row) -> rs.getBoolean(1), store, id).stream().findFirst()
+                .orElseThrow(() -> new ApiException(404, "Product not found"));
+            if (current) throw new ApiException(400, "Stock priority requires a product without required expiry");
+            throw new ApiException(409, "Stock priority version conflict");
+        }
+    }
+
     public List<Product> pushCandidates(int storeId,Integer productId) {
         // W2: push days live on inventory batches.
         String sql="SELECT "+COLUMNS+" FROM product WHERE store_id=? AND status='ACTIVE' AND requires_expiry=TRUE";

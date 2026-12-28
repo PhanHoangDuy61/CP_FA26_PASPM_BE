@@ -26,7 +26,7 @@ public class UtilityJsonVersions {
         if(version.isMissingNode()||version.isNull())return false;
         if(!version.isTextual())throw new vn.edu.fpt.paspm.common.UnsupportedScoringVersion(version.toString());
         return switch(version.asText()) {
-            case V2 -> true;
+            case V2, STOCK_VERSION -> true;
             case "F03_LINEAR_V1",ExpiryScoreCalculator.SCORING_VERSION -> false;
             default -> throw new vn.edu.fpt.paspm.common.UnsupportedScoringVersion(version.toString());
         };

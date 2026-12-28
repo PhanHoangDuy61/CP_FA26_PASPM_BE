@@ -7,12 +7,13 @@ import java.util.List;
 /** Stored JSON models. Legacy records are retained; no read rewrites stored documents. */
 public final class UtilityVersionedContracts {
     private UtilityVersionedContracts() {}
+    public static final String STOCK_VERSION="W2_EXPIRY_STOCK_SEASON_V1";
     public static final String V2="W2_EXPIRY_SEASON_V1";
     private static void requireV2(String version) { if(!V2.equals(version))throw new IllegalArgumentException("Unsupported scoringVersion"); }
     public interface WeightSettings { BigDecimal lambda(); long version(); String scoringVersion(); }
     public record WeightV2(BigDecimal alpha,BigDecimal beta,BigDecimal lambda,int salesWindowDays,
         long version,String scoringVersion) implements WeightSettings {
-        public WeightV2 { requireV2(scoringVersion); }
+        public WeightV2 { if (!STOCK_VERSION.equals(scoringVersion)) requireV2(scoringVersion); }
         /** A Store that never saved a configuration (same values as the V25 conversion of a missing config, version 1). */
         public static WeightV2 defaults() {
             return new WeightV2(new BigDecimal("0.5"),new BigDecimal("0.5"),BigDecimal.ZERO,30,1,V2);

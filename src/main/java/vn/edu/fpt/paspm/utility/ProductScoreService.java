@@ -22,6 +22,12 @@ public class ProductScoreService {
             WeightV2Calculator weights,UtilityTimeZone timeZone) {
         this.access=access;this.products=products;this.settings=settings;this.weights=weights;this.timeZone=timeZone;
     }
+    @Transactional(isolation=Isolation.REPEATABLE_READ)
+    public Scores update(Jwt jwt, int id, StockPriorityUpdate update) {
+        products.savePriority(access.currentStoreId(jwt), id, Integer.parseInt(jwt.getSubject()), update);
+        return get(jwt,id);
+    }
+
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Scores get(Jwt jwt,int id) {
         int store=access.currentStoreId(jwt);
@@ -37,8 +43,13 @@ public class ProductScoreService {
         BigDecimal weight=result.weight();
         if(!lambdaValid) { weight=null;warnings.add("Selected lambda is outside the current system policy [0, lambdaMax]; update the Store weight configuration"); }
         var seasons=active.stream().filter(s->s.productIds().contains(id)).toList();
+        long sold = units.getOrDefault(id,0L);
+        BigDecimal days = result.sellableStock() == 0 ? BigDecimal.ZERO : sold == 0 ? null :
+            BigDecimal.valueOf(result.sellableStock()).multiply(BigDecimal.valueOf(config.salesWindowDays()))
+                .divide(BigDecimal.valueOf(sold),2,java.math.RoundingMode.HALF_UP);
         return new Scores(id,result.expiry().score(),result.season().weight(),result.season().seasonId(),weight,result.expiry().status(),
-            result.expiry().evidence(),result.expiry().batchesMissingPushDay(),seasons,date,timeZone.id(),config.version(),config.scoringVersion(),
-            lambdaValid,weight!=null,List.copyOf(warnings));
+            result.expiry().evidence(),result.expiry().batchesMissingPushDay(),seasons,date,timeZone.id(),config.version(),UtilityVersionedContracts.STOCK_VERSION,
+            lambdaValid,weight!=null,List.copyOf(warnings),result.prioritySource(),result.priorityValue(),
+            product.stockPriority(),product.priorityVersion(),result.sellableStock(),days,config.lambda());
     }
 }
