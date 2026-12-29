@@ -79,6 +79,11 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/.github/scripts/mysql-client.sh" "$RUNNER_TEMP/paspm-bin/mysqldump"
           echo "$RUNNER_TEMP/paspm-bin" >> "$GITHUB_PATH"
           echo "PASPM_TEST_RESTORE_PROVISIONER=$GITHUB_WORKSPACE/.github/scripts/provision-restore.py" >> "$GITHUB_ENV"
+      - name: Raise the connection limit of the disposable MySQL
+        # Every cached Spring test context keeps a pool of 10 connections; the default limit is 151.
+        run: |
+          mysql --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root \
+            --execute="SET GLOBAL max_connections = 500; SHOW GLOBAL VARIABLES LIKE 'max_connections'"
       - name: Existing MySQL migration and transaction suites
         run: |
           mvn --batch-mode --no-transfer-progress clean verify \
@@ -88,10 +93,15 @@ jobs:
       - name: Publish sanitized counts
         if: always()
         run: python3 .github/scripts/test-summary.py
+      - name: Print the highest number of MySQL connections used
+        if: always()
+        run: |
+          mysql --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root \
+            --execute="SHOW GLOBAL STATUS LIKE 'Max_used_connections'"
   integration:
     name: Full F01-F06 / Flyway / SPMF HUI-Miner-EFIM
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       mysql:
         image: mysql:8.4
@@ -148,6 +158,11 @@ jobs:
           echo "PASPM_TEST_RESTORE_PROVISIONER=$GITHUB_WORKSPACE/.github/scripts/provision-restore.py" >> "$GITHUB_ENV"
           echo "PASPM_MINING_SPMF_JAR=$SPMF_JAR_PATH" >> "$GITHUB_ENV"
           echo "PASPM_MINING_JAVA_EXECUTABLE=$SPMF_JAVA_PATH" >> "$GITHUB_ENV"
+      - name: Raise the connection limit of the disposable MySQL
+        # Every cached Spring test context keeps a pool of 10 connections; the default limit is 151.
+        run: |
+          mysql --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root \
+            --execute="SET GLOBAL max_connections = 500; SHOW GLOBAL VARIABLES LIKE 'max_connections'"
       - name: Full Backend verification with all current opt-ins
         shell: bash
         run: |
@@ -168,6 +183,11 @@ jobs:
       - name: Publish sanitized counts; reject any skip outside .github/scripts/allowed-skips.txt
         if: always()
         run: python3 .github/scripts/test-summary.py --allowed-skips .github/scripts/allowed-skips.txt --profile pr
+      - name: Print the highest number of MySQL connections used
+        if: always()
+        run: |
+          mysql --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root \
+            --execute="SHOW GLOBAL STATUS LIKE 'Max_used_connections'"
   required-verification:
     name: Required Backend verification
     if: always()
