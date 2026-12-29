@@ -288,4 +288,13 @@ class PersonalisationIntegrationTest {
         jdbc.update("UPDATE campaign SET status='ACTIVE' WHERE store_id=?",s);
         mvc.perform(get(home)).andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").value(true));
     }
+
+    @Test void suggestionSchemaDoesNotReuseTheMiningScheduleRequest() throws Exception {
+        JsonNode api=json.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertEquals("#/components/schemas/SuggestionRequest",api.path("paths")
+                .path("/api/storefront/{storeSlug}/suggestions").at("/post/requestBody/content/application~1json/schema/$ref").asText());
+        assertEquals(10,api.at("/components/schemas/SuggestionRequest/properties/viewedProductIds/maxItems").asInt());
+        assertTrue(api.at("/components/schemas/Request/properties").has("frequency"));
+    }
 }

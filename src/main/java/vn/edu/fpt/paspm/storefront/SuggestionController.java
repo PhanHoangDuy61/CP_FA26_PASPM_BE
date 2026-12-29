@@ -2,6 +2,7 @@ package vn.edu.fpt.paspm.storefront;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -26,7 +27,8 @@ import static vn.edu.fpt.paspm.storefront.personalisation.SuggestionRules.*;
 
 @RestController
 public class SuggestionController {
-    public record Request(@NotNull @Size(max=10) @JsonDeserialize(contentUsing=StrictIntegerDeserializer.class)
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public record SuggestionRequest(@NotNull @Size(max=10) @JsonDeserialize(contentUsing=StrictIntegerDeserializer.class)
                           List<@NotNull @Positive Integer> viewedProductIds) {
         @Override public String toString() { return "Suggestion request"; }
     }
@@ -53,7 +55,7 @@ public class SuggestionController {
     @SecurityRequirements
     @Operation(operationId="storefrontSuggestions", summary="Suggest products for a guest or signed-in customer")
     @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
-    public Sections suggestions(@PathVariable String storeSlug, @Valid @RequestBody Request request,
+    public Sections suggestions(@PathVariable String storeSlug, @Valid @RequestBody SuggestionRequest request,
                                 @AuthenticationPrincipal Jwt jwt) {
         var store = stores.publicStore(storeSlug);
         if (store == null) throw new ApiException(404, "Storefront not found");
