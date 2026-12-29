@@ -333,6 +333,32 @@ class PersonalisationIntegrationTest {
         mvc.perform(get(home)).andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").value(true));
     }
 
+    @Test void omittedRepeatChoiceFollowsIndustryOnFirstEnableOnly() throws Exception {
+        for (var industry : vn.edu.fpt.paspm.catalog.store.StoreContracts.Industry.values()) {
+            int store = store("Defaults", true);
+            int actor = user("MERCHANDISER", store);
+            activeLayout(store, snapshot(store, actor), actor);
+            jdbc.update("UPDATE store SET industry=? WHERE store_id=?", industry.name(), store);
+            jdbc.update("UPDATE campaign SET status='DRAFT' WHERE store_id=?", store);
+            long campaign = jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?", Long.class, store);
+            String url = "/api/campaigns/" + campaign + "/personalisation";
+            String bearer = "Bearer " + auth.token(users.findById(actor)).accessToken();
+            boolean initial = List.of("FOOD_BEVERAGE", "COSMETICS").contains(industry.name());
+            for (int version = 1; version <= 4; version++) {
+                var body = json.createObjectNode().put("expectedVersion", version).put("personalisation", version < 4);
+                if (version == 2) body.put("buyAgain", !initial);
+                if (version == 4) body.put("buyAgain", true);
+                mvc.perform(put(url).header("Authorization", bearer).contentType("application/json")
+                                .content(json.writeValueAsBytes(body)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.version").value(version + 1))
+                        .andExpect(jsonPath("$.personalisation").value(version < 4))
+                        .andExpect(jsonPath("$.buyAgain").value(version == 1 ? initial : version < 4 && !initial))
+                        .andExpect(jsonPath("$.decision").value("CHOOSE_B"));
+            }
+        }
+    }
+
     @Test void suggestionSchemaDoesNotReuseTheMiningScheduleRequest() throws Exception {
         JsonNode api=json.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
