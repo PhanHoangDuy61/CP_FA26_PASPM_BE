@@ -15,8 +15,12 @@ class InteractionKeys {
     private static final Base64.Encoder ENCODE = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder DECODE = Base64.getUrlDecoder();
 
-    enum BlockType { BANNER, BUNDLE, CROSS_SELL, FBT }
+    enum BlockType {
+        BANNER, BUNDLE, CROSS_SELL, FBT, FOR_YOU, BUY_AGAIN;
+        boolean suggestion() { return this == FOR_YOU || this == BUY_AGAIN; }
+    }
 
+    // The signed numeric slot identifies a layout block or, for a suggestion, the exact product.
     record Context(int storeId, long campaignId, long layoutId, long layoutVersion, BlockType type, int blockNo) {}
 
     private final SecretKeySpec signingKey;

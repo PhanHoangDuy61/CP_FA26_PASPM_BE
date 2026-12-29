@@ -16,6 +16,9 @@ public final class CampaignAnalyticsContracts {
             @Schema(types = {"string", "null"}, format = "date-time") Instant endAt,
             @Schema(types = {"integer", "null"}, format = "int64") Long layoutId) {}
 
+    public enum SuggestionSection { FOR_YOU, BUY_AGAIN }
+    public record SuggestionBreakdown(SuggestionSection section, long clicks, long addToCartClicks) {}
+
     public record InteractionBreakdown(RecommendationType blockType, long clicks, long addToCartClicks) {}
 
     public record CampaignAnalytics(long campaignId, String name, String status,
@@ -26,5 +29,7 @@ public final class CampaignAnalyticsContracts {
             @Schema(types = {"integer", "null"}, format = "int64") Long completedPaidOrders,
             @Schema(types = {"integer", "null"}, format = "int64") Long totalClicks,
             @Schema(types = {"integer", "null"}, format = "int64") Long totalAddToCartClicks,
-            List<CampaignRevenue.DailyRevenue> dailyRevenue, List<InteractionBreakdown> interactionBreakdown) {}
+            List<CampaignRevenue.DailyRevenue> dailyRevenue, List<InteractionBreakdown> interactionBreakdown,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            List<SuggestionBreakdown> suggestionBreakdown) {}
 }

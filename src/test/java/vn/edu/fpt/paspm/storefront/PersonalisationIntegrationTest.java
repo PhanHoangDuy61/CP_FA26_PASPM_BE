@@ -202,6 +202,27 @@ class PersonalisationIntegrationTest {
                 .andExpect(jsonPath("$.forYou[0].product.productId").value(y))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Bought together with Coffee"))
                 .andExpect(jsonPath("$.forYou[0].product.costPrice").doesNotExist());
+        String key = json.readTree(mvc.perform(post(path).contentType("application/json").content(body))
+                .andReturn().getResponse().getContentAsString()).at("/forYou/0/interactionKey").asText();
+        assertFalse(key.isEmpty());
+        String events=path.replace("suggestions","interactions");
+        var click = new java.util.HashMap<String,Object>();
+        click.put("interactionId",UUID.randomUUID().toString());
+        click.put("interactionKey",key);
+        click.put("eventType","CLICK");
+        click.put("productId",x);
+        mvc.perform(post(events).contentType("application/json").content(json.writeValueAsString(click)))
+                .andExpect(status().isNotFound());
+        click.put("productId",y);
+        for(int retry=0;retry<2;retry++)
+            mvc.perform(post(events).contentType("application/json").content(json.writeValueAsString(click)))
+                    .andExpect(status().isNoContent());
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=? AND block_type='FOR_YOU' AND cart_id IS NULL AND block_no IS NULL",Integer.class,store));
+        long campaign = jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?",Long.class,store);
+        String admin = auth.token(users.findById(user("STORE_ADMIN",store))).accessToken();
+        mvc.perform(get("/api/dashboard/campaigns/"+campaign+"/analytics").header("Authorization","Bearer "+admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.suggestionBreakdown[0].clicks").value(1))
+                .andExpect(jsonPath("$.suggestionBreakdown[1].clicks").value(0));
         jdbc.update("UPDATE campaign SET published_at=? WHERE store_id=?",java.sql.Timestamp.from(Instant.now().minusSeconds(60)),store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(jsonPath("$.forYou").isEmpty());
         jdbc.update("UPDATE campaign SET published_at=CURRENT_TIMESTAMP,source_mining_run_id=NULL WHERE store_id=?",store);

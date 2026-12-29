@@ -64,7 +64,23 @@ class CampaignAnalyticsService {
                 interactionCoverage == Coverage.UNAVAILABLE ? null : interactions.stream().mapToLong(InteractionBreakdown::clicks).sum(),
                 interactionCoverage == Coverage.UNAVAILABLE ? null : interactions.stream().mapToLong(InteractionBreakdown::addToCartClicks).sum(),
                 financialCoverage == Coverage.COMPLETE ? amounts.dailyRevenue() : List.of(),
-                interactionCoverage == Coverage.UNAVAILABLE ? List.of() : interactions);
+                interactionCoverage == Coverage.UNAVAILABLE ? List.of() : interactions,
+                campaign.personalisation() ? suggestions(storeId, campaignId) : null);
+    }
+
+    private List<SuggestionBreakdown> suggestions(int store, long campaign) {
+        var totals = new EnumMap<SuggestionSection, SuggestionBreakdown>(SuggestionSection.class);
+        jdbc.query("""
+                SELECT block_type, SUM(CASE WHEN event_type='CLICK' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN event_type='ADD_TO_CART_CLICK' THEN 1 ELSE 0 END)
+                FROM storefront_event WHERE store_id=? AND campaign_id=?
+                  AND block_type IN ('FOR_YOU','BUY_AGAIN') GROUP BY block_type
+                """, rs -> {
+            var section = SuggestionSection.valueOf(rs.getString(1));
+            totals.put(section, new SuggestionBreakdown(section, rs.getLong(2), rs.getLong(3)));
+        }, store, campaign);
+        return Arrays.stream(SuggestionSection.values()).map(section ->
+                totals.getOrDefault(section, new SuggestionBreakdown(section, 0, 0))).toList();
     }
 
     private List<InteractionBreakdown> interactions(int storeId, long campaignId) {
@@ -75,6 +91,7 @@ class CampaignAnalyticsService {
                     SUM(CASE WHEN event_type='ADD_TO_CART_CLICK' THEN 1 ELSE 0 END) AS add_clicks
                 FROM storefront_event
                 WHERE store_id=? AND campaign_id=? AND event_type IN ('CLICK','ADD_TO_CART_CLICK')
+                  AND block_type IN ('BANNER','BUNDLE','CROSS_SELL','FBT')
                 GROUP BY block_type
                 """, rs -> {
             var type = RecommendationType.valueOf(rs.getString("block_type"));

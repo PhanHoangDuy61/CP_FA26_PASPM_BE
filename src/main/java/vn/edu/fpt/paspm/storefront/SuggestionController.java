@@ -8,7 +8,7 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -30,16 +30,18 @@ public class SuggestionController {
                           List<@NotNull @Positive Integer> viewedProductIds) {
         @Override public String toString() { return "Suggestion request"; }
     }
-    public record Suggestion(ProductCard product, int level, String reason) {}
+    public record Suggestion(ProductCard product, int level, String reason, String interactionKey) {}
     public record Sections(List<Suggestion> forYou, List<Suggestion> buyAgain) {}
 
     private final StorefrontRepository stores;
     private final SuggestionRepository data;
     private final StorefrontService storefront;
     private final UtilityTimeZone zone;
+    private final InteractionKeys keys;
 
     SuggestionController(StorefrontRepository stores, SuggestionRepository data, StorefrontService storefront,
-                         UtilityTimeZone zone) {
+                         UtilityTimeZone zone, InteractionKeys keys) {
+        this.keys = keys;
         this.stores = stores;
         this.data = data;
         this.storefront = storefront;
@@ -82,8 +84,10 @@ public class SuggestionController {
         picks.forYou().forEach(p -> selected.add(p.id()));
         picks.buyAgain().forEach(p -> selected.add(p.id()));
         var offers = stores.activeProductPromotions(id,selected,now);
-        Function<Pick,Suggestion> card = p -> new Suggestion(storefront.card(rows.get(p.id()),
-                stock.get(p.id()),offers.get(p.id())),p.level(),p.reason());
-        return new Sections(picks.forYou().stream().map(card).toList(),picks.buyAgain().stream().map(card).toList());
+        BiFunction<Pick,InteractionKeys.BlockType,Suggestion> card = (p,type) -> new Suggestion(
+                storefront.card(rows.get(p.id()),stock.get(p.id()),offers.get(p.id())),p.level(),p.reason(),
+                keys.issue(new InteractionKeys.Context(id,active.campaignId(),active.layoutId(),active.layoutVersion(),type,p.id())));
+        return new Sections(picks.forYou().stream().map(p -> card.apply(p,InteractionKeys.BlockType.FOR_YOU)).toList(),
+                picks.buyAgain().stream().map(p -> card.apply(p,InteractionKeys.BlockType.BUY_AGAIN)).toList());
     }
 }
