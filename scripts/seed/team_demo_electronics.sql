@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- Fictional demo data made by the PASPM team. Run once on a disposable MySQL 8.4 demo schema after V45.
 -- The file refuses to run without a confirmation. Each confirmation is good for one run:
 --   mysql --init-command="SET @confirm_demo_seed='YES'" <disposable demo schema> < scripts/seed/team_demo_electronics.sql
