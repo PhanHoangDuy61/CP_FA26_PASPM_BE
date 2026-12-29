@@ -45,7 +45,7 @@ class StorefrontInteractions {
                         block_no,interaction_id,block_type,product_id,placement_position)
                     VALUES (?,?,?,?,?,?,?,?,?,?)
                     """, store.id(), event.eventType(), context.campaignId(), context.layoutId(), context.layoutVersion(),
-                    context.blockNo(), event.interactionId(), context.type().name(), event.productId(), position);
+                    context.type().suggestion() ? null : context.blockNo(), event.interactionId(), context.type().name(), event.productId(), position);
         } catch (DuplicateKeyException duplicate) {
             // The unique interaction id also covers simultaneous writers locking different Stores.
             accepted = acceptedEvent(event.interactionId());
@@ -62,6 +62,11 @@ class StorefrontInteractions {
             throw new ApiException(409, "Recommendation context is no longer active", "STOREFRONT_INTERACTION_STALE");
         }
 
+        if (context.type().suggestion()) {
+            if (!active.personalisation() || (context.type() == BlockType.BUY_AGAIN && !active.buyAgain())
+                    || !Objects.equals(context.blockNo(), event.productId())) throw InteractionKeys.unavailable();
+            return null;
+        }
         var placement = storefront.activeHome(store, active, false).zones().stream().flatMap(zone -> zone.placements().stream())
                 .filter(block -> block.type().equals(context.type().name()) && block.blockNo() == context.blockNo())
                 .findFirst().orElseThrow(InteractionKeys::unavailable);
@@ -87,7 +92,7 @@ class StorefrontInteractions {
                 SELECT store_id,campaign_id,layout_id,layout_version,block_type,block_no,event_type,product_id
                 FROM storefront_event WHERE interaction_id=?
                 """, (rs, row) -> new AcceptedEvent(new Context(rs.getInt(1),rs.getLong(2),rs.getLong(3),rs.getLong(4),
-                        BlockType.valueOf(rs.getString(5)),rs.getInt(6)), rs.getString(7), rs.getObject(8, Integer.class)),
+                        BlockType.valueOf(rs.getString(5)),rs.getInt(6) == 0 ? rs.getInt(8) : rs.getInt(6)), rs.getString(7), rs.getObject(8, Integer.class)),
                 interactionId).stream().findFirst().orElse(null);
     }
 

@@ -226,6 +226,16 @@ class CartRepository {
         refreshBundleCompleteness(storeId, cartId);
     }
 
+    void deleteBundleGroups(int storeId, long cartId) {
+        jdbc.update("""
+                DELETE FROM shopping_cart_bundle_component
+                WHERE store_id=? AND bundle_group_id IN (
+                    SELECT bundle_group_id FROM shopping_cart_bundle_group WHERE store_id=? AND cart_id=?
+                )
+                """, storeId, storeId, cartId);
+        jdbc.update("DELETE FROM shopping_cart_bundle_group WHERE store_id=? AND cart_id=?", storeId, cartId);
+    }
+
     void clearBundleContributions(int storeId, long cartId) {
         jdbc.update("""
                 UPDATE shopping_cart_bundle_component SET added_quantity=0

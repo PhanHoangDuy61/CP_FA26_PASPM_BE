@@ -79,3 +79,10 @@ The response includes `campaignId`, `name`, `status`, nullable `selectedLayoutId
 - The metric describes Store revenue during time intervals. Campaign attribution, conversion, estimated utility and offline replay do not contribute.
 
 Use existing valid full and partial refund rows recorded before or after completion. A fully refunded completed order contributes zero net revenue and counts as one order. The Analytics endpoint is read-only. The Phase 6 scope adds no refund UI, workflow, API or provider integration.
+
+
+## Phase 3 · 29 December 2026
+
+### Suggestion counts
+
+For enabled campaigns, campaign analytics adds suggestionBreakdown for FOR_YOU and BUY_AGAIN. Display separate lines for clicks and add-to-cart clicks. Do not add either to the four recommendation totals. Disabled and legacy campaigns omit this field. Counts are events, not unique customers or evidence of increased sales. Database access could allow correlation with orders by timestamp.

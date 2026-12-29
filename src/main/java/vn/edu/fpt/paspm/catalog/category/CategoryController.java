@@ -40,9 +40,9 @@ public class CategoryController {
     public CategoryView get(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) { return categories.get(jwt, id); }
 
     @Operation(operationId = "createCategory", summary = "Create a category in the authenticated Store",
-            description = "A Store may have at most 30 ACTIVE categories. Creating ACTIVE at capacity returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED.")
+            description = "A Store may have at most 30 ACTIVE categories. Creating ACTIVE at capacity returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Duplicate names in this Store return CATEGORY_NAME_DUPLICATE.")
     @ApiResponse(responseCode = "409",
-            description = "Creating an ACTIVE category when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}. INACTIVE categories do not count.")
+            description = "Creating an ACTIVE category when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}. INACTIVE categories do not count. Duplicate names in this Store return CATEGORY_NAME_DUPLICATE.")
     @PostMapping("/api/categories")
     @ResponseStatus(HttpStatus.CREATED)
     public CategoryView create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CategoryRequest request) {
@@ -50,9 +50,9 @@ public class CategoryController {
     }
 
     @Operation(operationId = "updateCategory", summary = "Update a Store category",
-            description = "Activating an INACTIVE category when the Store already has 30 ACTIVE categories returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Other updates and deactivation remain allowed.")
+            description = "Activating an INACTIVE category when the Store already has 30 ACTIVE categories returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Deactivation remains allowed. Duplicate names in this Store return CATEGORY_NAME_DUPLICATE.")
     @ApiResponse(responseCode = "409",
-            description = "Changing an INACTIVE category to ACTIVE when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}.")
+            description = "Changing an INACTIVE category to ACTIVE when the Store already has 30 ACTIVE categories returns {code: CATEGORY_ACTIVE_LIMIT_EXCEEDED, error}. Duplicate names in this Store return CATEGORY_NAME_DUPLICATE.")
     @PutMapping("/api/categories/{id}")
     public CategoryView update(@AuthenticationPrincipal Jwt jwt, @PathVariable int id,
                                @Valid @RequestBody CategoryRequest request) {

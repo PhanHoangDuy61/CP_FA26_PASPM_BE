@@ -66,6 +66,46 @@ class CatalogIntegrationTest {
     }
 
     @Test
+    void concurrentCreatesShareOneCategoryName() throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> create = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return mvc.perform(post("/api/categories").header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Coffee\",\"status\":\"ACTIVE\"}"))
+                        .andReturn().getResponse().getStatus();
+            };
+            var first = pool.submit(create);
+            var second = pool.submit(create);
+            assertEquals(List.of(201,409), java.util.stream.Stream.of(first.get(),second.get()).sorted().toList());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void duplicateCategoryNamesAreScopedAndLegacyRowsRemainUsable() throws Exception {
+        jdbc.update("INSERT INTO category(store_id,name,status) VALUES (?, 'Tea','INACTIVE'), (?, 'tea','ACTIVE')",
+                firstStoreId, firstStoreId);
+        int id = jdbc.queryForObject("SELECT category_id FROM category WHERE store_id=? AND status='ACTIVE'",
+                Integer.class, firstStoreId);
+        String body = "{\"name\":\"  TEA  \",\"status\":\"ACTIVE\"}";
+        mvc.perform(post("/api/categories").header("Authorization", "Bearer " + storeAdminToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATEGORY_NAME_DUPLICATE"));
+        mvc.perform(post("/api/categories").header("Authorization", "Bearer " + otherStoreToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+        mvc.perform(put("/api/categories/{id}", id).header("Authorization", "Bearer " + storeAdminToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body.replace("  TEA  ", "tea")))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/categories/{id}", id).header("Authorization", "Bearer " + storeAdminToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body.replace("  TEA  ", "TEA")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATEGORY_NAME_DUPLICATE"));
+    }
+
+    @Test
     void catalogRequiresAuthenticationAndAuthorizedStoreRole() throws Exception {
         mvc.perform(get("/api/categories")).andExpect(status().isUnauthorized());
 

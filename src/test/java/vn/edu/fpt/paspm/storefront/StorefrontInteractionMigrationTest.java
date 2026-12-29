@@ -177,4 +177,27 @@ class StorefrontInteractionMigrationTest {
     }
 
     private record Revision(int storeId, long campaignId, long layoutId) {}
+
+    @Test void v47PreservesEventsAndSeparatesSuggestionClicks() { verifySuggestions(h2()); }
+
+    static void verifySuggestions(DataSource source) {
+        Flyway.configure().dataSource(source).target("46").load().migrate();
+        var db = new JdbcTemplate(source);
+        var ctx = createContext(db, "suggestions");
+        insertInteraction(db, ctx, randomId(), "CLICK", "FBT", 11, 1);
+        var before = db.queryForList("SELECT * FROM storefront_event");
+        Flyway.configure().dataSource(source).load().migrate();
+        assertEquals(before, db.queryForList("SELECT * FROM storefront_event"));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM campaign WHERE personalisation_enabled OR buy_again_enabled", Integer.class));
+        for (String section : List.of("FOR_YOU", "BUY_AGAIN")) {
+            String insert = """
+                    INSERT INTO storefront_event(store_id,event_type,campaign_id,layout_id,layout_version,
+                                                 interaction_id,block_type,product_id)
+                    VALUES (?, 'CLICK', ?, ?, 1, ?, ?, ?)
+                    """;
+            db.update(insert, ctx.storeId(), ctx.campaignId(), ctx.layoutId(), randomId(), section, 11);
+            assertInvalidContext(() -> db.update(insert, ctx.storeId(), ctx.campaignId(), ctx.layoutId(), randomId(), section, null));
+            assertInvalidContext(() -> insertInteraction(db, ctx, randomId(), "CLICK", section, 11, 1));
+        }
+    }
 }

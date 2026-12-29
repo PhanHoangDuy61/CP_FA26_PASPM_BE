@@ -46,7 +46,8 @@ public class LayoutCampaignRepository {
             long version, Long layoutAId, Long layoutBId, Long selectedLayoutId,
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt,
             Instant activatedAt, Instant endedAt, CampaignSource source,
-            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate) {}
+            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate,
+            boolean personalisation, boolean buyAgain) {}
 
     public record LayoutRow(long id, int storeId, long campaignId, Integer snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, String baselineParams, Instant createdAt, Instant updatedAt) {}
@@ -782,6 +783,19 @@ public class LayoutCampaignRepository {
         return key.longValue();
     }
 
+    boolean defaultBuyAgain(int store) {
+        return jdbc.queryForObject("SELECT industry IN ('FOOD_BEVERAGE','COSMETICS') FROM store WHERE store_id=?",
+                Boolean.class, store);
+    }
+
+    void updatePersonalisation(CampaignRow row, boolean enabled, boolean buyAgain) {
+        int updated = jdbc.update("""
+                UPDATE campaign SET personalisation_enabled=?,buy_again_enabled=?,version=version+1
+                WHERE store_id=? AND campaign_id=? AND status='DRAFT' AND version=?
+                """, enabled, buyAgain, row.storeId(), row.id(), row.version());
+        if (updated != 1) throw new vn.edu.fpt.paspm.common.ApiException(409, "Campaign version is stale");
+    }
+
     private static CampaignRow campaign(ResultSet rs) throws SQLException {
         return new CampaignRow(rs.getLong("campaign_id"), rs.getInt("store_id"), rs.getObject("utility_snapshot_id", Integer.class),
                 nullableLong(rs, "source_mining_run_id"),
@@ -795,7 +809,8 @@ public class LayoutCampaignRepository {
                 rs.getString("campaign_source") == null ? null : CampaignSource.valueOf(rs.getString("campaign_source")),
                 rs.getString("priority_mode") == null ? null
                         : PrioritySectionRanking.Mode.valueOf(rs.getString("priority_mode")),
-                rs.getObject("priority_reference_date", LocalDate.class));
+                rs.getObject("priority_reference_date", LocalDate.class),
+                rs.getBoolean("personalisation_enabled"), rs.getBoolean("buy_again_enabled"));
     }
 
     private static LayoutRow layout(ResultSet rs) throws SQLException {

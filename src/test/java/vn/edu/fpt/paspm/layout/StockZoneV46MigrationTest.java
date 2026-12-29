@@ -40,6 +40,10 @@ class StockZoneV46MigrationTest {
         jdbc.update("UPDATE system_configuration SET config_value=?,config_version=7 WHERE config_key='LAYOUT_CAPACITY_POLICY'", SAVED_POLICY);
         assertThrows(DataAccessException.class, () -> place(jdbc, layout, product, "STOCK"));
         var before = rows(jdbc);
+        before.get("campaign").forEach(row -> {
+            row.put("personalisation_enabled", false);
+            row.put("buy_again_enabled", false);
+        });
         var updated = jdbc.queryForMap("SELECT config_version,updated_by,updated_at FROM system_configuration WHERE config_key='LAYOUT_CAPACITY_POLICY'");
 
         var flyway = Flyway.configure().dataSource(source).load();

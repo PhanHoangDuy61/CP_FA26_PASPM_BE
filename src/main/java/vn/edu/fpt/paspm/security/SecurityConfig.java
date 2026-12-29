@@ -119,7 +119,7 @@ public class SecurityConfig {
                                 .hasRole("END_CUSTOMER")
                         .requestMatchers("/api/webhooks/sepay").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST,
-                                "/api/storefront/*/interactions").permitAll()
+                                "/api/storefront/*/interactions", "/api/storefront/*/suggestions").permitAll()
                         // F09 public reads resolve only ACTIVE Stores by slug.
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/api/storefront/stores", "/api/storefront/*/home",

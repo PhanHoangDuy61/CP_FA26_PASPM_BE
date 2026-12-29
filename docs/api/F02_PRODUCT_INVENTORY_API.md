@@ -218,3 +218,10 @@ OpenAPI does not encode nullable response fields: `ProductView.category` can be 
 ## 2026-11-25 — F09 product display fields (V29)
 
 Merged with F09 (branch `Khoi/merge/f09-storefront-be`). `ProductRequest` and `ProductView` add optional `imageUrl` (original F09 contract: absolute HTTP(S), max 2048; superseded by [Product images](#product-images) for uploads) and `description` (max 2000), stored in `product.image_url` / `product.description` (migration V29). Additive: existing clients that omit them keep working. PUT is a full replacement, so a client that edits a product must send the current values back or they are cleared. F02 responses stay administrative (`costPrice`, `stockQuantity`); public clients use F09 `ProductCard` ([F09 API](F09_STOREFRONT_API.md)).
+
+
+## Phase 3 · 29 December 2026
+
+### Store category names
+
+POST /api/categories and PUT /api/categories/{id} return 409 CATEGORY_NAME_DUPLICATE for a conflicting name. Comparison ignores case and outer spaces. Inactive categories reserve their names too. An unchanged name is valid even on legacy duplicates. A Store write lock serializes competing writes. No migration renames existing categories.

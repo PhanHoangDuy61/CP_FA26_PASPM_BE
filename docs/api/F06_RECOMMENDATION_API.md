@@ -277,3 +277,10 @@ Every recommendation view (list/detail/review responses) adds `seasonEnded: bool
 - F06 routes, the eligibility rules and the fingerprint for new recommendations are unchanged (`EligibilityV2` never contained `expiryPushDays`; the W2 fingerprint never read the product columns).
 - Stored v1 eligibility (`RecEligibility` / `RecProductEligibility`, created before W2) still contains `expiryPushDays`; the legacy reader record keeps that field, so old recommendations, review history and stored F06 evidence read back byte-identical after V26 (`LegacyProductColumnsV26MigrationTest`).
 - Live eligibility reads product facts through `UtilityProductRepository.Product (id, requiresExpiry, status)`, which no longer selects the dropped columns.
+
+
+## Phase 3 · 29 December 2026
+
+### Customer suggestions
+
+F09 reads the active campaign's run through recommendation_source. Groups must have been approved by publication time and still be approved. BUNDLE and FBT work from any member. CROSS_SELL works from the anchor only. BANNER is excluded. Layout membership is irrelevant. Only this read path ignores readyForConsumption. It checks each offered product and each level 2 reference independently at request time. Other F06 consumers retain the whole-group check. Neither the four recommendation types nor their labels change.

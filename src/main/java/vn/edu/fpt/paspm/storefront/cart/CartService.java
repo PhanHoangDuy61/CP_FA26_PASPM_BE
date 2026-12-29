@@ -176,6 +176,14 @@ public class CartService {
         return changed(store, customerId, cart, Event.CART_CLEARED, today);
     }
 
+    /** Checkout holds the customer lock and has already matched the quote to this cart version. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void consumeOrderCart(int storeId, long cartId) {
+        carts.clear(storeId, cartId);
+        carts.deleteBundleGroups(storeId, cartId);
+        carts.advanceVersion(storeId, cartId);
+    }
+
     private StoreRow requireStore(String slug) {
         StoreRow store = storefront.publicStore(slug);
         if (store == null) throw new ApiException(404, "Storefront not found");

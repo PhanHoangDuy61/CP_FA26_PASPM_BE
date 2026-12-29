@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 GROUPS = {
-    "backend": ["NotificationIntegrationTest", "AuthIntegrationTest", "RegistrationResumeIntegrationTest", "RegistrationProofIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "CatalogIntegrationTest", "StorefrontIntegrationTest",
+    "backend": ["NotificationIntegrationTest", "AuthIntegrationTest", "RegistrationResumeIntegrationTest", "RegistrationProofIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "SuggestionRulesTest", "CatalogIntegrationTest", "PersonalisationIntegrationTest", "StorefrontIntegrationTest",
                 "LegacyPreflightTest", "MiningInputTest", "FrozenEvidenceReaderTest", "RecommendationRulesTest", "RecommendationAnalysisTest", "RecommendationExplanationTest",
                 "TransactionEvidenceTest", "DatabaseTransactionSourceTest", "TransactionImportIntegrationTest",
                 "TransactionImportSchemaTest", "TransactionCsvParserTest", "TransactionOrderValidatorTest",
@@ -23,13 +23,13 @@ GROUPS = {
                 "LayoutCampaignIntegrationTest", "LayoutCapacityPolicyTest", "StockZoneV46MigrationTest", "FrozenHuimUtilityTest", "OfflineLayoutSimulationTest",
                 "PromotionPricingTest", "CampaignPromotionServiceTest", "CartIntegrationTest", "OrderStatusTransitionIntegrationTest", "FefoAllocationIntegrationTest", "CheckoutDemoSettlementGuardTest", "DashboardIntegrationTest", "CampaignTimelineTest", "CampaignRevenueTest",
                 "BatchExpiryRulesTest", "ExpiryBoundaryF03F06Test", "ProductSoftDeleteIntegrationTest", "ProductSoftDeleteV28MigrationTest", "CampaignSourceRunV35MigrationTest", "StorefrontInteractionMigrationTest",
-                "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
+                "PersonalisationIntegrationTest", "StorefrontIntegrationTest", "SpmfProcessBoundaryTest", "SpmfThirdPartyNoticesTest"],
     "mysql": ["SessionMySqlIntegrationTest", "RegistrationResumeMySqlIntegrationTest", "RegistrationProofMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
               "RecommendationMigrationTest", "TransactionImportMySqlIntegrationTest",
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
-              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "DemoElectronicsSeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "StockZoneV46MySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
+              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CatalogMySqlIntegrationTest", "DemoGrocerySeedMySqlTest", "DemoElectronicsSeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "StockZoneV46MySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "PersonalisationMySqlIntegrationTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
 }
 
 if __name__ == "__main__":

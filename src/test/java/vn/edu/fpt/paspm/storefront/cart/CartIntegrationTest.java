@@ -717,6 +717,121 @@ class CartIntegrationTest {
                 "SELECT status FROM inventory_reservation WHERE order_id=?", String.class, orderId));
         assertEquals(0, count("payment_attempt"));
         assertEquals(0, count("sales_transaction"));
+        assertConsumedCart();
+    }
+
+    private String checkoutPath() {
+        return base.substring(0, base.length() - "/cart".length()) + "/checkout";
+    }
+
+    private long quoteCart() throws Exception {
+        var result = call(post(checkoutPath() + "/quotes")).andExpect(status().isCreated());
+        return json.readTree(result.andReturn().getResponse().getContentAsString()).get("quoteId").asLong();
+    }
+
+    private MockHttpServletRequestBuilder confirm(long quote, String key, String method) throws Exception {
+        return post(checkoutPath() + "/orders").header("Idempotency-Key", key).contentType("application/json")
+                .content(json.writeValueAsString(java.util.Map.of("quoteId", quote, "paymentMethod", method)));
+    }
+
+    private void assertConsumedCart() throws Exception {
+        call(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.items").isEmpty());
+        assertEquals(0, count("shopping_cart_item"));
+        assertEquals(0, count("shopping_cart_bundle_group"));
+        assertEquals(0, count("shopping_cart_bundle_component"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=? AND event_type='CART_CLEARED'",
+                Integer.class, storeId));
+    }
+
+    @Test
+    void checkoutConsumesDiscountedComboOnlyInItsStoreAndReplayLeavesNewItems() throws Exception {
+        String slug = "other-" + UUID.randomUUID();
+        int other = product(store(slug,"ACTIVE"), false);
+        batch(other, 5, "ACTIVE", null);
+        call(post(url(slug) + "/items").header("If-Match", tag(0)).contentType("application/json")
+                .content(item(other, 1))).andExpect(status().isOk());
+        int first = product(storeId, false), second = product(storeId, false);
+        jdbc.update("UPDATE product SET selling_price=20 WHERE product_id=?", second);
+        batch(first, 10, "ACTIVE", null);
+        batch(second, 10, "ACTIVE", null);
+        bundlePromotion(activeBlock(List.of(first, second)), "30.00", "24.00");
+        bundle(bundleKey(), 0).andExpect(status().isOk()).andExpect(jsonPath("$.cart.subtotal").value(24));
+        assertEquals(1, count("shopping_cart_bundle_group"));
+        assertEquals(2, count("shopping_cart_bundle_component"));
+        long quote = quoteCart();
+        var result = call(confirm(quote, "pickup", "PAY_AT_PICKUP")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalAmount").value(24)).andExpect(jsonPath("$.savings").value(6));
+        long order = json.readTree(result.andReturn().getResponse().getContentAsString()).get("orderId").asLong();
+        assertConsumedCart();
+        call(get(url(slug))).andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.items[0].productId").value(other));
+        add(first, 2, 2).andExpect(status().isOk());
+        call(confirm(quote, "pickup", "PAY_AT_PICKUP")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.orderId").value(order));
+        call(post(checkoutPath() + "/orders/" + order + "/cancel").header("Idempotency-Key", "cancel"))
+                .andExpect(status().is2xxSuccessful());
+        call(get(base)).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.items[0].productId").value(first)).andExpect(jsonPath("$.items[0].quantity").value(2));
+    }
+
+    @Autowired vn.edu.fpt.paspm.storefront.checkout.CheckoutService checkout;
+
+    @Test
+    void checkoutTransferConsumesCartOnlyAfterSuccessfulCreation() throws Exception {
+        int product = product(storeId, false);
+        batch(product, 10, "ACTIVE", null);
+        jdbc.update("UPDATE product SET selling_price=10.25 WHERE product_id=?", product);
+        add(product, 1, 0).andExpect(status().isOk());
+        var field = org.springframework.test.util.ReflectionTestUtils.getField(checkout, "sepay");
+        var simulated = org.springframework.beans.BeanUtils.instantiateClass(field.getClass());
+        org.springframework.test.util.ReflectionTestUtils.setField(simulated, "enabled", true);
+        org.springframework.test.util.ReflectionTestUtils.setField(simulated, "mode", "TEST");
+        org.springframework.test.util.ReflectionTestUtils.setField(simulated, "prefix", "PS");
+        org.springframework.test.util.ReflectionTestUtils.setField(simulated, "secret", UUID.randomUUID().toString());
+        org.springframework.test.util.ReflectionTestUtils.setField(simulated, "accounts", storeId + ":TESTBANK:670123456:TEST");
+        mvc.perform(put("/api/store/payments/sepay/account").header("Authorization", "Bearer " + token("STORE_ADMIN", storeId))
+                .contentType("application/json")
+                .content("{\"bankCode\":\"TESTBANK\",\"accountNumber\":\"670123456\",\"accountName\":\"PASPM TEST\"}"))
+                .andExpect(status().isOk());
+        org.springframework.test.util.ReflectionTestUtils.setField(checkout, "sepay", simulated);
+        try {
+            call(confirm(quoteCart(), "fraction", "SEPAY_TRANSFER")).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("INVALID_TRANSFER_AMOUNT"));
+            assertEquals(0, count("customer_order"));
+            assertEquals(0, count("inventory_reservation"));
+            call(get(base)).andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.items[0].productId").value(product));
+            jdbc.update("UPDATE product SET selling_price=10 WHERE product_id=?", product);
+            call(confirm(quoteCart(), "transfer", "SEPAY_TRANSFER")).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.paymentMethod").value("SEPAY_TRANSFER")).andExpect(jsonPath("$.totalAmount").value(10));
+            assertConsumedCart();
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(checkout, "sepay", field);
+        }
+    }
+
+    @Test
+    void checkoutConcurrentConfirmationsConsumeCartOnce() throws Exception {
+        int product = product(storeId, false);
+        batch(product, 5, "ACTIVE", null);
+        add(product, 1, 0).andExpect(status().isOk());
+        long quote = quoteCart();
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        Callable<Long> request = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            var response = call(confirm(quote, "same", "PAY_AT_PICKUP")).andExpect(status().isCreated());
+            return json.readTree(response.andReturn().getResponse().getContentAsString()).get("orderId").asLong();
+        };
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var a = pool.submit(request);
+            var b = pool.submit(request);
+            assertEquals(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, count("customer_order"));
+        assertEquals(1, count("inventory_reservation"));
+        assertConsumedCart();
     }
 
     private String bundleKey() throws Exception {

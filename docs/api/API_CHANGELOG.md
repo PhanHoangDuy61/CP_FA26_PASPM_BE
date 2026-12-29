@@ -1,5 +1,11 @@
 # API Changelog
 
+## 2026-12-29 — Customer suggestions
+
+- Add a versioned draft settings PUT and a guest or customer suggestions POST. Extend staff campaign reads, enabled home responses, signed interaction keys and separate analytics lines.
+- F02 rejects duplicate category names within the Store with 409 CATEGORY_NAME_DUPLICATE. Existing names remain usable.
+- V47 keeps existing campaigns disabled. See [F09](F09_STOREFRONT_API.md) and [F07/F08](F07_F08_LAYOUT_CAMPAIGN_API.md).
+
 ## 2026-12-28 — F06 explanations at read time; F02 product list with stock priority
 
 - Additive: `RecAnalysis.warning` and `RecAnalysis.products`. `summary` keeps its shape; its sentences are now built at every read, so older recommendations show the new text.

@@ -103,7 +103,7 @@ public class CheckoutService {
         return quote(store.id(), customerId, quoteId);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrderView createOrder(String slug, int customerId, String idempotencyKey, long quoteId) {
         return createOrder(slug, customerId, idempotencyKey, quoteId, null);
     }
@@ -214,6 +214,7 @@ public class CheckoutService {
         }
         jdbc.update("UPDATE checkout_quote SET status='CONSUMED' WHERE store_id=? AND quote_id=?",
                 store.id(), quoteId);
+        carts.consumeOrderCart(store.id(), quote.cartId());
         inbox.order(store.id(),orderId,ORDER_CREATED,0);
         return customerOrder(store.id(), customerId, orderId);
     }

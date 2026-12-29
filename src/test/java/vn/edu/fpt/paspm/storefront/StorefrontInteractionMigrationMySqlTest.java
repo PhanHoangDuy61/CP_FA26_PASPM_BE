@@ -22,4 +22,7 @@ class StorefrontInteractionMigrationMySqlTest {
         var db = MySqlTestDatabase.create();
         return new DriverManagerDataSource(db.url(), db.user(), db.password());
     }
+    @Test void v47PreservesEventsAndSeparatesSuggestionClicks() {
+        StorefrontInteractionMigrationTest.verifySuggestions(database());
+    }
 }

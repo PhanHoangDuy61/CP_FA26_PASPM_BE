@@ -121,3 +121,26 @@ An eligible placement in `home.zones[].placements[]` carries an optional opaque 
 - 204 means recorded or an identical retry. 400 means invalid fields or an unsupported action. 404 means invalid, unavailable or foreign scope. 409 `STOREFRONT_INTERACTION_STALE` means the referenced context is no longer active for a new event. 409 `STOREFRONT_INTERACTION_CONFLICT` means the existing identity has different immutable content. 429 means the temporary server rate limit was reached.
 - Identical accepted retries succeed after a campaign switch. Event timestamps remain server-generated and unchanged. The rate limiter is per Backend instance and uses a temporary address bucket separate from persisted events.
 - F10 `BUNDLE_ADDED` continues recording successful cart actions and quantities. Click intent does not increment F11 bundle success metrics.
+
+
+## Phase 3 · 29 December 2026
+
+### Optional suggestions on the selected Store's customer home
+
+GET /api/storefront/{storeSlug}/home includes personalisation only when true. When absent, keep the original page and request sequence. When enabled, place For you after the banner and Buy again before the product list. Hide empty sections. The separate Store page does not render them.
+
+POST /api/storefront/{storeSlug}/suggestions accepts an anonymous guest or an End-Customer bearer token. Send a JSON object with exactly one field.
+
+```json
+{"viewedProductIds":[12,7]}
+```
+
+Send zero to ten positive integer IDs, newest first. Ignore missing, deleted, hidden and foreign products. Invalid input returns 400, invalid authentication 401, staff 403 and an unavailable Store 404. A disabled or absent campaign returns 200 with empty arrays. Never send a customer ID, cart or orders. The server does not retain or log the viewed list. Do not enable request-body tracing for this route.
+
+The response contains forYou and buyAgain arrays. Each entry has a public product card, level (1–3 for For you, 0 for Buy again), a reason and an opaque interactionKey. Use the current price. A suggestion alone grants no bundle discount. Never display private weights, costs, quantities or priorities. Retry expired sessions through normal refresh. On failure hide both sections and let shopping continue.
+
+Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it. Turning suggestions off clears views and stops requests until re-enabled. A shared open tab can expose a shared guest history. A detail view before the browser learns the setting may be missed.
+
+See [the ranking and privacy decision](../decisions/2026-12-29/DEC-20261229-01-customer-suggestions.md).
+
+Under Q6, viewing a purchase leaves it eligible for Buy again. Exclude only products in the cart, products that cannot be sold and For you results. Viewed products remain excluded from For you. Suggestions have an independent limit of 120 requests per remote IP per minute per server instance. A 429 hides the sections without interrupting shopping.

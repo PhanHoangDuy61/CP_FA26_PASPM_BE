@@ -50,5 +50,6 @@ public final class StorefrontContracts {
     public record Highlight(String key, List<ProductCard> products) {}
     public record HomeView(StoreSummary store, String campaignName,
             @Schema(types = {"string", "null"}) String fallbackType,
-            List<HomeZone> zones, List<CatalogCategory> catalog, List<Highlight> highlights) {}
+            List<HomeZone> zones, List<CatalogCategory> catalog, List<Highlight> highlights,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean personalisation) {}
 }
