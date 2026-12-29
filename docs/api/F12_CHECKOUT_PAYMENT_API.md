@@ -1,6 +1,6 @@
 # F12 — Checkout, Orders and SePay Transfer API
 
-F12 adds quote-based checkout and payment to the F10 cart without changing F09 storefront or F10 cart behavior. F10 prices, discounts and availability remain estimates; only a server-created, five-minute checkout quote and the resulting order snapshot represent the purchase price.
+F12 adds quote-based checkout and payment to the F10 cart and consumes the quoted cart when order creation succeeds. F10 prices, discounts and availability remain estimates; only a server-created, five-minute checkout quote and the resulting order snapshot represent the purchase price.
 
 Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md). Frontend integration: [F12 handoff](../frontend_handoff/F12_HANDOFF.md).
 
@@ -180,3 +180,7 @@ QA checklist: simulate exact payment, retry same id, new id for paid order, wron
 ### Purchase history for F09
 
 Suggestions use the authenticated customer's orders in the selected Store, COMPLETED and PAID with completed_at in the inclusive last 90 days. Exclude cancelled orders and all full or partial refunds, including manual refunds. Count distinct orders per product. Buy again is independent of EFIM and uses current public prices and sellable stock. No checkout, settlement or refund operation changes.
+
+### Confirming an order
+
+POST /api/storefront/{storeSlug}/checkout/orders consumes the quoted cart for PAY_AT_PICKUP and SEPAY_TRANSFER at order creation, before settlement. A successful transaction removes all lines and combo groups and advances the cart version once. An error rolls back the entire operation. A matching idempotent retry returns the original order even after new cart edits. Cancellation and expiry do not restore lines. See [DEC-20261229-02](../decisions/2026-12-29/DEC-20261229-02-consume-quoted-cart.md).

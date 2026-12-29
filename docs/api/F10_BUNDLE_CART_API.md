@@ -25,7 +25,7 @@ Send a strong, quoted cart version on **every POST/PATCH/DELETE**, for example `
 
 ## Item events (Part 1)
 
-A changed cart records exactly one of `ITEM_ADDED`, `ITEM_QUANTITY_CHANGED`, `ITEM_REMOVED` or `CART_CLEARED`. The line change, version advance and event commit together. A rejected mutation, a quantity set to its current value or clearing an already empty cart records no event. The cart does not reserve or deduct stock.
+A customer cart mutation records exactly one of `ITEM_ADDED`, `ITEM_QUANTITY_CHANGED`, `ITEM_REMOVED` or `CART_CLEARED`. The line change, version advance and event commit together. A rejected mutation, a quantity set to its current value or clearing an already empty cart records no event. The cart does not reserve or deduct stock.
 
 ## Bundle resolution and events
 
@@ -110,3 +110,7 @@ Related: [F10 handoff](../frontend_handoff/F10_HANDOFF.md), [F11 Dashboard API](
 ### Suggestion interactions
 
 POST /api/storefront/{storeSlug}/interactions accepts CLICK and ADD_TO_CART_CLICK with interactionId, the exact productId and the signed interactionKey from a suggestion. The key binds the Store, campaign, layout revision, section and product. FOR_YOU and BUY_AGAIN have no placement number, cart ID or customer ID. Keep interaction IDs stable on retry. A click is independent of whether a cart write succeeds. No guest cart is introduced.
+
+### Cart after order creation
+
+A successful F12 order consumes the quoted Store cart in the order transaction. GET cart returns the same cart ID, the next version, no lines and no bundle groups. Refresh the cart before the next write. No CART_CLEARED event is emitted. Other stores are unaffected. Replaying the order request, cancellation and expiry leave the current cart alone.
