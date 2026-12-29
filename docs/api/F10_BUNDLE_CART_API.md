@@ -103,3 +103,10 @@ Cart writes return `CartView` directly, with the same shape as the `cart` object
 | 503 | Required layout capacity configuration is unavailable for bundle resolution. |
 
 Related: [F10 handoff](../frontend_handoff/F10_HANDOFF.md), [F11 Dashboard API](F11_DASHBOARD_API.md).
+
+
+## Phase 3 · 29 December 2026
+
+### Suggestion interactions
+
+POST /api/storefront/{storeSlug}/interactions accepts CLICK and ADD_TO_CART_CLICK with interactionId, the exact productId and the signed interactionKey from a suggestion. The key binds the Store, campaign, layout revision, section and product. FOR_YOU and BUY_AGAIN have no placement number, cart ID or customer ID. Keep interaction IDs stable on retry. A click is independent of whether a cart write succeeds. No guest cart is introduced.

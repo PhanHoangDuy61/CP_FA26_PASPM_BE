@@ -34,6 +34,133 @@
     }
   ],
   "paths": {
+    "/api/campaigns/{id}/personalisation": {
+      "put": {
+        "tags": [
+          "F07 Layouts and F08 Campaigns"
+        ],
+        "summary": "Update customer suggestions on a draft without changing its layout or decision",
+        "operationId": "personalisation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalisationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        }
+      }
+    },
+    "/api/storefront/{storeSlug}/suggestions": {
+      "post": {
+        "tags": [
+          "suggestion-controller"
+        ],
+        "summary": "Suggest products for a guest or signed-in customer",
+        "operationId": "storefrontSuggestions",
+        "parameters": [
+          {
+            "name": "storeSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sections"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "401": {
+            "description": "Authentication required / invalid"
+          },
+          "400": {
+            "description": "Invalid request / verification"
+          },
+          "503": {
+            "description": "Service configuration or required dependency unavailable"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "404": {
+            "description": "Resource not found or outside the authenticated Store"
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        },
+        "security": []
+      }
+    },
     "/api/utility/products/{productId}/stock-priority": {
       "put": {
         "tags": [
@@ -2813,7 +2940,7 @@
           "category-controller"
         ],
         "summary": "Update a Store category",
-        "description": "Activating an INACTIVE category when the Store already has 30 ACTIVE categories returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Other updates and deactivation remain allowed.",
+        "description": "Activating an INACTIVE category when the Store already has 30 ACTIVE categories returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Deactivation remains allowed. Duplicate names in this Store return CATEGORY_NAME_DUPLICATE.",
         "operationId": "updateCategory",
         "parameters": [
           {
@@ -4372,7 +4499,7 @@
           "category-controller"
         ],
         "summary": "Create a category in the authenticated Store",
-        "description": "A Store may have at most 30 ACTIVE categories. Creating ACTIVE at capacity returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED.",
+        "description": "A Store may have at most 30 ACTIVE categories. Creating ACTIVE at capacity returns 409 CATEGORY_ACTIVE_LIMIT_EXCEEDED. Duplicate names in this Store return CATEGORY_NAME_DUPLICATE.",
         "operationId": "createCategory",
         "requestBody": {
           "content": {
@@ -9983,7 +10110,8 @@
             "description": "Conflict"
           }
         },
-        "security": []
+        "security": [],
+        "description": "FOR_YOU and BUY_AGAIN require a signed key and the same product ID. Suggestion events carry no customer or cart ID."
       }
     },
     "/api/storefront/{storeSlug}/home" : {
@@ -11893,6 +12021,98 @@
   },
   "components": {
     "schemas": {
+      "PersonalisationRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "personalisation": {
+            "type": "boolean"
+          },
+          "buyAgain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "personalisation"
+        ]
+      },
+      "SuggestionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "viewedProductIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 10,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "viewedProductIds"
+        ]
+      },
+      "Sections": {
+        "type": "object",
+        "properties": {
+          "forYou": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            }
+          },
+          "buyAgain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            }
+          }
+        }
+      },
+      "Suggestion": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductCard"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "interactionKey": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestionBreakdown": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "FOR_YOU",
+              "BUY_AGAIN"
+            ]
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "addToCartClicks": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "StockPriorityUpdate": {
         "type": "object",
         "properties": {
@@ -12185,6 +12405,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/InteractionBreakdown"
+            }
+          },
+          "suggestionBreakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestionBreakdown"
             }
           }
         }
@@ -13838,6 +14064,12 @@
           "priorityReferenceDate": {
             "type": "string",
             "format": "date"
+          },
+          "personalisation": {
+            "type": "boolean"
+          },
+          "buyAgain": {
+            "type": "boolean"
           }
         }
       },
@@ -18425,6 +18657,9 @@
             "items": {
               "$ref": "#/components/schemas/Highlight"
             }
+          },
+          "personalisation": {
+            "type": "boolean"
           }
         }
       },

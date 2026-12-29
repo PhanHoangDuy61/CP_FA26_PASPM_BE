@@ -368,3 +368,16 @@ Rollback applies the eligible selected layout's previously frozen promotion valu
 ## Nội dung theo khu vực
 
 `LayoutView.sections` là danh sách `{zone, blocks}`. Mỗi block có `blockNo` và `products` (các placement theo `position`). Các khu vực rỗng có `blocks: []`. A dùng thông tin sản phẩm Catalog của baseline/các placement hiện hành và trả rỗng cho BUNDLE và FBT. B giữ nhóm theo cặp zone và blockNo đã lưu. Mảng placements hiện có vẫn là nguồn dữ liệu để chỉnh và lưu layout.
+
+
+## Phase 3 · 29 December 2026
+
+### Campaign settings
+
+Staff campaign views include personalisation and buyAgain. Both default to false on migration. Only a Merchandiser can PUT /api/campaigns/{id}/personalisation with a DRAFT campaign in the same Store.
+
+```json
+{"expectedVersion":1,"personalisation":true,"buyAgain":false}
+```
+
+The first two fields are required. If buyAgain is omitted when enabling, FOOD_BEVERAGE and COSMETICS default to true. Other industries default to false. An enabled campaign retains its current choice on omission. Turning personalisation off also disables Buy again. Success returns the campaign with its new version. Stale versions and non-draft states return 409. Decisions and simulations stay intact. No layout blocks are added.

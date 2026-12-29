@@ -173,3 +173,10 @@ Use a separate QA Store, database and webhook secret for TEST. Simulated transfe
 Configure SePay JSON incoming transfers to HTTPS POST /api/webhooks/sepay. Configure code prefix PS followed by 17 alphanumeric characters. Enable non-2xx retries. HMAC-SHA256 signs ASCII X-SePay-Timestamp, a dot and raw body bytes. X-SePay-Signature uses sha256=hex. Reject timestamps outside ±300 seconds or invalid signatures with 401. Disabled or incomplete configuration returns 503. Acknowledge committed events including manual review and duplicates with HTTP 200 and {"success":true}. Match id, gateway, accountNumber, code, transferType and transferAmount. Unmatched accounts go to system reconciliation. No automated refund.
 
 QA checklist: simulate exact payment, retry same id, new id for paid order, wrong amount, wrong Store, stale signature, late payment, cancellation race, pickup regression and single F04 at completion. Verify https://docs.sepay.vn/tich-hop-webhooks.html and https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc with the account owner before LIVE.
+
+
+## Phase 3 · 29 December 2026
+
+### Purchase history for F09
+
+Suggestions use the authenticated customer's orders in the selected Store, COMPLETED and PAID with completed_at in the inclusive last 90 days. Exclude cancelled orders and all full or partial refunds, including manual refunds. Count distinct orders per product. Buy again is independent of EFIM and uses current public prices and sellable stock. No checkout, settlement or refund operation changes.
