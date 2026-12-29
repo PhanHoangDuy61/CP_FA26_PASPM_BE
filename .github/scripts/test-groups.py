@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 GROUPS = {
-    "backend": ["NotificationIntegrationTest", "AuthIntegrationTest", "RegistrationResumeIntegrationTest", "RegistrationProofIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "CatalogIntegrationTest", "StorefrontIntegrationTest",
+    "backend": ["NotificationIntegrationTest", "AuthIntegrationTest", "RegistrationResumeIntegrationTest", "RegistrationProofIntegrationTest", "OtpEmailTest", "GoogleRegistrationTest", "SessionHttpIntegrationTest", "SessionOriginGuardTest", "SessionV21MigrationTest", "CatalogDevSeederTest", "SuggestionRulesTest", "CatalogIntegrationTest", "StorefrontIntegrationTest",
                 "LegacyPreflightTest", "MiningInputTest", "FrozenEvidenceReaderTest", "RecommendationRulesTest", "RecommendationAnalysisTest", "RecommendationExplanationTest",
                 "TransactionEvidenceTest", "DatabaseTransactionSourceTest", "TransactionImportIntegrationTest",
                 "TransactionImportSchemaTest", "TransactionCsvParserTest", "TransactionOrderValidatorTest",
