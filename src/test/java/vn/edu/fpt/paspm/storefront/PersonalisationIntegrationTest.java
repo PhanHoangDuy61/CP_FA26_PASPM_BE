@@ -115,7 +115,7 @@ class PersonalisationIntegrationTest {
                     explanation,review_status,version,created_by,reviewed_by,reviewed_at,review_reason)
                 VALUES (?,?,?,?,?,?,10,'F06_RULES_V1_1',1,?,'{}','{}','[]',?,1,?,?,?,?)
                 """, store, snapshot, id, key, type, anchor, policy, approved ? "APPROVED" : "PENDING_REVIEW",
-                actor, approved ? actor : null, approved ? java.sql.Timestamp.from(java.time.Instant.now()) : null,
+                actor, approved ? actor : null, approved ? java.sql.Timestamp.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)) : null,
                 approved ? "approved for test" : null);
         long recommendationId = jdbc.queryForObject(
                 "SELECT MAX(recommendation_id) FROM recommendation WHERE store_id=?", Long.class, store);
