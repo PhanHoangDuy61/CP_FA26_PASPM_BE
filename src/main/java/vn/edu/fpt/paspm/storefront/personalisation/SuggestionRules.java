@@ -72,7 +72,7 @@ public final class SuggestionRules {
             int interest = (int) group.ids.stream().filter(starts::containsKey).count();
             for (var start : starts.values()) {
                 if (!group.from(start.item.id)) continue;
-                if (collect(direct, start, start.item, group, interest, targets, bought)) hasDirect.add(start);
+                collect(direct, start, start.item, group, interest, targets, bought);
             }
         }
         var chosen = new LinkedHashMap<Integer,Pick>();
@@ -84,6 +84,7 @@ public final class SuggestionRules {
             if (seen.add(option.target.id) && perStart.merge(option.start, 1, Integer::sum) <= 3)
                 chosen.put(option.target.id, option.pick(1));
         }
+        for (var option : direct) if (chosen.containsKey(option.target.id)) hasDirect.add(option.start);
         if (chosen.size() < 4) {
             var related = new ArrayList<Option>();
             var categories = new HashSet<Integer>();
@@ -120,13 +121,11 @@ public final class SuggestionRules {
         return new Result(List.copyOf(chosen.values()), repeat);
     }
 
-    private static boolean collect(List<Option> out, Start start, Item reference, Group group, int interest,
+    private static void collect(List<Option> out, Start start, Item reference, Group group, int interest,
                                    Map<Integer,Item> targets, Set<Integer> bought) {
-        int before = out.size();
         for (int id : group.ids) {
             if (id == reference.id || !targets.containsKey(id) || (start.kind == Kind.BOUGHT && bought.contains(id))) continue;
             out.add(new Option(start, group, reference, targets.get(id), interest));
         }
-        return out.size() > before;
     }
 }

@@ -97,4 +97,30 @@ class SuggestionRulesTest {
         purchases = List.of(new Purchase(1,2));
         assertTrue(run().buyAgain().isEmpty());
     }
+
+    @Test void onlyDirectTargetCutByAnotherStartsCapAllowsRelatedFallback() {
+        cart=List.of(1);
+        viewed=List.of(2);
+        add(2,1,true,1);
+        add(7,1,true,1);
+        group(0,"HYBRID",5,1,3,4,5,6);
+        group(0,"BEHAVIOR",5,2,6);
+        group(0,"HYBRID",5,7,8);
+        assertEquals(List.of(3,4,5,8),ids());
+        assertEquals(2,run().forYou().get(3).level());
+        group(0,"HYBRID",5,2,3);
+        assertEquals(List.of(3,4,5,7),ids());
+        assertEquals(3,run().forYou().get(3).level());
+    }
+
+    @Test void hiddenCartLineDoesNotUseASlotAndDisabledRepeatStillProtectsPastPurchases() {
+        cart=java.util.stream.IntStream.rangeClosed(1,11).boxed().toList();
+        items.remove(1);
+        group(0,"HYBRID",5,11,12);
+        assertEquals(List.of(12),ids());
+        add(2,1,true,1);
+        add(14,1,true,1);
+        purchases=List.of(new Purchase(14,1));
+        assertEquals(List.of(12),suggest(items,groups,cart,viewed,purchases,true,false).forYou().stream().map(Pick::id).toList());
+    }
 }
