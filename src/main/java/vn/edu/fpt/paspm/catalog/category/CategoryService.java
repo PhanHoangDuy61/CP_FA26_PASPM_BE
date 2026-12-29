@@ -33,6 +33,7 @@ public class CategoryService {
         int storeId = access.currentStoreId(jwt);
         validateStatus(request.status());
         limits.lockStore(storeId);
+        requireAvailableName(storeId, null, request.name());
         if ("ACTIVE".equals(request.status())) limits.requireActiveCategorySlot(storeId);
         return categories.create(storeId, request.name(), request.status());
     }
@@ -43,6 +44,7 @@ public class CategoryService {
         validateStatus(request.status());
         limits.lockStore(storeId);
         CategoryView current = requireCategory(storeId, id);
+        requireAvailableName(storeId, current, request.name());
         if (!"ACTIVE".equals(current.status()) && "ACTIVE".equals(request.status())) {
             limits.requireActiveCategorySlot(storeId);
         }
@@ -61,6 +63,18 @@ public class CategoryService {
         }
         if (!categories.updateStatus(storeId, id, status)) throw missing();
         return requireCategory(storeId, id);
+    }
+
+    // The Store write lock serialises creates and renames. Preserve exact legacy names.
+    private void requireAvailableName(int storeId, CategoryView current, String name) {
+        if (current != null && current.name().equals(name)) return;
+        String candidate = name.strip();
+        for (CategoryView other : categories.findAll(storeId)) {
+            if (current != null && other.id() == current.id()) continue;
+            if (other.name().strip().equalsIgnoreCase(candidate)) {
+                throw new ApiException(409, "This category name is already in use.", "CATEGORY_NAME_DUPLICATE");
+            }
+        }
     }
 
     private CategoryView requireCategory(int storeId, int id) {
