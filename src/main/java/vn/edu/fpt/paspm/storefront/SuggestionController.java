@@ -1,0 +1,89 @@
+package vn.edu.fpt.paspm.storefront;
+
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Function;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import vn.edu.fpt.paspm.common.ApiException;
+import vn.edu.fpt.paspm.common.StrictIntegerDeserializer;
+import vn.edu.fpt.paspm.storefront.StorefrontContracts.ProductCard;
+import vn.edu.fpt.paspm.storefront.StorefrontRepository.ProductRow;
+import vn.edu.fpt.paspm.storefront.personalisation.SuggestionRepository;
+import vn.edu.fpt.paspm.storefront.personalisation.SuggestionRules;
+import vn.edu.fpt.paspm.utility.UtilityTimeZone;
+import static vn.edu.fpt.paspm.storefront.personalisation.SuggestionRules.*;
+
+@RestController
+public class SuggestionController {
+    public record Request(@NotNull @Size(max=10) @JsonDeserialize(contentUsing=StrictIntegerDeserializer.class)
+                          List<@NotNull @Positive Integer> viewedProductIds) {
+        @Override public String toString() { return "Suggestion request"; }
+    }
+    public record Suggestion(ProductCard product, int level, String reason) {}
+    public record Sections(List<Suggestion> forYou, List<Suggestion> buyAgain) {}
+
+    private final StorefrontRepository stores;
+    private final SuggestionRepository data;
+    private final StorefrontService storefront;
+    private final UtilityTimeZone zone;
+
+    SuggestionController(StorefrontRepository stores, SuggestionRepository data, StorefrontService storefront,
+                         UtilityTimeZone zone) {
+        this.stores = stores;
+        this.data = data;
+        this.storefront = storefront;
+        this.zone = zone;
+    }
+
+    @PostMapping("/api/storefront/{storeSlug}/suggestions")
+    @PreAuthorize("isAnonymous() or hasRole('END_CUSTOMER')")
+    @SecurityRequirements
+    @Operation(operationId="storefrontSuggestions", summary="Suggest products for a guest or signed-in customer")
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Sections suggestions(@PathVariable String storeSlug, @Valid @RequestBody Request request,
+                                @AuthenticationPrincipal Jwt jwt) {
+        var store = stores.publicStore(storeSlug);
+        if (store == null) throw new ApiException(404, "Storefront not found");
+        int id = store.id();
+        var active = stores.activeLayout(id);
+        if (active == null || !active.personalisation() || !"READY".equals(active.status()))
+            return new Sections(List.of(), List.of());
+        var now = Instant.now();
+        Integer user = jwt == null ? null : Integer.valueOf(jwt.getSubject());
+        List<Integer> cart = user == null ? List.of() : data.cart(id,user);
+        List<Purchase> orders = user == null ? List.of() : data.purchases(id,user,now);
+        var rows = new HashMap<Integer,ProductRow>();
+        for (var row : stores.activeProductsByCategory(id)) rows.put(row.id(),row);
+        var stock = stores.availability(id,List.copyOf(rows.keySet()),zone.today());
+        var weights = data.frozen(id,active.snapshotId());
+        var items = new HashMap<Integer,Item>();
+        for (var p : rows.values()) {
+            var a = stock.get(p.id());
+            var w = weights.getOrDefault(p.id(),new SuggestionRepository.Frozen(BigDecimal.ONE,0));
+            items.put(p.id(),new Item(p.id(),p.name(),p.categoryId(),p.categoryName(),
+                    a != null && a.productActive() && a.sellableQuantity()>0 && !a.missingRequiredExpiry(),
+                    w.weight(),w.baskets()));
+        }
+        boolean related = switch (store.industry()) { case ELECTRONICS, OTHER -> false; default -> true; };
+        var picks = SuggestionRules.suggest(items,data.groups(id,active.campaignId()),cart,
+                request.viewedProductIds(),orders,related,active.buyAgain());
+        var selected = new ArrayList<Integer>();
+        picks.forYou().forEach(p -> selected.add(p.id()));
+        picks.buyAgain().forEach(p -> selected.add(p.id()));
+        var offers = stores.activeProductPromotions(id,selected,now);
+        Function<Pick,Suggestion> card = p -> new Suggestion(storefront.card(rows.get(p.id()),
+                stock.get(p.id()),offers.get(p.id())),p.level(),p.reason());
+        return new Sections(picks.forYou().stream().map(card).toList(),picks.buyAgain().stream().map(card).toList());
+    }
+}

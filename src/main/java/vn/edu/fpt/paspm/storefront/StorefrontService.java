@@ -248,7 +248,7 @@ public class StorefrontService {
                 promotions.get(product.id()))).toList();
     }
 
-    private ProductCard card(ProductRow product, AvailabilityRow availability, PromotionOffer promotion) {
+    ProductCard card(ProductRow product, AvailabilityRow availability, PromotionOffer promotion) {
         return new ProductCard(product.id(), product.name(), product.description(), product.imageUrl(),
                 product.unit(), product.sellingPrice(), category(product.categoryId(), product.categoryName()),
                 availability != null && availability.productActive() && availability.sellableQuantity() > 0
