@@ -578,6 +578,19 @@ public class LayoutCampaignService {
     }
 
     @Transactional
+    public CampaignView personalisation(Jwt jwt, long campaignId, PersonalisationRequest request) {
+        int store = access.currentStoreId(jwt);
+        CampaignRow row = repository.campaign(store, campaignId, true);
+        requireDraft(row);
+        requireVersion(row.version(), request.expectedVersion(), "Campaign version is stale");
+        boolean enabled = request.personalisation();
+        boolean repeat = enabled && (request.buyAgain() != null ? request.buyAgain()
+                : row.personalisation() ? row.buyAgain() : repository.defaultBuyAgain(store));
+        repository.updatePersonalisation(row, enabled, repeat);
+        return campaignView(repository.campaign(store, campaignId, false));
+    }
+
+    @Transactional
     public CampaignView decide(Jwt jwt, long campaignId, DecisionRequest request) {
         int store = access.currentStoreId(jwt);
         CampaignRow campaign = repository.campaign(store, campaignId, true);
@@ -1122,7 +1135,7 @@ public class LayoutCampaignService {
                 row.layoutAId(), row.layoutBId(), row.selectedLayoutId(), row.decision(),
                 row.decisionReportId(), row.createdAt(), row.publishedAt(), row.activatedAt(), row.endedAt(),
                 repository.campaignReportIds(row.storeId(), row.id()), unresolvedRejection,
-                row.source(), row.priorityMode(), row.priorityReferenceDate());
+                row.source(), row.priorityMode(), row.priorityReferenceDate(), row.personalisation(), row.buyAgain());
     }
 
     private static CampaignSummary summary(CampaignRow row) {

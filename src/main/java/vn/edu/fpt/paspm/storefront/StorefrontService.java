@@ -131,7 +131,7 @@ public class StorefrontService {
             }
         }
         return new HomeView(store.toSummary(), null, "DEFAULT_CATALOG",
-                List.of(), catalog, List.copyOf(highlights));
+                List.of(), catalog, List.copyOf(highlights), null);
     }
 
     HomeView activeHome(StoreRow store, ActiveLayout active, boolean issueInteractionKeys) {
@@ -194,7 +194,7 @@ public class StorefrontService {
                 .map(entry -> new HomeZone(entry.getKey(), List.copyOf(entry.getValue())))
                 .toList();
         return new HomeView(store.toSummary(), active.campaignName(),
-                null, result, List.of(), List.of());
+                null, result, List.of(), List.of(), active.personalisation() ? Boolean.TRUE : null);
     }
 
     private String interactionKey(StoreRow store, ActiveLayout active, PlacementRow placement) {

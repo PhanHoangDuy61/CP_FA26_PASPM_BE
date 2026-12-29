@@ -244,4 +244,27 @@ class PersonalisationIntegrationTest {
         mvc.perform(post(path).header("Authorization",bearer).contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.buyAgain").isEmpty());
     }
+
+    @Test void draftSettingsAreVersionedAndDoNotResetDecisions() throws Exception {
+        int s=store("Settings",true), actor=user("MERCHANDISER",s);
+        activeLayout(s,snapshot(s,actor),actor);
+        long c=jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?",Long.class,s);
+        String url="/api/campaigns/"+c+"/personalisation", home="/api/storefront/"+slug(s)+"/home";
+        String body="{\"expectedVersion\":1,\"personalisation\":true}";
+        String bearer="Bearer "+auth.token(users.findById(actor)).accessToken();
+        mvc.perform(get(home)).andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").doesNotExist());
+        mvc.perform(put(url).header("Authorization",bearer).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        jdbc.update("UPDATE campaign SET status='DRAFT' WHERE store_id=?",s);
+        mvc.perform(put(url).header("Authorization","Bearer "+auth.token(users.findById(user("STORE_ADMIN",s))).accessToken())
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(put(url).header("Authorization",bearer).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").value(true))
+                .andExpect(jsonPath("$.buyAgain").value(true)).andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.decision").value("CHOOSE_B"));
+        mvc.perform(put(url).header("Authorization",bearer).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        jdbc.update("UPDATE campaign SET status='ACTIVE' WHERE store_id=?",s);
+        mvc.perform(get(home)).andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").value(true));
+    }
 }

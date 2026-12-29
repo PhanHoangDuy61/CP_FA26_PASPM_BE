@@ -202,6 +202,9 @@ public final class LayoutContracts {
             long layoutVersion, int actorId, @Schema(allowableValues = "STORE_ADMIN") String actorRole,
             String feedback, CampaignStatus previousStatus, CampaignStatus newStatus, Instant occurredAt) {}
 
+    public record PersonalisationRequest(@NotNull @Positive Long expectedVersion,
+            @NotNull Boolean personalisation, Boolean buyAgain) {}
+
     public record CampaignView(long campaignId, Integer snapshotId,
             @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
             Long miningRunId,
@@ -212,7 +215,8 @@ public final class LayoutContracts {
             Instant endedAt, List<Long> reportIds,
             @Schema(types = {"object", "null"}, description = "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal.")
             CampaignRejectionView unresolvedRejection, CampaignSource source,
-            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate) {}
+            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate,
+            boolean personalisation, boolean buyAgain) {}
 
     public record MetricView(int numerator, int denominator, BigDecimal rate) {}
 
