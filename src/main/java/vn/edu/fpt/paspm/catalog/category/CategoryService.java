@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,7 +29,7 @@ public class CategoryService {
 
     public CategoryView get(Jwt jwt, int id) { return requireCategory(access.currentStoreId(jwt), id); }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CategoryView create(Jwt jwt, CategoryRequest request) {
         int storeId = access.currentStoreId(jwt);
         validateStatus(request.status());
@@ -38,7 +39,7 @@ public class CategoryService {
         return categories.create(storeId, request.name(), request.status());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CategoryView update(Jwt jwt, int id, CategoryRequest request) {
         int storeId = access.currentStoreId(jwt);
         validateStatus(request.status());

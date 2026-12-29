@@ -66,6 +66,26 @@ class CatalogIntegrationTest {
     }
 
     @Test
+    void concurrentCreatesShareOneCategoryName() throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> create = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return mvc.perform(post("/api/categories").header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Coffee\",\"status\":\"ACTIVE\"}"))
+                        .andReturn().getResponse().getStatus();
+            };
+            var first = pool.submit(create);
+            var second = pool.submit(create);
+            assertEquals(List.of(201,409), java.util.stream.Stream.of(first.get(),second.get()).sorted().toList());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void duplicateCategoryNamesAreScopedAndLegacyRowsRemainUsable() throws Exception {
         jdbc.update("INSERT INTO category(store_id,name,status) VALUES (?, 'Tea','INACTIVE'), (?, 'tea','ACTIVE')",
                 firstStoreId, firstStoreId);
