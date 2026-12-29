@@ -381,3 +381,5 @@ Staff campaign views include personalisation and buyAgain. Both default to false
 ```
 
 The first two fields are required. If buyAgain is omitted when enabling, FOOD_BEVERAGE and COSMETICS default to true. Other industries default to false. An enabled campaign retains its current choice on omission. Turning personalisation off also disables Buy again. Success returns the campaign with its new version. Stale versions and non-draft states return 409. Decisions and simulations stay intact. No layout blocks are added.
+
+The two switches accept JSON booleans. Quoted booleans return 400.

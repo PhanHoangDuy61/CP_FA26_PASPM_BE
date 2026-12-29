@@ -142,3 +142,5 @@ The response contains forYou and buyAgain arrays. Each entry has a public produc
 Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it. Turning suggestions off clears views and stops requests until re-enabled. A shared open tab can expose a shared guest history. A detail view before the browser learns the setting may be missed.
 
 See [the ranking and privacy decision](../decisions/2026-12-29/DEC-20261229-01-customer-suggestions.md).
+
+Under Q6, viewing a purchase leaves it eligible for Buy again. Exclude only products in the cart, products that cannot be sold and For you results. Viewed products remain excluded from For you. Suggestions have an independent limit of 120 requests per remote IP per minute per server instance. A 429 hides the sections without interrupting shopping.

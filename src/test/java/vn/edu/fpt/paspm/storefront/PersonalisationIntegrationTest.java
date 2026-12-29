@@ -310,6 +310,32 @@ class PersonalisationIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.buyAgain").isEmpty());
     }
 
+    @Test void suggestionRateLimitIsSeparateAndScopedByRemoteAddress() throws Exception {
+        String path = "/api/storefront/" + slug(store("Limit",true)) + "/suggestions";
+        for (int i=0; i<=120; i++) {
+            mvc.perform(post(path).with(req -> { req.setRemoteAddr("192.0.2.17"); return req; })
+                    .contentType("application/json").content("{\"viewedProductIds\":[]}"))
+                    .andExpect(status().is(i == 120 ? 429 : 200));
+        }
+        mvc.perform(post(path).contentType("application/json").content("{\"viewedProductIds\":[]}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test void rejectQuotedSwitchesWithoutUpdatingTheDraft() throws Exception {
+        int s=store("Strict",true), actor=user("MERCHANDISER",s);
+        activeLayout(s,snapshot(s,actor),actor);
+        jdbc.update("UPDATE campaign SET status='DRAFT' WHERE store_id=?",s);
+        long c=jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?",Long.class,s);
+        for (String field : List.of("personalisation","buyAgain")) {
+            var body=json.createObjectNode().put("expectedVersion",1).put("personalisation",true).put(field,"true");
+            mvc.perform(put("/api/campaigns/"+c+"/personalisation")
+                    .header("Authorization","Bearer "+auth.token(users.findById(actor)).accessToken())
+                    .contentType("application/json").content(json.writeValueAsBytes(body)))
+                    .andExpect(status().isBadRequest());
+        }
+        assertEquals(1,jdbc.queryForObject("SELECT version FROM campaign WHERE campaign_id=?",Integer.class,c));
+    }
+
     @Test void draftSettingsAreVersionedAndDoNotResetDecisions() throws Exception {
         int s=store("Settings",true), actor=user("MERCHANDISER",s);
         activeLayout(s,snapshot(s,actor),actor);

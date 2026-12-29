@@ -93,8 +93,13 @@ class SuggestionRulesTest {
         assertEquals(List.of(3),run().buyAgain().stream().map(Pick::id).toList());
         assertTrue(suggest(items,groups,cart,viewed,purchases,true,false).buyAgain().isEmpty());
     }
-    @Test void viewedItemsAreExcludedEvenFromRepeatPurchases() {
+    @Test void viewedPurchasesStayInBuyAgainButNeverInForYou() {
         purchases = List.of(new Purchase(1,2));
+        viewed = List.of(1,2);
+        group(0,"HYBRID",5,1,2);
+        assertTrue(ids().isEmpty());
+        assertEquals(List.of(new Pick(1,0,"Bought 2 times")), run().buyAgain());
+        cart = List.of(1);
         assertTrue(run().buyAgain().isEmpty());
     }
 

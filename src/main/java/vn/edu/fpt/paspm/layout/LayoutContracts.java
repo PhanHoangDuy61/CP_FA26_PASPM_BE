@@ -1,5 +1,6 @@
 package vn.edu.fpt.paspm.layout;
 
+import vn.edu.fpt.paspm.common.StrictBooleanDeserializer;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
@@ -203,7 +204,10 @@ public final class LayoutContracts {
             String feedback, CampaignStatus previousStatus, CampaignStatus newStatus, Instant occurredAt) {}
 
     public record PersonalisationRequest(@NotNull @Positive Long expectedVersion,
-            @NotNull Boolean personalisation, Boolean buyAgain) {}
+            @NotNull @JsonDeserialize(using = StrictBooleanDeserializer.class)
+            Boolean personalisation,
+            @JsonDeserialize(using = StrictBooleanDeserializer.class)
+            Boolean buyAgain) {}
 
     public record CampaignView(long campaignId, Integer snapshotId,
             @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")

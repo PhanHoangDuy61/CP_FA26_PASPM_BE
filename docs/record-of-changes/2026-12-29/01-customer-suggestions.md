@@ -35,3 +35,7 @@ The FoodMart comparison used two fresh databases with 365 days, 25 December 2026
 ## Limitations and delivery
 
 Browser checks use simulated Google sign-in and synthetic payments. Shared open tabs and observed event timestamps have privacy limits described in the decision. The workspace Phase 3 report contains the run matrix, including browser failures reproduced on the base revision, opt-in coverage and the interrupted MySQL run. No production deployment or remote publication.
+
+## Review amendments
+
+Q6 keeps viewed purchases eligible for Buy again. Restrict suggestion requests to 120 per IP per minute separately from interactions. Require JSON booleans for the draft switches. The frontend clears guest history across tabs, preserves suggestions during cart refresh and shows both preferences on published and other non-draft campaigns.

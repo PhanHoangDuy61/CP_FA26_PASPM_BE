@@ -114,7 +114,7 @@ public final class SuggestionRules {
         }
         // Stable sorting preserves the newest purchase first for equal order counts.
         List<Pick> repeat = !buyAgain ? List.of() : purchases.stream()
-                .filter(p -> items.containsKey(p.id) && items.get(p.id).sellable && !excluded.contains(p.id)
+                .filter(p -> items.containsKey(p.id) && items.get(p.id).sellable && !cart.contains(p.id)
                         && !chosen.containsKey(p.id))
                 .sorted(comparingInt(Purchase::times).reversed()).limit(8)
                 .map(p -> new Pick(p.id, 0, "Bought " + p.times + (p.times == 1 ? " time" : " times"))).toList();

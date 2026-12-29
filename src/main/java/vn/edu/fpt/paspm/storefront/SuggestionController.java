@@ -1,5 +1,7 @@
 package vn.edu.fpt.paspm.storefront;
 
+import jakarta.servlet.http.HttpServletRequest;
+import vn.edu.fpt.paspm.security.RateLimits;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -40,9 +42,11 @@ public class SuggestionController {
     private final StorefrontService storefront;
     private final UtilityTimeZone zone;
     private final InteractionKeys keys;
+    private final RateLimits limits;
 
     SuggestionController(StorefrontRepository stores, SuggestionRepository data, StorefrontService storefront,
-                         UtilityTimeZone zone, InteractionKeys keys) {
+                         UtilityTimeZone zone, InteractionKeys keys, RateLimits limits) {
+        this.limits = limits;
         this.keys = keys;
         this.stores = stores;
         this.data = data;
@@ -56,7 +60,8 @@ public class SuggestionController {
     @Operation(operationId="storefrontSuggestions", summary="Suggest products for a guest or signed-in customer")
     @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
     public Sections suggestions(@PathVariable String storeSlug, @Valid @RequestBody SuggestionRequest request,
-                                @AuthenticationPrincipal Jwt jwt) {
+                                @AuthenticationPrincipal Jwt jwt, HttpServletRequest http) {
+        limits.hit("storefront-suggestion-ip:" + http.getRemoteAddr(), 120, 60);
         var store = stores.publicStore(storeSlug);
         if (store == null) throw new ApiException(404, "Storefront not found");
         int id = store.id();
