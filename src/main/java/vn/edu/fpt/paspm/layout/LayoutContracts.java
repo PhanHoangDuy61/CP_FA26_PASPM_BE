@@ -33,7 +33,7 @@ public final class LayoutContracts {
     public record CreatePriorityCampaignRequest(
             @NotBlank @Size(max = 150) String name,
             @NotNull CampaignSource source,
-            @NotNull PrioritySectionRanking.Mode priorityMode,
+            @NotNull @Schema(allowableValues = {"EXPIRY_ONLY","SEASONAL_ONLY","COMBINED"}) PrioritySectionRanking.Mode priorityMode,
             @Positive @JsonDeserialize(using = StrictLongDeserializer.class) Long miningRunId,
             @Size(max = 100) List<@NotNull @Positive Long> recommendationIds) {}
 
@@ -62,7 +62,7 @@ public final class LayoutContracts {
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record PlacementRequest(
             @NotNull @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer productId,
-            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "STOCK", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
+            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
             @NotBlank String zone,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int blockNo,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int position,
@@ -141,7 +141,7 @@ public final class LayoutContracts {
         @Schema(accessMode = Schema.AccessMode.READ_ONLY)
         public List<LayoutSection> sections() {
             var zones = new java.util.LinkedHashMap<String, TreeMap<Integer, List<PlacementView>>>();
-            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "STOCK", "BANNER", "BUNDLE",
+            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "BANNER", "BUNDLE",
                     "CROSS_SELL", "FBT", "PROMOTION")) {
                 zones.put(zone, new TreeMap<>());
             }

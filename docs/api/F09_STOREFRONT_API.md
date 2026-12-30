@@ -98,7 +98,7 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 
 ## Phase 3 active layouts
 
-For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL, STOCK and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. A STOCK zone is named `STOCK`; the response holds no stock priority or score, and customers see the title "Store picks". Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
+For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. The server filters out legacy STOCK placements before building public zones. Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
 
 ## Phase 4 recommendation interactions — local branch
 
@@ -139,7 +139,7 @@ Send zero to ten positive integer IDs, newest first. Ignore missing, deleted, hi
 
 The response contains forYou and buyAgain arrays. Each entry has a public product card, level (1–3 for For you, 0 for Buy again), a reason and an opaque interactionKey. Use the current price. A suggestion alone grants no bundle discount. Never display private weights, costs, quantities or priorities. Retry expired sessions through normal refresh. On failure hide both sections and let shopping continue.
 
-Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it.  A shared open tab can expose a shared guest history. A detail view before the browser learns the setting may be missed.
+Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it. A shared open tab can expose a shared guest history. A detail view before the browser learns the setting may be missed.
 
 See [the ranking and privacy decision](../decisions/2026-12-29/DEC-20261229-01-customer-suggestions.md).
 

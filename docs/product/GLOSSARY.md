@@ -61,7 +61,7 @@
 | **λmax** | The upper bound of λ, and the only λ setting the System Admin controls. Default is 0.5. If λmax is lowered below a stored λ, the stored value is not clamped. It is reported as `lambdaValid=false`, and new snapshots get 409. |
 | **α, β** | Weights of product priority U and season, each in [0,1], with α + β = 1. Set by the Merchandiser. |
 | **U(i)** | EXPIRY risk for required expiry. Otherwise STOCK priority, saved in [0,1] and effective only with sellable stock. |
-| **Stock Priority section (`STOCK`)** | Layout section for active products without required expiry that have a saved stock priority above 0 and sellable stock. Customers see it as "Store picks" (DEC-20261228-18). |
+| **Stock Priority section (retired)** | Historical STOCK placements are visible to staff only. Discounted products use PROMOTION. Stock priority remains an input to W. |
 | **U_expiry(i)** (expiry risk) | `Q_risk / Q_eligible`, in [0,1]. It is the share of eligible stock that is not expected to sell by its batch push days at the current sales rate, simulated in FEFO order. A push day on or before the analysis date counts the whole remaining batch as risk. |
 | **Q_eligible / Q_risk** | Q_eligible is the remaining units of eligible batches: ACTIVE, remaining > 0, not expired, with a push day. Q_risk is the part of those units expected to be unsold at the push day. |
 | **v(i)** (sales rate) | Units sold in COMPLETED, eligible transactions over the last **N** days, up to and including the analysis date, divided by N. |

@@ -43,6 +43,7 @@ import static vn.edu.fpt.paspm.layout.LayoutCampaignRepository.*;
 @Service
 public class LayoutCampaignService {
     private static final String STOCK = "STOCK";
+    private static final String REMOVE_STOCK = "Remove the Stock Priority products from the draft. Use Promotion for discounted products.";
     private static final String SOURCE_NAMESPACE = "F04_DATABASE_V1";
     private static final String SIMULATION_VERSION = "OFFLINE_REPLAY_V4";
     static final String BASELINE_V1 = "F07_BASELINE_V1", BASELINE_V2 = "F07_BASELINE_V2";
@@ -262,6 +263,8 @@ public class LayoutCampaignService {
     public CampaignView createPriorityCampaign(Jwt jwt, CreatePriorityCampaignRequest request) {
         int store = access.currentStoreId(jwt);
         int actor = actorId(jwt);
+        if (request.priorityMode() == PrioritySectionRanking.Mode.STOCK_ONLY)
+            throw new ApiException(400, "STOCK_ONLY is no longer available. Choose Expiry or Seasonal.");
         Integer snapshot = null;
         Long run = null;
         List<PlacementBlock> blocks = List.of();
@@ -336,6 +339,7 @@ public class LayoutCampaignService {
         requireDraft(campaign);
         if (campaign.source() == null) requireB(layout);
         requireVersion(layout.version(), request.expectedVersion(), "Layout version is stale");
+        if (request.placements().stream().anyMatch(row -> STOCK.equals(row.zone()))) throw new ApiException(400, REMOVE_STOCK);
         List<PlacementRow> previous = repository.placements(store, layoutId);
         List<Long> placementIds = retainedPlacementIds(previous, request.placements());
         Map<String, PriorityPlacementEvidence> freshEvidence = Map.of();
@@ -377,7 +381,7 @@ public class LayoutCampaignService {
     }
 
     private static boolean priorityZone(String zone) {
-        return "EXPIRY".equals(zone) || "SEASONAL".equals(zone) || STOCK.equals(zone);
+        return "EXPIRY".equals(zone) || "SEASONAL".equals(zone);
     }
 
     private static boolean operationalZone(String zone) {
@@ -405,9 +409,6 @@ public class LayoutCampaignService {
                 "EXPIRY", rank.policyVersion(), rank.referenceDate(), row.position(), row.batches(), List.of(), null, null)));
         rank.seasonal().forEach(row -> result.put(priorityKey("SEASONAL", row.productId()), new PriorityPlacementEvidence(
                 "SEASONAL", rank.policyVersion(), rank.referenceDate(), row.position(), List.of(), row.seasons(), null, null)));
-        rank.stock().forEach(row -> result.put(priorityKey(STOCK, row.productId()), new PriorityPlacementEvidence(
-                STOCK, rank.policyVersion(), rank.referenceDate(), row.position(), List.of(), List.of(),
-                row.stockPriority(), row.sellableQuantity())));
         if (!result.keySet().containsAll(missing)) {
             throw new ApiException(409, "A selected priority product is not eligible in its section on the reference date");
         }
@@ -496,6 +497,8 @@ public class LayoutCampaignService {
         CampaignRow campaign = repository.campaign(store, campaignId, true);
         if (campaign.status() != CampaignStatus.DRAFT) throw new ApiException(409, "Only DRAFT campaigns can be simulated");
         requireVersion(campaign.version(), request.expectedCampaignVersion(), "Campaign version is stale");
+        requireCurrentZones(store, campaign.layoutAId());
+        if (campaign.layoutBId() != null) requireCurrentZones(store, campaign.layoutBId());
         if (campaign.layoutBId() == null) {
             throw new ApiException(409, "Offline simulation requires Layout B", "SIMULATION_UNAVAILABLE_NO_LAYOUT_B");
         }
@@ -787,6 +790,7 @@ public class LayoutCampaignService {
         for (PlacementRow row : rows) {
             PlacementCheck check = placementChecks.get(row.placementId());
             var rowErrors = new ArrayList<String>();
+            if (STOCK.equals(row.zone())) rowErrors.add(REMOVE_STOCK);
             if (check != null) rowErrors.addAll(check.errors());
             distinctProducts.add(row.productId());
             BigDecimal utility = utilities.get(row.productId());
@@ -863,10 +867,6 @@ public class LayoutCampaignService {
                 .collect(java.util.stream.Collectors.toMap(ProductEligibilityV2::productId, item -> item));
         Map<Integer, AvailabilityRow> available = priority
                 ? stock.availability(layout.storeId(), productIds, LocalDate.now(storeZone)) : Map.of();
-        Set<Integer> stockPriorities = priority && rows.stream().anyMatch(row -> STOCK.equals(row.zone()))
-                ? priorityRanking.rank(layout.storeId(), LocalDate.now(storeZone), PrioritySectionRanking.Mode.STOCK_ONLY)
-                        .stock().stream().map(PrioritySectionRanking.StockRank::productId).collect(java.util.stream.Collectors.toSet())
-                : Set.of();
         var sourceRecommendations = new HashMap<Long, RecView>();
         var missingRecommendations = new HashSet<Long>();
         var result = new HashMap<Long, PlacementCheck>();
@@ -881,8 +881,6 @@ public class LayoutCampaignService {
             if (priority) {
                 if (!sellable(available.get(row.productId()))) {
                     rowErrors.add("Product is not currently sellable");
-                } else if (STOCK.equals(row.zone()) && !stockPriorities.contains(row.productId())) {
-                    rowErrors.add("Product is no longer on the Stock Priority list");
                 }
             } else if (live == null || live.status() != EligibilityStatus.ELIGIBLE) {
                 if (live == null || live.warnings().isEmpty()) {
@@ -1055,7 +1053,13 @@ public class LayoutCampaignService {
                 .map(row -> new LayoutCapacityPolicy.Placement(row.zone(), row.blockNo())).toList());
     }
 
+    private void requireCurrentZones(int store, long layoutId) {
+        if (repository.placements(store, layoutId).stream().anyMatch(row -> STOCK.equals(row.zone())))
+            throw new ApiException(409, REMOVE_STOCK);
+    }
+
     private void requireSelectedLayout(Jwt jwt, LayoutRow layout) {
+        requireCurrentZones(layout.storeId(), layout.id());
         if (layout.status() != LayoutStatus.READY) throw new ApiException(409, "Selected layout is not READY");
         LayoutView current = layoutView(jwt, layout);
         if (!current.valid()) throw new ApiException(409, validationMessage(current));

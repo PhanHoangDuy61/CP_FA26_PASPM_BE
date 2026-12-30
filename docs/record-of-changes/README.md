@@ -20,7 +20,7 @@ ID ngày: `ROC-YYYYMMDD`; ID phiên: `ROC-YYYYMMDD-NNN`. File phiên dùng số 
 
 | Date / timezone | Daily record | Sessions | Scope | Release status |
 |---|---|---:|---|---|
-| 2026-12-30 / Asia/Ho_Chi_Minh | [ROC-20261230-001 — Pickup contact](2026-12-30/README.md) | 2 | F12 order confirmation, restricted detail and V48 | UNRELEASED |
+| 2026-12-30 / Asia/Ho_Chi_Minh | [ROC-20261230-001 — Pickup contact](2026-12-30/README.md) | 3 | F12 order confirmation, restricted detail and V48 | UNRELEASED |
 | 2026-12-28 / Asia/Ho_Chi_Minh | [ROC-20261228 — Recommendation rules V2, group identity and evidence](2026-12-28/README.md) | 1 | F06 rules V2, stored skip reasons, evidence, labels, run summary; F07 two-product blocks; F10 MINED rule; V44 (001) | COMMITTED locally |
 | 2026-12-28 / Asia/Ho_Chi_Minh | [ROC-20261228 — Product priority and industry](2026-12-28/README.md) | 1 | F01–F03, V45 and F05 version checks; F07 Stock Priority section, V46 | UNRELEASED |
 | 2026-12-25 / Asia/Ho_Chi_Minh | [ROC-20261225 — Registration: start again and proof of verification](2026-12-25/README.md) | 3 | F01 `POST /api/auth/register` for unfinished e-mail registrations (001, merged PR #80); `register/complete` requires a verification token (002), SePay (003) | 001 MERGED_TO_DEV; 002 PR_OPEN |

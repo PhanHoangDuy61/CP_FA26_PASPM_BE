@@ -24,7 +24,7 @@ import vn.edu.fpt.paspm.common.StrictLongDeserializer;
 /** The saved capacity policy applies independently to each Phase 3 layout. */
 @Service
 public class LayoutCapacityPolicy {
-    public enum Section { EXPIRY, SEASONAL, STOCK, BANNER, BUNDLE, CROSS_SELL, FBT, PROMOTION }
+    public enum Section { EXPIRY, SEASONAL, BANNER, BUNDLE, CROSS_SELL, FBT, PROMOTION }
 
     @Schema(name = "LayoutSectionCapacity")
     public record Limit(
@@ -119,6 +119,10 @@ public class LayoutCapacityPolicy {
             if (node.isTextual()) {
                 // H2 encodes a JSON string bound via JDBC as a JSON scalar.
                 node = json.readTree(node.asText());
+            }
+            // V46 policies retain their historical entry until the next ordinary policy edit.
+            if (node.path("sections") instanceof com.fasterxml.jackson.databind.node.ObjectNode sections) {
+                sections.remove("STOCK");
             }
             return json.treeToValue(node, Config.class);
         } catch (IOException e) {

@@ -309,3 +309,7 @@ F12 GET payment-methods and POST payment-attempts require END_CUSTOMER. POST /ap
 ## Automatic suggestions · 30 December 2026
 
 No campaign setting endpoint for any role. Suggestions allow guests and END_CUSTOMER. Staff tokens return 403. Signed interaction keys carry no customer identity.
+
+## Layout history · 30 December 2026
+
+Store Admin and Merchandiser retain scoped read access to historical layouts. Only the Merchandiser removes retired placements in DRAFT and creates promotions. Store Admin activates. System Admin edits the seven-section capacity policy.

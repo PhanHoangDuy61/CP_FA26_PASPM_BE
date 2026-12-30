@@ -88,3 +88,7 @@ Use existing valid full and partial refund rows recorded before or after complet
 ## Automatic suggestions · 30 December 2026
 
 F11 returns suggestionBreakdown when active, previously enabled or backed by at least one suggestion event. Otherwise omit it and show “Not available”. Keep these two lines separate from the four existing interaction totals.
+
+## Layout history · 30 December 2026
+
+The retired STOCK shelf is not an interaction type. Keep historical totals and the separate suggestion counts unchanged.

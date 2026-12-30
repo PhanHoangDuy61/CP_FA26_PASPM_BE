@@ -13445,7 +13445,6 @@
             "enum": [
               "EXPIRY",
               "SEASONAL",
-              "STOCK",
               "BANNER",
               "BUNDLE",
               "CROSS_SELL",
@@ -13983,7 +13982,8 @@
               "EXPIRY_ONLY",
               "STOCK_ONLY",
               "COMBINED"
-            ]
+            ],
+            "description": "STOCK_ONLY is historical and read-only."
           },
           "priorityReferenceDate": {
             "type": "string",
@@ -19427,7 +19427,8 @@
         "type": "object",
         "properties": {
           "policyVersion": {
-            "type": "string"
+            "type": "string",
+            "description": "Current value PRIORITY_SECTIONS_V3."
           },
           "referenceDate": {
             "type": "string",
@@ -19444,35 +19445,6 @@
             "items": {
               "$ref": "#/components/schemas/SeasonalRank"
             }
-          },
-          "stock": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockRank"
-            }
-          }
-        }
-      },
-      "StockRank": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "productName": {
-            "type": "string"
-          },
-          "position": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "stockPriority": {
-            "type": "number"
-          },
-          "sellableQuantity": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },
@@ -19523,7 +19495,6 @@
             "enum": [
               "SEASONAL_ONLY",
               "EXPIRY_ONLY",
-              "STOCK_ONLY",
               "COMBINED"
             ]
           },
@@ -19650,6 +19621,17 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/LayoutSectionCapacity"
+            },
+            "propertyNames": {
+              "enum": [
+                "EXPIRY",
+                "SEASONAL",
+                "BANNER",
+                "BUNDLE",
+                "CROSS_SELL",
+                "FBT",
+                "PROMOTION"
+              ]
             }
           },
           "updatedBy": {
@@ -19677,6 +19659,17 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/LayoutSectionCapacity"
+            },
+            "propertyNames": {
+              "enum": [
+                "EXPIRY",
+                "SEASONAL",
+                "BANNER",
+                "BUNDLE",
+                "CROSS_SELL",
+                "FBT",
+                "PROMOTION"
+              ]
             }
           }
         },

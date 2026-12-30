@@ -320,7 +320,7 @@ public class StorefrontRepository {
                 JOIN product pr ON pr.store_id=p.store_id AND pr.product_id=p.product_id
                 LEFT JOIN category c ON c.store_id=pr.store_id AND c.category_id=pr.category_id
                 LEFT JOIN recommendation r ON r.store_id=p.store_id AND r.recommendation_id=p.recommendation_id
-                WHERE p.store_id=? AND p.layout_id=?
+                WHERE p.store_id=? AND p.layout_id=? AND p.zone <> 'STOCK'
                 ORDER BY p.zone,p.block_no,p.position,p.product_id
                 """, (rs, row) -> {
             long recommendationId = rs.getLong("recommendation_id");

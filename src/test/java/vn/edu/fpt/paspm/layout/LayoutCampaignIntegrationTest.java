@@ -191,132 +191,78 @@ class LayoutCampaignIntegrationTest {
     }
 
     @Test
-    void stockPriorityIsAThirdListOfSellableOptionalExpiryProducts() {
-        int first = products.get(0), second = products.get(1), third = products.get(2);
-        jdbc.update("UPDATE product SET requires_expiry=FALSE,stock_priority=0.4 WHERE store_id=?", storeId);
-        jdbc.update("UPDATE product SET stock_priority=0.9 WHERE product_id=?", third);
-        jdbc.update("UPDATE inventory_batch SET expiry_date=NULL,push_day=NULL WHERE product_id IN (?,?,?)", first, second, third);
-        assertEquals(List.of(third, first, second), stockIds(storeId, today), "highest priority first, then product ID");
-        var combined = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.COMBINED);
-        var only = priorityRanking.rank(storeId, today, PrioritySectionRanking.Mode.STOCK_ONLY);
-        assertEquals("PRIORITY_SECTIONS_V2", combined.policyVersion());
-        assertEquals(combined.stock(), only.stock());
-        assertEquals(List.of(1, 2, 3), only.stock().stream().map(row -> row.position()).toList());
-        assertEquals(0, new BigDecimal("0.9").compareTo(only.stock().get(0).stockPriority()));
-        assertEquals(10, only.stock().get(0).sellableQuantity());
-        assertEquals(List.of(), only.expiry());
-        assertEquals(List.of(), only.seasonal());
-        for (var other : List.of(PrioritySectionRanking.Mode.EXPIRY_ONLY, PrioritySectionRanking.Mode.SEASONAL_ONLY)) {
-            assertEquals(List.of(), priorityRanking.rank(storeId, today, other).stock());
-        }
-        assertEquals(List.of(), stockIds(foreignStoreId, today));
-
-        jdbc.update("UPDATE product SET stock_priority=0 WHERE product_id=?", first);
-        assertEquals(List.of(third, second), stockIds(storeId, today), "0 means no priority");
-        jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", second);
-        assertEquals(List.of(third), stockIds(storeId, today), "required expiry uses the expiry list");
-        jdbc.update("UPDATE inventory_batch SET expiry_date=? WHERE product_id=?", today, third);
-        assertEquals(List.of(third), stockIds(storeId, today), "sellable on the expiry date");
-        assertEquals(List.of(), stockIds(storeId, today.plusDays(1)), "expired stock is not sellable");
-        jdbc.update("UPDATE inventory_batch SET expiry_date=NULL WHERE product_id=?", third);
-        jdbc.update("UPDATE product SET status='INACTIVE' WHERE product_id=?", third);
-        assertEquals(List.of(), stockIds(storeId, today));
-        jdbc.update("UPDATE product SET status='ACTIVE' WHERE product_id=?", third);
-        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", third);
-        assertEquals(List.of(), stockIds(storeId, today));
-    }
-
-    private List<Integer> stockIds(int store, LocalDate date) {
-        return priorityRanking.rank(store, date, PrioritySectionRanking.Mode.STOCK_ONLY).stock().stream()
-                .map(row -> row.productId()).toList();
-    }
-
-    @Test
-    void aStockOnlyCampaignCanBeCreatedReadiedActivatedAndHidesProductsThatStopSelling() throws Exception {
-        int store = store("Stock only store");
-        String editor = token("MERCHANDISER", store);
-        String owner = token("STORE_ADMIN", store);
-        int low = stockProduct(store, "Lamp", "0.4");
-        int high = stockProduct(store, "Keyboard", "0.9");
-        String request = "{\"name\":\"Stock only\",\"source\":\"OPERATIONAL\",\"priorityMode\":\"STOCK_ONLY\"}";
-        post("/api/campaigns/priority", owner, request).andExpect(status().isForbidden());
-        JsonNode created = read(post("/api/campaigns/priority", editor, request).andExpect(status().isCreated()));
-        assertEquals("STOCK_ONLY", created.path("priorityMode").asText());
-        String layout = "/api/layouts/" + created.path("layoutAId").asLong();
-        get(layout + "/priority-suggestions", editor).andExpect(status().isOk())
-                .andExpect(jsonPath("$.stock[0].productId").value(high)).andExpect(jsonPath("$.expiry.length()").value(0));
-        get(layout + "/priority-suggestions", foreignToken).andExpect(status().isNotFound());
-        put(layout + "/placements", foreignToken, stockRequest(1, high)).andExpect(status().isNotFound());
-        put(layout + "/placements", editor, stockRequest(1, products.get(0))).andExpect(status().is4xxClientError());
-
-        JsonNode saved = read(put(layout + "/placements", editor, stockRequest(1, high, low)).andExpect(status().isOk()));
-        assertTrue(saved.path("valid").asBoolean(), saved.path("validationErrors").toString());
-        JsonNode evidence = saved.at("/placements/0/priorityEvidence");
-        assertEquals("STOCK", evidence.path("source").asText());
-        assertEquals("PRIORITY_SECTIONS_V2", evidence.path("policyVersion").asText());
-        assertEquals(1, evidence.path("rankingPosition").asInt());
-        assertEquals(0, new BigDecimal("0.9").compareTo(evidence.path("stockPriority").decimalValue()));
-        assertEquals(10, evidence.path("sellableQuantity").asInt());
-        post(layout + "/ready", editor, transition(saved)).andExpect(status().isOk());
-        String campaign = campaignPath(created);
-        JsonNode selected = read(put(campaign + "/decision", editor, "{\"expectedVersion\":1,\"decision\":\"KEEP_A\"}").andExpect(status().isOk()));
-        JsonNode published = read(post(campaign + "/publish", editor, transition(selected)).andExpect(status().isOk()));
-
-        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", high);
-        post(campaign + "/activate", owner, transition(published)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Product is not currently sellable")));
-        jdbc.update("UPDATE inventory_batch SET remaining_quantity=10 WHERE product_id=?", high);
-        jdbc.update("UPDATE product SET stock_priority=0 WHERE product_id=?", high);
-        post(campaign + "/activate", owner, transition(published)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Product is no longer on the Stock Priority list")));
-        jdbc.update("UPDATE product SET stock_priority=0.9 WHERE product_id=?", high);
-        post(campaign + "/activate", editor, transition(published)).andExpect(status().isForbidden());
-        post(campaign + "/activate", owner, transition(published)).andExpect(status().isOk());
-
-        assertEquals(List.of(high, low), publicZone(store, "STOCK"));
-        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", high);
-        assertEquals(List.of(low), publicZone(store, "STOCK"), "out of stock");
-        jdbc.update("UPDATE product SET status='INACTIVE' WHERE product_id=?", low);
-        assertEquals(List.of(), publicZone(store, "STOCK"), "inactive");
-    }
-
-    @Test
-    void stockSectionWorksInBothLayoutsOfACombinedCampaignWithinItsLimits() throws Exception {
+    void retiredShelfCannotBeCreatedOrKeptOnDrafts() throws Exception {
+        String body = """
+                {"name":"Stock only","source":"OPERATIONAL","priorityMode":"STOCK_ONLY"}
+                """;
+        post("/api/campaigns/priority", adminToken, body).andExpect(status().isForbidden());
+        post("/api/campaigns/priority", merchantToken, body).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("STOCK_ONLY")));
         JsonNode created = createPriorityAnalysisCampaign();
-        var ids = new ArrayList<Integer>();
-        for (int i = 1; i <= 9; i++) ids.add(stockProduct(storeId, "Stock " + i, "0.5"));
-        int seasonal = products.get(1);
-        assignSeason(seasonal, prioritySeason("Now", today, today, "0.7"));
-        for (String role : List.of("A", "B")) {
-            String layout = "/api/layouts/" + created.path("layout" + role + "Id").asLong();
-            int[] nine = ids.stream().mapToInt(Integer::intValue).toArray();
-            JsonNode over = read(put(layout + "/placements", merchantToken, stockRequest(1, nine)).andExpect(status().isOk()));
-            assertTrue(over.path("validationErrors").toString().contains("STOCK exceeds configured placements capacity 8"));
-            post(layout + "/ready", merchantToken, transition(over)).andExpect(status().isConflict());
-            JsonNode blocks = read(put(layout + "/placements", merchantToken, placementRequest(over.path("version").asLong(),
-                    new int[] {nine[0], nine[1]}, new String[] {"STOCK", "STOCK"}, new int[] {1, 2}, new int[] {1, 2}, new Long[2]))
-                    .andExpect(status().isOk()));
-            assertTrue(blocks.path("validationErrors").toString().contains("STOCK exceeds configured blocks capacity 1"));
-            JsonNode mixed = read(put(layout + "/placements", merchantToken, placementRequest(blocks.path("version").asLong(),
-                    new int[] {nine[0], seasonal}, new String[] {"STOCK", "SEASONAL"}, new int[] {1, 1}, new int[] {1, 1}, new Long[2]))
-                    .andExpect(status().isOk()));
-            assertTrue(mixed.path("valid").asBoolean(), mixed.path("validationErrors").toString());
-            assertEquals(List.of("BASELINE", "EXPIRY", "SEASONAL", "STOCK"),
-                    java.util.stream.IntStream.range(0, 4).mapToObj(i -> mixed.at("/sections/" + i + "/zone").asText()).toList());
-
-            // A product that sells out after Mark ready blocks the choice of the layout.
-            JsonNode ready = read(post(layout + "/ready", merchantToken, transition(mixed)).andExpect(status().isOk()));
-            assertEquals("READY", ready.path("status").asText());
-            jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", nine[0]);
-            put(campaignPath(created) + "/decision", merchantToken, "{\"expectedVersion\":" + campaign(created.path("campaignId").asLong()).path("version").asLong()
-                    + ",\"decision\":\"" + ("A".equals(role) ? "KEEP_A" : "CHOOSE_B") + "\"}").andExpect(status().isConflict());
-            jdbc.update("UPDATE inventory_batch SET remaining_quantity=10 WHERE product_id=?", nine[0]);
-
-            // Only products of the Stock Priority list may enter the section.
-            put(layout + "/placements", merchantToken, stockRequest(ready.path("version").asLong(), products.get(2)))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error").value("A selected priority product is not eligible in its section on the reference date"));
+        long id = created.path("layoutAId").asLong();
+        String layout = "/api/layouts/" + id;
+        get(layout + "/priority-suggestions", merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.policyVersion").value("PRIORITY_SECTIONS_V3"))
+                .andExpect(jsonPath("$.stock").doesNotExist());
+        int product = stockProduct(storeId, "Lamp", "0.9");
+        for (String field : List.of("layoutAId", "layoutBId")) {
+            String path = "/api/layouts/" + created.path(field).asLong() + "/placements";
+            put(path, foreignToken, stockRequest(1, product)).andExpect(status().isNotFound());
+            put(path, merchantToken, stockRequest(1, product)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
         }
+        jdbc.update("UPDATE campaign SET priority_mode='STOCK_ONLY' WHERE campaign_id=?",created.path("campaignId").asLong());
+        oldStock(id, product);
+        get(campaignPath(created), merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.priorityMode").value("STOCK_ONLY"));
+        get(layout, merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.placements[0].zone").value("STOCK"));
+        post(layout + "/ready", merchantToken, transition(read(get(layout, merchantToken)))).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+        post(campaignPath(created) + "/simulations", merchantToken, simulationRequest(1,1,1,today,today))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+        assertEquals("PROMOTION", savePromotions(layout,1,product).at("/placements/0/zone").asText());
+    }
+
+    private void oldStock(long layout, int product) {
+        jdbc.update("INSERT INTO layout_placement(store_id,layout_id,product_id,zone,block_no,position) VALUES (?,?,?,'STOCK',1,1)",
+                storeId,layout,product);
+    }
+
+    @Test
+    void historicStockIsHiddenAndCannotBeRestoredButPromotionStillApplies() throws Exception {
+        int product = products.get(0);
+        jdbc.update("UPDATE product SET requires_expiry=FALSE,stock_priority=0.8 WHERE product_id=?",product);
+        JsonNode first = createPriorityAnalysisCampaign();
+        long id = first.path("layoutAId").asLong();
+        String path = campaignPath(first);
+        selectReadyPriorityLayout(first,"A",product);
+        createProductPromotion(first.path("campaignId").asLong(), id, product, "20.00");
+        JsonNode selected = campaign(first.path("campaignId").asLong());
+        oldStock(id,products.get(1));
+        post(path+"/publish",merchantToken,transition(selected)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+        jdbc.update("DELETE FROM layout_placement WHERE layout_id=? AND zone='STOCK'",id);
+        JsonNode published = read(post(path+"/publish",merchantToken,transition(selected)).andExpect(status().isOk()));
+        oldStock(id,products.get(1));
+        get("/api/layouts/"+id,adminToken).andExpect(status().isOk());
+        post(path+"/activate",adminToken,transition(published)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+        jdbc.update("DELETE FROM layout_placement WHERE layout_id=? AND zone='STOCK'",id);
+        post(path+"/activate",adminToken,transition(published)).andExpect(status().isOk());
+        oldStock(id,products.get(1));
+        assertEquals(List.of(), publicZone(storeId,"STOCK"));
+        assertEquals(List.of(product), publicZone(storeId,"PROMOTION"));
+        String slug = jdbc.queryForObject("SELECT slug FROM store WHERE store_id=?",String.class,storeId);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/storefront/"+slug+"/home"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.zones[0].placements[0].products[0].promotion.promotionalPrice").value(8));
+        JsonNode next = createPriorityAnalysisCampaign();
+        JsonNode decision = selectReadyPriorityLayout(next,"A",products.get(2));
+        String other = campaignPath(next);
+        JsonNode pending = read(post(other+"/publish",merchantToken,transition(decision)).andExpect(status().isOk()));
+        JsonNode active = read(post(other+"/activate",adminToken,transition(pending)).andExpect(status().isOk()));
+        get(path,adminToken).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
+        post(other+"/rollback",adminToken,transition(active)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+        get(other,adminToken).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     private int stockProduct(int store, String name, String priority) {
@@ -362,8 +308,11 @@ class LayoutCampaignIntegrationTest {
         String layout = "/api/layouts/" + layoutId;
         JsonNode saved = read(put(layout + "/placements", merchantToken, placementRequest(1, new int[] {product}, new String[] {"EXPIRY"},
                 new int[] {1}, new int[] {1}, new Long[] {null})).andExpect(status().isOk()));
-        assertEquals("PRIORITY_SECTIONS_V2", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
-        rewritePolicyVersionAsV1(layoutId);
+        assertEquals("PRIORITY_SECTIONS_V3", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
+        rewritePolicyVersion(layoutId, "PRIORITY_SECTIONS_V3", "PRIORITY_SECTIONS_V2");
+        JsonNode second = read(get(layout, merchantToken).andExpect(status().isOk()));
+        assertEquals("PRIORITY_SECTIONS_V2", second.at("/placements/0/priorityEvidence/policyVersion").asText());
+        rewritePolicyVersion(layoutId, "PRIORITY_SECTIONS_V2", "PRIORITY_SECTIONS_V1");
         JsonNode old = read(get(layout, merchantToken).andExpect(status().isOk()));
         assertEquals("PRIORITY_SECTIONS_V1", old.at("/placements/0/priorityEvidence/policyVersion").asText());
         long placement = old.at("/placements/0/placementId").asLong();
@@ -373,16 +322,16 @@ class LayoutCampaignIntegrationTest {
         assertEquals("PRIORITY_SECTIONS_V1", again.at("/placements/0/priorityEvidence/policyVersion").asText());
     }
 
-    private void rewritePolicyVersionAsV1(long layoutId) throws Exception {
+    private void rewritePolicyVersion(long layoutId, String from, String to) throws Exception {
         String stored = jdbc.queryForObject("""
                 SELECT r.priority_evidence FROM storefront_layout_revision r JOIN storefront_layout l
                     ON l.layout_id=r.layout_id AND l.version=r.version WHERE r.layout_id=?
                 """, String.class, layoutId);
         JsonNode node = json.readTree(stored);
         if (node.isTextual()) stored = node.asText(); // H2 keeps a bound string as a JSON string
-        assertTrue(stored.contains("PRIORITY_SECTIONS_V2"));
+        assertTrue(stored.contains(from));
         jdbc.update("UPDATE storefront_layout_revision SET priority_evidence=? WHERE layout_id=? AND version=(SELECT version FROM storefront_layout WHERE layout_id=?)",
-                stored.replace("PRIORITY_SECTIONS_V2", "PRIORITY_SECTIONS_V1"), layoutId, layoutId);
+                stored.replace(from, to), layoutId, layoutId);
     }
 
     private int prioritySeason(String name, LocalDate start, LocalDate end, String weight) {
@@ -434,7 +383,7 @@ class LayoutCampaignIntegrationTest {
                 placementRequest(1, new int[] {product}, new String[] {"EXPIRY"}, new int[] {1},
                         new int[] {1}, new Long[] {null})).andExpect(status().isOk()));
         assertTrue(saved.path("valid").asBoolean());
-        assertEquals("PRIORITY_SECTIONS_V2", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
+        assertEquals("PRIORITY_SECTIONS_V3", saved.at("/placements/0/priorityEvidence/policyVersion").asText());
         JsonNode ready = read(post(layout + "/ready", editor, "{\"expectedVersion\":2}").andExpect(status().isOk()));
         assertEquals("READY", ready.path("status").asText());
         JsonNode selected = read(put(campaign + "/decision", editor,
@@ -768,16 +717,16 @@ class LayoutCampaignIntegrationTest {
         String layout = "/api/layouts/" + created.path("layoutBId").asLong();
         get(layout + "/preview", merchantToken).andExpect(status().isOk())
                 .andExpect(jsonPath("$.valid").value(true))
-                .andExpect(jsonPath("$.sections[7].zone").value("FBT"))
-                .andExpect(jsonPath("$.sections[7].blocks.length()").value(1))
-                .andExpect(jsonPath("$.sections[7].blocks[0].blockNo").value(1))
-                .andExpect(jsonPath("$.sections[7].blocks[0].products.length()").value(2))
-                .andExpect(jsonPath("$.sections[7].blocks[0].products[0].productId").value(a))
-                .andExpect(jsonPath("$.sections[7].blocks[0].products[1].productId").value(b));
+                .andExpect(jsonPath("$.sections[6].zone").value("FBT"))
+                .andExpect(jsonPath("$.sections[6].blocks.length()").value(1))
+                .andExpect(jsonPath("$.sections[6].blocks[0].blockNo").value(1))
+                .andExpect(jsonPath("$.sections[6].blocks[0].products.length()").value(2))
+                .andExpect(jsonPath("$.sections[6].blocks[0].products[0].productId").value(a))
+                .andExpect(jsonPath("$.sections[6].blocks[0].products[1].productId").value(b));
         get("/api/layouts/" + created.path("layoutAId").asLong() + "/preview", merchantToken)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sections[7].blocks").isEmpty())
-                .andExpect(jsonPath("$.sections[5].blocks").isEmpty());
+                .andExpect(jsonPath("$.sections[6].blocks").isEmpty())
+                .andExpect(jsonPath("$.sections[4].blocks").isEmpty());
         put(layout + "/placements", merchantToken, placements(1, bundle, first, otherSource))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.validationErrors[0]").value(error));
         post(layout + "/ready", merchantToken, "{\"expectedVersion\":2}").andExpect(status().isConflict());

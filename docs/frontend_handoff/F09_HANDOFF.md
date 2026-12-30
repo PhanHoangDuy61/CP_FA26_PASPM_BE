@@ -99,7 +99,7 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 
 ## Phase 3 active placements and prices
 
-Render EXPIRY, SEASONAL, STOCK and PROMOTION when present in the active layout's zones. Title STOCK "Store picks". Use `industry` only for a neutral default picture when a Store outside food and beverage has no banner. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
+Render EXPIRY, SEASONAL and PROMOTION when present in the active layout's zones. Never render a legacy STOCK placement. Use `industry` only for a neutral default picture when a Store outside food and beverage has no banner. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
 
 ## Phase 4 recommendation tracking
 

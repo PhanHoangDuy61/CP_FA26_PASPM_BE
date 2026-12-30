@@ -513,3 +513,11 @@ F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalis
 Discard paspm.suggestions.off. There is no switch or manual history action. Sign-out clears views. Blocked storage supplies an empty viewed list so cart and order suggestions still work. Hide empty or failed sections.
 
 F11 returns suggestionBreakdown when active, previously enabled or backed by at least one suggestion event. Otherwise omit it and show “Not available”. Keep these two lines separate from the four existing interaction totals.
+
+## 2026-12-30 — Retire the stock shelf
+
+DEC-20261230-03 withdraws DEC-20261228-18 and the Layout A stock list in DEC-20261228-17. Keep the public industry, existing F03 stock priority, W, snapshots, F06 recommendation rules and explanations. BUNDLE, CROSS_SELL and FBT still require two distinct products. The Merchandiser creates a discount on a PROMOTION placement. The Store Admin activates the campaign. No automatic discount.
+
+Current priority suggestions use PRIORITY_SECTIONS_V3. COMBINED means Expiry and Seasonal. There is no stock array. Reject new STOCK_ONLY campaigns and any submitted STOCK placement with 400. The seven-section capacity policy ignores the saved STOCK key and rejects it on update. V46 checks and old rows remain. Read historical modes and evidence as stored. A legacy STOCK_ONLY layout has no current priority list.
+
+Show existing STOCK placements to staff as “Stock Priority (no longer used)”. Allow only removal when editing a DRAFT. Remove all of them before saving. Affected layouts cannot become ready, be simulated, published, activated or restored by rollback (409). An active campaign continues serving all other sections. Public home omits STOCK entirely.
