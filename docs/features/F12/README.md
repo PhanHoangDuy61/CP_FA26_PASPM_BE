@@ -4,6 +4,8 @@
 
 ## Scope
 
+- Collect a required [pickup contact](../../api/F12_CHECKOUT_PAYMENT_API.md#pickup-contact) at confirmation. Only the owner and authorized staff can read it in detail.
+
 F12 converts the estimated F10 cart into a server-priced quote, creates an order with a 15-minute stock hold, and processes SePay bank-transfer callbacks. It does not add guest checkout, shipping/delivery data or new F09/F10 cart semantics.
 
 ## Approved decisions

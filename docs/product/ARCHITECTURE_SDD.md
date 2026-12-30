@@ -176,6 +176,7 @@ There are **51 tables** on this branch: the 45-table documented V1–V30 baselin
 | V31 (F10 Part 1 branch) | `shopping_cart`, `shopping_cart_item`, `storefront_event` |
 | Campaign offers (V32) | `campaign_promotion` |
 | Cart bundle groups (V33) | `shopping_cart_bundle_group`, `shopping_cart_bundle_component` |
+| F12 pickup contact (V48) | Four nullable contact columns on `customer_order`. Same transaction as creation. Read only for scoped detail and replay comparison. |
 | F12 checkout/payment (V34) | `store_payment_account`, `checkout_quote`, `checkout_quote_item`, `customer_order`, `customer_order_item`, `customer_order_status_history`, `inventory_reservation`, `inventory_reservation_batch`, `payment_attempt`, `sepay_webhook_event`, `payment_reconciliation`, `manual_refund` |
 
 ### 5.3 Data invariants

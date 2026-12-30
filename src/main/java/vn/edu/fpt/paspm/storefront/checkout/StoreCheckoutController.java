@@ -46,8 +46,8 @@ public class StoreCheckoutController {
     @GetMapping("/orders/{orderId}")
     @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
     @Operation(operationId = "getStoreOrder", summary = "Read an order in the authenticated Store")
-    public OrderView order(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
-        return checkout.getStoreOrder(access.currentStoreId(jwt), orderId);
+    public OrderDetail order(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
+        return checkout.getStoreOrderDetail(access.currentStoreId(jwt), orderId);
     }
 
     @PatchMapping("/orders/{orderId}/status")

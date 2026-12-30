@@ -53,6 +53,9 @@ class CheckoutV40UpgradeMySqlTest {
                 org.mockito.Mockito.mock(vn.edu.fpt.paspm.notification.Inbox.class));
         // The current storefront also reads the Store industry, a V44 column that V38–V40 do not have.
         jdbc.execute("ALTER TABLE store ADD COLUMN industry VARCHAR(30) NOT NULL DEFAULT 'FOOD_BEVERAGE'");
+        // The current order writer also needs the nullable contact columns in this pre-V41 fixture.
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("db/migration/V48__pickup_contact.sql")).execute(dataSource);
         var fixture = seedStore();
 
         long historicalOrderId = settleAndComplete(fixture, "before-upgrade");
@@ -110,7 +113,8 @@ class CheckoutV40UpgradeMySqlTest {
         carts.add(STORE, fixture.customerId(), cart.version(), product, 3);
         var quote = checkout.createQuote(STORE, fixture.customerId());
         assertEquals(AMOUNT, quote.totalAmount());
-        var order = checkout.createOrder(STORE, fixture.customerId(), "order-" + key, quote.quoteId());
+        var order = checkout.createOrder(STORE, fixture.customerId(), "order-" + key, quote.quoteId(), null,
+                new PickupContact("Fixture Buyer", "0900000000", "pickup@example.test", null));
 
         // DEC-20261219-02 FEFO: the batch expiring first covers the whole order; the expired batch is skipped.
         assertEquals(List.of(

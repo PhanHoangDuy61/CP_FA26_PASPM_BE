@@ -200,4 +200,31 @@ class StorefrontInteractionMigrationTest {
             assertInvalidContext(() -> insertInteraction(db, ctx, randomId(), "CLICK", section, 11, 1));
         }
     }
+
+    @Test void v48LeavesHistoricalPickupDetailsNull() { verifyPickup(h2()); }
+
+    static void verifyPickup(DataSource source) {
+        Flyway.configure().dataSource(source).target("47").load().migrate();
+        var db = new JdbcTemplate(source);
+        int store = createContext(db, "pickup").storeId();
+        db.update("""
+                INSERT INTO app_user(role_id,email,name,status)
+                VALUES ((SELECT role_id FROM role WHERE code='END_CUSTOMER'),'old@example.test','Fixture','ACTIVE')
+                """);
+        int buyer = db.queryForObject("SELECT user_id FROM app_user WHERE email='old@example.test'", Integer.class);
+        db.update("INSERT INTO shopping_cart(store_id,customer_user_id) VALUES (?,?)", store, buyer);
+        db.update("""
+                INSERT INTO checkout_quote(store_id,customer_user_id,cart_id,cart_version,subtotal,savings,total_amount,expires_at)
+                SELECT store_id,customer_user_id,cart_id,1,10,0,10,CURRENT_TIMESTAMP FROM shopping_cart WHERE store_id=?
+                """, store);
+        db.update("""
+                INSERT INTO customer_order(store_id,customer_user_id,quote_id,idempotency_key,subtotal,savings,total_amount,expires_at)
+                SELECT store_id,customer_user_id,quote_id,'old-order',10,0,10,expires_at FROM checkout_quote WHERE store_id=?
+                """, store);
+        Flyway.configure().dataSource(source).load().migrate();
+        assertEquals(1, db.queryForObject("""
+                SELECT COUNT(*) FROM customer_order WHERE idempotency_key='old-order' AND total_amount=10
+                AND contact_full_name IS NULL AND contact_phone IS NULL AND contact_email IS NULL AND contact_note IS NULL
+                """, Integer.class));
+    }
 }

@@ -1,5 +1,9 @@
 # API Changelog
 
+## 2026-12-30 — F12 pickup contact
+
+- Breaking request change. [Create order](F12_CHECKOUT_PAYMENT_API.md#pickup-contact) requires contact and checks it on replay. Only customer and staff GET detail add nullable contact. Run V48 before deploying and coordinate the FE release.
+
 ## 2026-12-29 — Customer suggestions
 
 - Add a versioned draft settings PUT and a guest or customer suggestions POST. Extend staff campaign reads, enabled home responses, signed interaction keys and separate analytics lines.

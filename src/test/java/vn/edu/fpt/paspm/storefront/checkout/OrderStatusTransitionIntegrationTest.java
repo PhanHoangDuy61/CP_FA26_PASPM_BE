@@ -153,7 +153,7 @@ class OrderStatusTransitionIntegrationTest {
         long quote = quote(other);
         mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + other)
                         .header("Idempotency-Key", "other-order").contentType("application/json")
-                        .content("{\"quoteId\":" + quote + "}"))
+                        .content(OrderFixture.body(quote)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_SELLABLE_STOCK"));
         mvc.perform(patch("/api/inventory-batches/" + batchId(product)).header("Authorization", "Bearer " + admin)
                         .contentType("application/json").content("{\"remainingQuantity\":7}"))
@@ -403,7 +403,7 @@ class OrderStatusTransitionIntegrationTest {
         long quote = quote(customer);
         String body = mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
-                        .content("{\"quoteId\":" + quote + "}"))
+                        .content(OrderFixture.body(quote)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body).path("orderId").asLong();
     }

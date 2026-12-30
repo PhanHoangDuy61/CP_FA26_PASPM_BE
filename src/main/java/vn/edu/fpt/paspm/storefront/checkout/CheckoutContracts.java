@@ -17,7 +17,16 @@ public final class CheckoutContracts {
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record CreateOrderRequest(@NotNull @Positive
-            @JsonDeserialize(using = StrictLongDeserializer.class) Long quoteId, String paymentMethod) {}
+            @JsonDeserialize(using = StrictLongDeserializer.class) Long quoteId, String paymentMethod,
+            @Schema(implementation = PickupContact.class, requiredMode = Schema.RequiredMode.REQUIRED)
+            com.fasterxml.jackson.databind.JsonNode contact) {
+        @Override public String toString() { return "CreateOrderRequest[redacted]"; }
+    }
+
+    public record ContactError(String error, java.util.Map<String, String> fieldErrors) {}
+
+    public record OrderDetail(@com.fasterxml.jackson.annotation.JsonUnwrapped OrderView order,
+            @Schema(description = "Null for orders created before pickup contact was required.", nullable = true) PickupContact contact) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record OrderStatusRequest(@NotNull @PositiveOrZero

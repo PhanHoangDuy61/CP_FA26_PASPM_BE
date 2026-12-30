@@ -107,7 +107,7 @@ Workflow ownership (Review 2):
 | F09 | Storefront: homepage, product detail, bundles | **Backend MVP** (Duy Phan, branch `Duy/Feature/F09_Storefront`, 2026-11-21) merged with `dev` through `Khoi/merge/f09-storefront-be` (V29; public = Store ACTIVE, DEC-20261125-04). Related products and the frontend storefront are still open |
 | F10 | Bundle Cart | Implemented on `dev`. Whole-bundle action adds eligible components to ordinary Product lines, with current price, stock validation, If-Match and discounts for complete per-add groups (DEC-20261125-06, amended by DEC-20261129-01). Cart remains an estimate; checkout is separate F12. |
 | F11 | Retail Performance Dashboard | **Backend implemented on the stacked F11 branch.** Same-Store dashboard for STORE_ADMIN and MERCHANDISER with frozen snapshot utility, saved simulated A/B including priority coverage, and bundle add counts by origin plus actual units added (DEC-20261125-06). |
-| F12 | Checkout, orders & SePay transfer | Backend quote/order/reservation, staff progress, refund audit and reconciliation implemented on `Duy/feat/f12-sepay-checkout`. Provider HTTP adapter remains fail-closed until SePay account/payload/auth/response details are verified. No live transfer tested. |
+| F12 | Checkout, orders & SePay transfer | Required pickup contact on new orders, backend quote/order/reservation, staff progress, refund audit and reconciliation implemented on `Duy/feat/f12-sepay-checkout`. Provider HTTP adapter remains fail-closed until SePay account/payload/auth/response details are verified. No live transfer tested. |
 
 ### 6.2 Out of scope
 
