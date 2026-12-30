@@ -12,6 +12,10 @@
 - Additive: the 429 of the code cooldown (`register`, `otp/request`, `otp/resend`) carries `code: "OTP_COOLDOWN"`; the attempt limits stay without `code`.
 - No route or request change, no migration; OpenAPI stays **147 paths / 183 operations** (the `register` description now states the rule). See [F01](F01_AUTH_USER_API.md) and [DEC-20261225-01](../decisions/2026-12-25/DEC-20261225-01-resume-unfinished-registration.md).
 
+## 2026-12-30 — F12 pagination
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
 ## 2026-12-19 — F12 FEFO batch allocation
 
 - Checkout holds and pickup/online settlement consume batches FEFO: earliest expiry date, then `received_at`, then batch ID; batches without an expiry date last; expired and `BLOCKED` batches never. Supersedes the FIFO order of DEC-20261208-01.
