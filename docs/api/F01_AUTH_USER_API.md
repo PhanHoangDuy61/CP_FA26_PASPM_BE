@@ -145,3 +145,7 @@ Published V20 tokens have csrf_hash=NULL after V21: a refresh attempt revokes th
 Origin and cookie/header checks precede token lookup: no CSRF pair returns403; a syntactically supplied pair with unknown refresh credential returns401. Protected APIs without Bearer return401; wrong role403; Store-scoped foreign records404. New refresh rate limit preserves dev's 30/IP/900s, per process. Bounded cleanup preserves dev's 30-day replay-retention behavior for old revoked/absolute-expired families, up to100 families per issue/refresh. No shared rate limiter is added.
 
 [Session guide](../features/F01/F01_SESSION_MANAGEMENT.md) · [reconciliation evidence](../testing/reports/F01_SESSION_RECONCILIATION_2026-11-12.md). Earlier tests/reports describe their original variant and cannot certify this schema unless listed in the new report. Do not run this build against a database that applied the rejected local V20; checksum/schema reconciliation is a separate operation, never automatic repair.
+
+## F01 and F02 field validation (2026-12-30)
+
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.

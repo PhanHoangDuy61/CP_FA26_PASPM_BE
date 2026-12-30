@@ -1,5 +1,9 @@
 # API Changelog
 
+## 2026-12-30 — F01 and F02 field validation
+
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.
+
 ## 2026-12-25 — F01 registration requires proof of verification
 
 - **Breaking:** `POST /api/auth/register/complete` has the new required field `verificationToken`. A token that is not accepted answers 400 with `code: "VERIFICATION_REQUIRED"`.

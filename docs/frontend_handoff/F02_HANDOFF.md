@@ -191,3 +191,7 @@ New non-breaking route: `DELETE /api/inventory-batches/{id}/push-day` (Store Adm
 - Use the returned `ProductView` to update form/list state after upload or `DELETE /api/products/{id}/image`. DELETE returns 200 and a null image. Inactive Store returns 403 `STORE_INACTIVE` and a foreign, unknown or soft-deleted product returns 404.
 - When saving other fields, echo the current uploaded URL unchanged to keep it. PUT with an absolute HTTP(S) URL replaces the upload. Null/omission clears it because PUT is a full replacement. Preserve `description` the same way.
 - Render a server-generated relative URL against the API origin, using the same origin/proxy as the Store branding images. External HTTP(S) display stays unchanged. Reload the product after changing its image. For public rendering use [F09](F09_HANDOFF.md). See the [F02 image contract](../api/F02_PRODUCT_INVENTORY_API.md#product-images).
+
+## F01 and F02 field validation (2026-12-30)
+
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.

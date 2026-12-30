@@ -145,7 +145,8 @@ public class SecurityConfig {
     @Bean
     public OpenAPI openapi() {
         return new OpenAPI()
-                .info(new io.swagger.v3.oas.models.info.Info().title("PASPM Backend API").version("0.1.0"))
+                .info(new io.swagger.v3.oas.models.info.Info().title("PASPM Backend API")
+                        .description("HTTP 400 DTO validation returns error, code VALIDATION_ERROR and fieldErrors [{field, message}]. Malformed JSON returns error only.").version("0.1.0"))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth",
                                 new SecurityScheme()
