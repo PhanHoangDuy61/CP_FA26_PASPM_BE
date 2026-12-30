@@ -11070,7 +11070,14 @@
             "description": "Service configuration or required dependency unavailable"
           },
           "400": {
-            "description": "Invalid request / verification"
+            "description": "Invalid request or pickup contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactError"
+                }
+              }
+            }
           }
         }
       }
@@ -11523,7 +11530,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrderView"
+                  "$ref": "#/components/schemas/OrderDetail"
                 }
               }
             }
@@ -11779,7 +11786,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrderView"
+                  "$ref": "#/components/schemas/OrderDetail"
                 }
               }
             }
@@ -19109,10 +19116,83 @@
               "PAY_AT_PICKUP",
               "SEPAY_TRANSFER"
             ]
+          },
+          "contact": {
+            "$ref": "#/components/schemas/PickupContact"
           }
         },
         "required": [
-          "quoteId"
+          "quoteId",
+          "contact"
+        ]
+      },
+      "ContactError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "fieldErrors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OrderDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderView"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "contact": {
+                "description": "Null for pre-V48 orders.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PickupContact"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "PickupContact": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 2
+          },
+          "phone": {
+            "type": "string",
+            "description": "Vietnamese number starting with 0 or +84. Spaces, dots and dashes are optional. Returned as ten domestic digits."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "email",
+          "fullName",
+          "phone"
         ]
       },
       "OrderItem": {

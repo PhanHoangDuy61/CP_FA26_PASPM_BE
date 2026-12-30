@@ -1,6 +1,6 @@
 # F12 Checkout and SePay — Frontend Handoff
 
-F12 uses the authenticated F10 cart but does not change it. The cart remains an estimate. A quote lasts five minutes; the order created from an accepted quote is the immutable price/discount snapshot. No guest checkout or delivery-address flow is supported in this MVP; the Store confirms pickup/receipt.
+F12 consumes the authenticated F10 cart on successful order creation. The cart remains an estimate. A quote lasts five minutes; the order created from an accepted quote is the immutable price/discount snapshot. No guest checkout or delivery-address flow is supported in this MVP; the Store confirms pickup/receipt.
 
 See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
 
@@ -12,9 +12,13 @@ See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130
 - [ ] Fetch the current F10 cart, then request `POST .../checkout/quotes`.
 - [ ] Show the server's standard unit price, discount and final line total. Do not recompute product offers or bundle discounts.
 - [ ] Show the quote expiry. A quote is valid for five minutes and does not reserve stock.
-- [ ] On customer confirmation, create the order with only `quoteId` and a stable `Idempotency-Key`.
+- [ ] On customer confirmation, create the order with `quoteId`, required `contact`, the chosen payment method and a stable `Idempotency-Key`.
 - [ ] On `CHECKOUT_QUOTE_STALE` or insufficient stock, retain no success state; fetch a new cart/quote and ask the customer to confirm again.
 - [ ] Never send Store ID, customer ID, amount, price, discount, order/payment status or inventory values in a request.
+
+Show contact before payment. Prefill the account name and email once. Keep edits in page memory per customer and Store through dialog close, failures, cart updates and price refresh. Never update the profile. Apply [F12 validation](../api/F12_CHECKOUT_PAYMENT_API.md#pickup-contact) and show HTTP 400 `fieldErrors` next to the inputs. Focus the first error. Lock contact and method while the result is unknown and retry the exact body and key.
+
+Read `contact` only from customer or staff GET detail. Display Pickup at store, Recipient, Phone number, Email and Note as text. Use an em dash for missing values. A mutation response excludes contact, so retain the same order's existing detail or fetch it again.
 
 ### Payment instructions and order history
 
@@ -75,7 +79,8 @@ type CheckoutQuote = {
   totalAmount: number;
 };
 
-type CreateOrderRequest = { quoteId: number; paymentMethod?: 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER' };
+type PickupContact = { fullName: string; phone: string; email: string; note?: string | null };
+type CreateOrderRequest = { quoteId: number; contact: PickupContact; paymentMethod?: 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER' };
 type PaymentInstructions = {
   qrUrl: string | null;
   fulfillmentStatus: string;
@@ -117,6 +122,6 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 
 ## SePay checkout
 
-END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER"} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
+END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER","contact":{"fullName":"Example Buyer","phone":"+84 900-000.000","email":"buyer@example.test","note":"Collect after 4 pm"}} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
 
 POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.

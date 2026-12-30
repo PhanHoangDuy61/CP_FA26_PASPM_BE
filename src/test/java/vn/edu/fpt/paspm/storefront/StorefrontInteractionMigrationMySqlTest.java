@@ -25,4 +25,5 @@ class StorefrontInteractionMigrationMySqlTest {
     @Test void v47PreservesEventsAndSeparatesSuggestionClicks() {
         StorefrontInteractionMigrationTest.verifySuggestions(database());
     }
+    @Test void v48LeavesHistoricalPickupDetailsNull() { StorefrontInteractionMigrationTest.verifyPickup(database()); }
 }

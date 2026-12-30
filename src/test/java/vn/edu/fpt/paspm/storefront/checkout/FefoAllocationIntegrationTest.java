@@ -200,7 +200,7 @@ class FefoAllocationIntegrationTest {
                     start.await();
                     return mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + customer)
                                     .header("Idempotency-Key", UUID.randomUUID().toString())
-                                    .contentType("application/json").content("{\"quoteId\":" + quote + "}"))
+                                    .contentType("application/json").content(OrderFixture.body(quote)))
                             .andReturn().getResponse().getStatus();
                 });
             }
@@ -244,7 +244,7 @@ class FefoAllocationIntegrationTest {
         long quoteId = quote(customer, 3);
         var order = json.readTree(mvc.perform(post(checkoutUrl()+"/orders").header("Authorization", authHeader)
                 .header("Idempotency-Key", "create").contentType("application/json")
-                .content(json.writeValueAsBytes(Map.of("quoteId", quoteId, "paymentMethod", "SEPAY_TRANSFER"))))
+                .content(json.writeValueAsBytes(Map.of("quoteId", quoteId, "contact", OrderFixture.CONTACT, "paymentMethod", "SEPAY_TRANSFER"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         long id = order.required("orderId").asLong();
         String url = checkoutUrl()+"/orders/"+id;
@@ -336,7 +336,7 @@ class FefoAllocationIntegrationTest {
         long quote = quote(customer, quantity);
         String body = mvc.perform(post(checkoutUrl() + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
-                        .content("{\"quoteId\":" + quote + "}"))
+                        .content(OrderFixture.body(quote)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body).path("orderId").asLong();
     }

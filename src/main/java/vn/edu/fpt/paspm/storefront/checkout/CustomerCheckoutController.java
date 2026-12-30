@@ -45,7 +45,15 @@ public class CustomerCheckoutController {
         return checkout.createQuote(storeSlug, customerId(jwt));
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(PickupContact.InvalidContact.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ContactError invalidContact(PickupContact.InvalidContact error) {
+        return new ContactError(error.getMessage(), error.errors);
+    }
+
     @PostMapping("/orders")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid request or pickup contact",
+            content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json", schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = ContactError.class)))
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(operationId = "createCheckoutOrder", summary = "Create an order from a confirmed quote",
             description = "Holds sellable batches FEFO (DEC-20261219-02): earliest expiry date, then oldest receipt, then lowest batch ID; "
@@ -54,7 +62,8 @@ public class CustomerCheckoutController {
     public OrderView createOrder(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest request) {
-        return checkout.createOrder(storeSlug, customerId(jwt), key(idempotencyKey), request.quoteId(), request.paymentMethod());
+        return checkout.createOrder(storeSlug, customerId(jwt), key(idempotencyKey), request.quoteId(),
+                request.paymentMethod(), PickupContact.parse(request.contact()));
     }
 
     @GetMapping("/orders")
@@ -66,9 +75,9 @@ public class CustomerCheckoutController {
 
     @GetMapping("/orders/{orderId}")
     @Operation(operationId = "getCustomerOrder", summary = "Read an order owned by the authenticated customer")
-    public OrderView order(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
+    public OrderDetail order(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
             @PathVariable long orderId) {
-        return checkout.getCustomerOrder(storeSlug, customerId(jwt), orderId);
+        return checkout.getCustomerOrderDetail(storeSlug, customerId(jwt), orderId);
     }
 
     @GetMapping("/orders/{orderId}/payment")

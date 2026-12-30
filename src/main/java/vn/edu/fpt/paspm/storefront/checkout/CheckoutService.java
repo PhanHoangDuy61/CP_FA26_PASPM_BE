@@ -104,12 +104,8 @@ public class CheckoutService {
     }
 
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public OrderView createOrder(String slug, int customerId, String idempotencyKey, long quoteId) {
-        return createOrder(slug, customerId, idempotencyKey, quoteId, null);
-    }
-
-    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public OrderView createOrder(String slug, int customerId, String idempotencyKey, long quoteId, String method) {
+    public OrderView createOrder(String slug, int customerId, String idempotencyKey, long quoteId,
+            String method, PickupContact contact) {
         if (method == null) method = PICKUP;
         if (!PICKUP.equals(method) && !ONLINE.equals(method)) throw new ApiException(400, "Invalid payment method");
         StoreRow store = requireStore(slug);
@@ -122,7 +118,7 @@ public class CheckoutService {
         if (existing != null) {
             if (existing[1] != quoteId) throw idempotencyConflict();
             var previous = customerOrder(store.id(), customerId, existing[0]);
-            if (!method.equals(previous.paymentMethod())) throw idempotencyConflict();
+            if (!method.equals(previous.paymentMethod()) || !contact.equals(contactOf(store.id(), existing[0]))) throw idempotencyConflict();
             return previous;
         }
         if (ONLINE.equals(method)) requireOnline(store.id());
@@ -185,10 +181,12 @@ public class CheckoutService {
         }
         long orderId = insert("""
                 INSERT INTO customer_order(store_id,customer_user_id,quote_id,idempotency_key,
-                    subtotal,savings,total_amount,paid_amount,created_at,expires_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
+                    subtotal,savings,total_amount,paid_amount,created_at,expires_at,
+                    contact_full_name,contact_phone,contact_email,contact_note)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, "order_id", store.id(), customerId, quoteId, idempotencyKey,
-                cart.subtotal(), cart.savings(), cart.subtotal(), ZERO, timestamp(now), timestamp(expiresAt));
+                cart.subtotal(), cart.savings(), cart.subtotal(), ZERO, timestamp(now), timestamp(expiresAt),
+                contact.fullName(), contact.phone(), contact.email(), contact.note());
         if (ONLINE.equals(method)) {
             if (cart.subtotal().stripTrailingZeros().scale() > 0)
                 throw new ApiException(409, "Transfer requires whole VND", "INVALID_TRANSFER_AMOUNT");
@@ -233,6 +231,27 @@ public class CheckoutService {
         return status == null
                 ? orderSummaries(filter, storeId, page, pageSize)
                 : orderSummaries(filter, storeId, status, page, pageSize);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDetail getCustomerOrderDetail(String slug, int customerId, long orderId) {
+        int storeId = requireStore(slug).id();
+        var order = customerOrder(storeId, customerId, orderId);
+        return new OrderDetail(order, contactOf(storeId, orderId));
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDetail getStoreOrderDetail(int storeId, long orderId) {
+        var order = storeOrder(storeId, orderId);
+        return new OrderDetail(order, contactOf(storeId, orderId));
+    }
+
+    private PickupContact contactOf(int storeId, long orderId) {
+        return jdbc.queryForObject("""
+                SELECT contact_full_name,contact_phone,contact_email,contact_note
+                FROM customer_order WHERE store_id=? AND order_id=?
+                """, (rs, row) -> rs.getString(1) == null ? null
+                : new PickupContact(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), storeId, orderId);
     }
 
     @Transactional(readOnly = true)

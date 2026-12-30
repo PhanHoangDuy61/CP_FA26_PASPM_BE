@@ -1,5 +1,7 @@
 package vn.edu.fpt.paspm.layout;
 
+import vn.edu.fpt.paspm.storefront.checkout.OrderFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -612,7 +614,7 @@ class LayoutCampaignIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(16)));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(storefront + "/checkout/orders")
                 .header("Authorization", bearer(customer)).header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"quoteId\":" + quote.path("quoteId").asLong() + "}"))
+                .contentType(MediaType.APPLICATION_JSON).content(OrderFixture.body(quote.path("quoteId").asLong())))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(16));
     }
 

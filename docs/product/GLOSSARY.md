@@ -157,6 +157,7 @@
 | **storeSlug** | The Store `slug` (V27): unique, lowercase letters, digits and hyphens, set and changed only by a System Admin. The F09 public key of a Store. |
 | **availability** | Planned per-product state such as `OUT_OF_STOCK`, recomputed when the response is built. |
 | **Bundle cart (F10)** | Per-customer, per-Store cart. A whole-bundle action adds eligible components as regular Product lines and reports skipped items. Each add is persisted as a separate group; only complete groups get a bundle discount, and ordinary additions never repair an earlier incomplete group. No stock reservation, checkout or payment. Cart totals are temporary estimates. |
+| **Pickup contact (F12)** | The name, phone, email and optional note recorded for one order. Independent of the account profile. |
 | **Checkout quote (F12)** | A five-minute server-priced snapshot made from the current F10 cart. It does not reserve stock. Before an order is created, the backend revalidates cart version, price, discounts and sellable stock; a changed amount requires customer reconfirmation. |
 | **Customer order (F12)** | Store-scoped immutable purchase-price snapshot created from an accepted quote. The order separately tracks fulfillment status and payment status; its FEFO inventory reservation lasts at most 15 minutes. |
 | **Inventory reservation (F12)** | A temporary allocation against sellable inventory batches. It is not a stock deduction; the held quantity is consumed only after an exact verified incoming transfer. It releases on cancellation or expiry. |

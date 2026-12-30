@@ -16,9 +16,9 @@ Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout
 | Method and path | Role | Request | Success |
 |---|---|---|---|
 | `POST /api/storefront/{storeSlug}/checkout/quotes` | END_CUSTOMER | No body | 201 `CheckoutQuote` |
-| `POST /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `Idempotency-Key`; `{"quoteId":123}` | 201 `OrderView`; same key and payload replays the original order |
+| `POST /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `Idempotency-Key`; `quoteId + contact + optional paymentMethod` | 201 `OrderView`; same key and payload replays the original order |
 | `GET /api/storefront/{storeSlug}/checkout/orders` | END_CUSTOMER | `page` (0), `pageSize` (20, 1–100) | 200 `OrderSummary[]` |
-| `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}` | END_CUSTOMER | — | 200 `OrderView` |
+| `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}` | END_CUSTOMER | — | 200 `OrderDetail` |
 | `GET /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment` | END_CUSTOMER | — | 200 `PaymentView` |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/payment-attempts` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `PaymentView` or 503 `SEPAY_DISABLED` |
 | `POST /api/storefront/{storeSlug}/checkout/orders/{orderId}/cancel` | END_CUSTOMER | `Idempotency-Key`; no body | 200 `OrderView`; only an unexpired, unpaid `PENDING_PAYMENT` order can be cancelled |
@@ -27,7 +27,24 @@ Customer order history returns a bare array sorted newest first. It contains `or
 
 `CheckoutQuote` includes `quoteId`, `cartVersion`, `currency`, `quotedAt`, `expiresAt`, `items`, `subtotal`, `savings`, and `totalAmount`. Each item carries `productId`, display name, quantity, standard `unitPrice`, total `discountAmount`, and discounted `lineTotal`. The line discount combines applicable Product and Bundle discounts. There are no separate discount breakdown fields. Cost, batch IDs, stock quantities and internal promotion evidence are not exposed.
 
-`CreateOrderRequest` accepts `quoteId` and optional `paymentMethod`. The backend verifies quote ownership, expiry and cart version; locks and re-reads current cart, prices, promotions and sellable batches; then compares each recalculated line and the total with the accepted quote. A change to the quoted price or discount returns `409 CHECKOUT_QUOTE_STALE` with no order. The client must request a new quote and obtain customer confirmation. Insufficient stock returns `409 INSUFFICIENT_SELLABLE_STOCK`. Batches are held FEFO: earliest `expiryDate` first, then oldest receipt, then lowest batch ID; batches without an expiry date go last; expired and `BLOCKED` batches are never held ([DEC-20261219-02](../decisions/2026-12-19/DEC-20261219-02-fefo-allocation.md)).
+### Pickup contact
+
+`CreateOrderRequest` requires `quoteId` and `contact`. Omit `paymentMethod` for pay at pickup. Both payment methods require Store collection. No guest checkout, shipping fee or delivery address.
+
+| Contact field | Rules |
+|---|---|
+| fullName | Required string, trimmed, 2–150 characters |
+| phone | Required string. Ignore spaces, dots and dashes. Accept 0 or +84 followed by nine digits starting with 1–9. Store ten domestic digits starting with 0. |
+| email | Required valid email, trimmed, up to 254 characters |
+| note | Optional plain text up to 500 characters. Omitted, null and empty mean no note. |
+
+Unknown properties are rejected. Invalid contact returns HTTP 400, for example `{"error":"Invalid pickup contact","fieldErrors":{"phone":"Enter a Vietnamese phone number starting with 0 or +84."}}`. Errors use field names and never echo submitted values. The immutable snapshot is inserted with the order. Reusing the same key with the same quote, method and normalized contact replays the order. A different valid contact returns 409 `IDEMPOTENCY_KEY_CONFLICT`.
+
+Only GET detail returns `OrderDetail` (all `OrderView` fields plus `contact`, null before V48). Access is limited to the owner and the same Store's Store Admin and Merchandiser. No contact in mutations, lists, payments, notifications, dashboards, exports or logs. See [DEC-20261230-01](../decisions/2026-12-30/DEC-20261230-01-pickup-contact.md).
+
+### Validation of the quote
+
+The backend verifies quote ownership, expiry and cart version; locks and re-reads current cart, prices, promotions and sellable batches; then compares each recalculated line and the total with the accepted quote. A change to the quoted price or discount returns `409 CHECKOUT_QUOTE_STALE` with no order. The client must request a new quote and obtain customer confirmation. Insufficient stock returns `409 INSUFFICIENT_SELLABLE_STOCK`. Batches are held FEFO: earliest `expiryDate` first, then oldest receipt, then lowest batch ID; batches without an expiry date go last; expired and `BLOCKED` batches are never held ([DEC-20261219-02](../decisions/2026-12-19/DEC-20261219-02-fefo-allocation.md)).
 
 The order copies the accepted product, standard price, discount, actual line total, cost snapshot and display labels. It does not derive a price from a client-supplied amount. Zero-total orders are rejected with `409 ZERO_TOTAL_NOT_PAYABLE`; F12 does not create unpaid-for orders.
 
@@ -40,8 +57,8 @@ When disabled, the payment-attempt endpoint returns `503 SEPAY_DISABLED` even fo
 | Method and path | Role | Request | Success |
 |---|---|---|---|
 | `GET /api/store/orders` | STORE_ADMIN, MERCHANDISER | `page`, `pageSize`, optional order `status` | 200 own-Store `OrderSummary[]` |
-| `GET /api/store/orders/{orderId}` | STORE_ADMIN, MERCHANDISER | — | 200 own-Store `OrderView` |
-| `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN (MERCHANDISER → 403) | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderView` |
+| `GET /api/store/orders/{orderId}` | STORE_ADMIN, MERCHANDISER | — | 200 own-Store `OrderDetail` |
+| `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN (MERCHANDISER → 403) | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderDetail` |
 | `POST /api/store/orders/{orderId}/refunds` | STORE_ADMIN | `Idempotency-Key`; `{"amount":10000.00,"reason":"...","reference":"..."}` | 201 `RefundView` |
 | `GET /api/store/payments/sepay/account` | STORE_ADMIN | — | 200 configured account or an unconfigured view |
 | `PUT /api/store/payments/sepay/account` | STORE_ADMIN | `{"bankCode":"...","accountNumber":"...","accountName":"..."}` | 200 account view |
@@ -162,7 +179,7 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 
 ## SePay checkout
 
-END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER"} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
+END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER","contact":{"fullName":"Example Buyer","phone":"+84 900-000.000","email":"buyer@example.test","note":"Collect after 4 pm"}} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
 
 POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.
 

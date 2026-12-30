@@ -1,5 +1,7 @@
 package vn.edu.fpt.paspm.storefront.cart;
 
+import vn.edu.fpt.paspm.storefront.checkout.OrderFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -571,7 +573,7 @@ class CartIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(20))
                 .andReturn().getResponse().getContentAsString();
         long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
-        String orderBody = "{\"quoteId\":" + quoteId + "}";
+        String orderBody = OrderFixture.body(quoteId);
 
         var first = mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", "order-1").contentType("application/json").content(orderBody))
@@ -655,7 +657,7 @@ class CartIntegrationTest {
         add(secondProduct, 1, 1).andExpect(status().isOk());
         mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", "stale-order").contentType("application/json")
-                        .content("{\"quoteId\":" + quoteId + "}"))
+                        .content(OrderFixture.body(quoteId)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_QUOTE_STALE"));
         assertEquals(0, count("customer_order"));
     }
@@ -679,7 +681,7 @@ class CartIntegrationTest {
 
         mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", "changed-line-prices").contentType("application/json")
-                        .content(json.writeValueAsString(java.util.Map.of("quoteId", quoteId))))
+                        .content(json.writeValueAsString(java.util.Map.of("quoteId", quoteId, "contact", OrderFixture.CONTACT))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_QUOTE_STALE"));
         assertEquals(0, count("customer_order"));
     }
@@ -695,7 +697,7 @@ class CartIntegrationTest {
         long quoteId = json.readTree(quoteBody).path("quoteId").asLong();
         String orderBody = mvc.perform(post(checkoutUrl + "/orders").header("Authorization", "Bearer " + customer)
                         .header("Idempotency-Key", "expires-order").contentType("application/json")
-                        .content(json.writeValueAsString(java.util.Map.of("quoteId", quoteId))))
+                        .content(json.writeValueAsString(java.util.Map.of("quoteId", quoteId, "contact", OrderFixture.CONTACT))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long orderId = json.readTree(orderBody).path("orderId").asLong();
         var past = java.sql.Timestamp.from(Instant.now().minusSeconds(60));
@@ -720,6 +722,101 @@ class CartIntegrationTest {
         assertConsumedCart();
     }
 
+    private MockHttpServletRequestBuilder pickup(long quote, Object contact) throws Exception {
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("quoteId", quote);
+        if (contact != null) body.put("contact", contact);
+        return post(checkoutPath() + "/orders").header("Idempotency-Key", "pickup-key")
+                .contentType("application/json").content(json.writeValueAsBytes(body));
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void validatesEveryContactFieldWithoutEchoingValues(org.springframework.boot.test.system.CapturedOutput logs) throws Exception {
+        call(pickup(1, null)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.fullName").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists());
+        for (var entry : java.util.Map.of(
+                "fullName", java.util.List.of(" x ", "z".repeat(151)),
+                "phone", java.util.List.of("090000000", "1234567890", "+840900000000", "09x0000000", "09000000000"),
+                "email", java.util.List.of("private-marker", "bad@", "x".repeat(245) + "@example.test"),
+                "note", java.util.List.of("x".repeat(501))).entrySet()) {
+            for (String value : entry.getValue()) {
+                var invalid = new java.util.HashMap<>(OrderFixture.CONTACT);
+                invalid.put(entry.getKey(), value);
+                call(pickup(1, invalid)).andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors." + entry.getKey()).isString())
+                        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(value))));
+            }
+        }
+        assertFalse(logs.getAll().contains("private-marker"));
+        for (var field : java.util.List.of("fullName", "phone", "email", "note")) {
+            var invalid = new java.util.HashMap<String, Object>(OrderFixture.CONTACT);
+            invalid.put(field, 123);
+            call(pickup(1, invalid)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors." + field).isString());
+        }
+        var unknown = new java.util.HashMap<>(OrderFixture.CONTACT);
+        unknown.put("address", "not accepted");
+        call(pickup(1, unknown)).andExpect(status().isBadRequest());
+        call(pickup(1, OrderFixture.CONTACT).content(json.writeValueAsBytes(
+                java.util.Map.of("quoteId", 1, "contact", OrderFixture.CONTACT, "address", "not accepted"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void pickupSnapshotIsPrivateAndPartOfIdempotency(org.springframework.boot.test.system.CapturedOutput logs) throws Exception {
+        int id = product(storeId, false);
+        batch(id, 5, "ACTIVE", null);
+        add(id, 1, 0).andExpect(status().isOk());
+        long quote = quoteCart();
+        var data = new java.util.HashMap<>(OrderFixture.CONTACT);
+        data.put("fullName", "  XY  ");
+        data.put("phone", "+84 900.000-000");
+        data.put("email", "only-detail@example.test");
+        data.put("note", "<b>plain</b>" + "n".repeat(488));
+        String created = call(pickup(quote, data)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contact").doesNotExist()).andReturn().getResponse().getContentAsString();
+        long order = json.readTree(created).path("orderId").asLong();
+        String list = checkoutPath() + "/orders";
+        String detail = list + "/" + order;
+        data.put("phone", "0900 000 000");
+        data.put("fullName", "XY");
+        call(pickup(quote, data)).andExpect(status().isCreated()).andExpect(jsonPath("$.orderId").value(order));
+        for (var change : java.util.Map.of("note", "changed", "fullName", "Another", "phone", "0900000001",
+                "email", "other@example.test").entrySet()) {
+            var changed = new java.util.HashMap<>(data);
+            changed.put(change.getKey(), change.getValue());
+            call(pickup(quote, changed)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+        }
+        call(get(detail)).andExpect(status().isOk()).andExpect(jsonPath("$.contact.fullName").value("XY"))
+                .andExpect(jsonPath("$.contact.phone").value("0900000000"))
+                .andExpect(jsonPath("$.contact.email").value(data.get("email")))
+                .andExpect(jsonPath("$.contact.note").value(data.get("note")));
+        call(get(list)).andExpect(status().isOk()).andExpect(jsonPath("$[0].contact").doesNotExist());
+        call(get(detail + "/payment")).andExpect(status().isOk()).andExpect(jsonPath("$.contact").doesNotExist());
+        mvc.perform(get(detail).header("Authorization", "Bearer " + token("END_CUSTOMER", null))).andExpect(status().isNotFound());
+        int other = store("private-" + UUID.randomUUID(), "ACTIVE");
+        for (String role : java.util.List.of("STORE_ADMIN", "MERCHANDISER")) {
+            String staff = "Bearer " + token(role, storeId);
+            mvc.perform(get("/api/store/orders/" + order).header("Authorization", staff))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.contact.email").value(data.get("email")));
+            mvc.perform(get("/api/store/orders").header("Authorization", staff))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].contact").doesNotExist());
+            mvc.perform(get("/api/store/orders/" + order).header("Authorization", "Bearer " + token(role, other)))
+                    .andExpect(status().isNotFound());
+        }
+        assertFalse(logs.getAll().contains(data.get("email")));
+        assertFalse(logs.getAll().contains(data.get("note")));
+        assertFalse(logs.getAll().contains("0900000000"));
+        assertFalse(logs.getAll().contains("+84 900.000-000"));
+        jdbc.update("UPDATE customer_order SET contact_full_name=NULL, contact_phone=NULL, contact_email=NULL, contact_note=NULL WHERE order_id=?", order);
+        call(get(detail)).andExpect(status().isOk()).andExpect(jsonPath("$.contact").doesNotExist());
+    }
+
     private String checkoutPath() {
         return base.substring(0, base.length() - "/cart".length()) + "/checkout";
     }
@@ -731,7 +828,7 @@ class CartIntegrationTest {
 
     private MockHttpServletRequestBuilder confirm(long quote, String key, String method) throws Exception {
         return post(checkoutPath() + "/orders").header("Idempotency-Key", key).contentType("application/json")
-                .content(json.writeValueAsString(java.util.Map.of("quoteId", quote, "paymentMethod", method)));
+                .content(json.writeValueAsString(java.util.Map.of("quoteId", quote, "contact", OrderFixture.CONTACT, "paymentMethod", method)));
     }
 
     private void assertConsumedCart() throws Exception {
