@@ -108,6 +108,12 @@ class CatalogIntegrationTest {
                         .header("Authorization", "Bearer " + storeAdminToken)
                         .contentType(MediaType.APPLICATION_JSON).content(forgedStoreProduct))
                 .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/products")
+                        .header("Authorization", "Bearer " + storeAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(product.replace("Fresh Milk", " ")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("name"));
         // F09 display metadata: only absolute HTTP(S) image URLs are stored.
         mvc.perform(post("/api/products")
                         .header("Authorization", "Bearer " + storeAdminToken)

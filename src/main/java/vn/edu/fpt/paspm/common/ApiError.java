@@ -58,7 +58,32 @@ public class ApiError {
                         : Map.of("error", exception.getMessage(), "code", exception.code()));
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> invalidFields(MethodArgumentNotValidException exception) {
+        var errors = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> Map.of("field", error.getField(), "message", safeMessage(error)))
+                .distinct().toList();
+        return ResponseEntity.badRequest().body(Map.of("error", "Invalid request fields",
+                "code", "VALIDATION_ERROR", "fieldErrors", errors));
+    }
+
+    private static String safeMessage(org.springframework.validation.FieldError error) {
+        // Never interpolate rejected input, including passwords and OTPs.
+        return switch (String.valueOf(error.getCode())) {
+            case "NotBlank", "NotNull", "NotEmpty" -> "This field is required.";
+            case "Email" -> "Enter a valid email address.";
+            case "Size" -> "Length is outside the allowed range.";
+            case "Positive" -> "Must be greater than zero.";
+            case "PositiveOrZero" -> "Must be zero or greater.";
+            case "Pattern" -> switch (error.getField()) {
+                case "password", "newPassword" -> "Use 12-72 characters with uppercase, lowercase and a digit.";
+                default -> "Invalid format.";
+            };
+            default -> "Invalid value.";
+        };
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, String>> input(Exception exception) {
         return ResponseEntity.badRequest()
                 .body(Map.of("error", "Invalid request fields"));
