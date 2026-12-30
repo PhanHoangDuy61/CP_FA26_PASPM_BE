@@ -178,3 +178,7 @@ Use a separate QA Store, database and webhook secret for TEST. Simulated transfe
 Configure SePay JSON incoming transfers to HTTPS POST /api/webhooks/sepay. Configure code prefix PS followed by 17 alphanumeric characters. Enable non-2xx retries. HMAC-SHA256 signs ASCII X-SePay-Timestamp, a dot and raw body bytes. X-SePay-Signature uses sha256=hex. Reject timestamps outside ±300 seconds or invalid signatures with 401. Disabled or incomplete configuration returns 503. Acknowledge committed events including manual review and duplicates with HTTP 200 and {"success":true}. Match id, gateway, accountNumber, code, transferType and transferAmount. Unmatched accounts go to system reconciliation. No automated refund.
 
 QA checklist: simulate exact payment, retry same id, new id for paid order, wrong amount, wrong Store, stale signature, late payment, cancellation race, pickup regression and single F04 at completion. Verify https://docs.sepay.vn/tich-hop-webhooks.html and https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc with the account owner before LIVE.
+
+## F12 pagination (2026-12-30)
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.

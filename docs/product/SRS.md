@@ -277,6 +277,9 @@ See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contra
 
 ### F12 — Checkout, orders and SePay transfer
 
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
+
 - FR-12.1: Checkout requires an authenticated `END_CUSTOMER`. A quote is computed from the current F10 cart by reusing the F10 price, product offer and complete-bundle discount calculations. It expires after five minutes and does not reserve inventory. Quote totals, discounts, Store and customer identity are server-owned.
 - FR-12.2: Order creation requires `Idempotency-Key` and a quote owned by the current customer and Store. Under customer/cart/product/promotion locks, backend rechecks cart version, price, discounts and stock. Any changed cart version or amount returns 409 and creates no order. A zero-total quote returns `409 ZERO_TOTAL_NOT_PAYABLE`.
 - FR-12.3: Successful order creation stores the price, discounts, cost, item labels and allocation facts, and holds sellable batches FEFO (expiry date, then received_at, then batch_id; undated batches last; DEC-20261219-02) for 15 minutes, capped at the end of the Store-local expiry date. The 15-minute limit applies only while the order is `PENDING_PAYMENT`; once Store Admin moves an unpaid order to `PREPARING`, the hold lasts until `COMPLETED` or `CANCELLED` (DEC-20261219-01). Inventory `remaining_quantity` is not decremented until Store Admin confirms payment and pickup. F02 cannot reduce, block or expire held stock so that its reservation becomes invalid.

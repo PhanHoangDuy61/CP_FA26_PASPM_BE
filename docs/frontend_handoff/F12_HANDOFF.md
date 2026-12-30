@@ -122,3 +122,7 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER"} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
 
 POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.
+
+## F12 pagination (2026-12-30)
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.

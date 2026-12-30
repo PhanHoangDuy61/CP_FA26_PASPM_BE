@@ -511,6 +511,25 @@ class OrderStatusTransitionIntegrationTest {
                 Integer.class, productId);
     }
 
+    @Test
+    void listPaginationBoundsAreCheckedBeforeQuerying() throws Exception {
+        String system = token("SYSTEM_ADMIN", null);
+        String customer = token("END_CUSTOMER", null);
+        for (var route : Map.of("/api/system/payments/reconciliation", system,
+                "/api/store/payments/reconciliation", admin, "/api/store/orders", admin,
+                checkoutUrl() + "/orders", customer).entrySet()) {
+            for (String query : List.of("pageSize=1", "pageSize=100", "page=0"))
+                mvc.perform(get(route.getKey()+"?"+query).header("Authorization","Bearer "+route.getValue()))
+                        .andExpect(status().isOk());
+            for (String query : List.of("pageSize=0","pageSize=-1","pageSize=101","pageSize=500",
+                    "page=-1","page=2147483647&pageSize=100"))
+                mvc.perform(get(route.getKey()+"?"+query).header("Authorization","Bearer "+route.getValue()))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PAGINATION"));
+        }
+        mvc.perform(get("/api/system/payments/reconciliation?pageSize=0").header("Authorization","Bearer "+admin))
+                .andExpect(status().isForbidden());
+    }
+
     private String token(String role, Integer store) {
         var user = users.createPendingUser("Order status test", UUID.randomUUID() + "@example.test", role, store,
                 null, null);
