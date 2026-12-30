@@ -47,3 +47,7 @@ On 400 keep current inputs and report filter errors. Use F01 session recovery fo
 ## Phase 6 Campaign Analytics
 
 Use the same Store-scoped campaign list and `GET /api/dashboard/campaigns/{campaignId}/analytics`. Render availability independently for history, financial metrics and interaction metrics. Show null as unavailable and numeric zero as zero. Clearly label partial interaction counts as observed only. Format revenue as whole VND for display and label daily values in the Store timezone. Keep Campaign Analytics separate from the simulated A/B report and from successful F10 Bundle Additions. Operational campaigns do not require a mining result for this view. See the [F11 API](../api/F11_DASHBOARD_API.md).
+
+## Automatic suggestions · 30 December 2026
+
+F11 returns suggestionBreakdown when active, previously enabled or backed by at least one suggestion event. Otherwise omit it and show “Not available”. Keep these two lines separate from the four existing interaction totals.

@@ -372,14 +372,6 @@ Rollback applies the eligible selected layout's previously frozen promotion valu
 
 ## Phase 3 · 29 December 2026
 
-### Campaign settings
+## Automatic suggestions · 30 December 2026
 
-Staff campaign views include personalisation and buyAgain. Both default to false on migration. Only a Merchandiser can PUT /api/campaigns/{id}/personalisation with a DRAFT campaign in the same Store.
-
-```json
-{"expectedVersion":1,"personalisation":true,"buyAgain":false}
-```
-
-The first two fields are required. If buyAgain is omitted when enabling, FOOD_BEVERAGE and COSMETICS default to true. Other industries default to false. An enabled campaign retains its current choice on omission. Turning personalisation off also disables Buy again. Success returns the campaign with its new version. Stale versions and non-draft states return 409. Decisions and simulations stay intact. No layout blocks are added.
-
-The two switches accept JSON booleans. Quoted booleans return 400.
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01.

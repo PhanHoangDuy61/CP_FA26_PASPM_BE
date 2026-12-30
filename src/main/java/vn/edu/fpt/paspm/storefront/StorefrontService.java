@@ -194,7 +194,7 @@ public class StorefrontService {
                 .map(entry -> new HomeZone(entry.getKey(), List.copyOf(entry.getValue())))
                 .toList();
         return new HomeView(store.toSummary(), active.campaignName(),
-                null, result, List.of(), List.of(), active.personalisation() ? Boolean.TRUE : null);
+                null, result, List.of(), List.of(), Boolean.TRUE);
     }
 
     private String interactionKey(StoreRow store, ActiveLayout active, PlacementRow placement) {

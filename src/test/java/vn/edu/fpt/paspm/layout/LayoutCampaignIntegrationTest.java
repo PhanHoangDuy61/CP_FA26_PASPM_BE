@@ -424,6 +424,7 @@ class LayoutCampaignIntegrationTest {
 
         long layoutId = created.path("layoutAId").asLong();
         long campaignId = created.path("campaignId").asLong();
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM campaign WHERE campaign_id=? AND personalisation_enabled AND buy_again_enabled", Integer.class, campaignId));
         String layout = "/api/layouts/" + layoutId;
         String campaign = "/api/campaigns/" + campaignId;
         get(layout + "/priority-suggestions", editor).andExpect(status().isOk())

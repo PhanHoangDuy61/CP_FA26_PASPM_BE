@@ -65,10 +65,10 @@ class CampaignAnalyticsService {
                 interactionCoverage == Coverage.UNAVAILABLE ? null : interactions.stream().mapToLong(InteractionBreakdown::addToCartClicks).sum(),
                 financialCoverage == Coverage.COMPLETE ? amounts.dailyRevenue() : List.of(),
                 interactionCoverage == Coverage.UNAVAILABLE ? List.of() : interactions,
-                campaign.personalisation() ? suggestions(storeId, campaignId) : null);
+                suggestions(storeId, campaignId, campaign.personalisation() || "ACTIVE".equals(campaign.status().name())));
     }
 
-    private List<SuggestionBreakdown> suggestions(int store, long campaign) {
+    private List<SuggestionBreakdown> suggestions(int store, long campaign, boolean available) {
         var totals = new EnumMap<SuggestionSection, SuggestionBreakdown>(SuggestionSection.class);
         jdbc.query("""
                 SELECT block_type, SUM(CASE WHEN event_type='CLICK' THEN 1 ELSE 0 END),
@@ -79,6 +79,7 @@ class CampaignAnalyticsService {
             var section = SuggestionSection.valueOf(rs.getString(1));
             totals.put(section, new SuggestionBreakdown(section, rs.getLong(2), rs.getLong(3)));
         }, store, campaign);
+        if (!available && totals.isEmpty()) return null;
         return Arrays.stream(SuggestionSection.values()).map(section ->
                 totals.getOrDefault(section, new SuggestionBreakdown(section, 0, 0))).toList();
     }

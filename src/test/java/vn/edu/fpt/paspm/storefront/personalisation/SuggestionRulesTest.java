@@ -21,7 +21,7 @@ class SuggestionRulesTest {
     private void group(int anchor, String label, int count, Integer... ids) {
         groups.add(new Group(List.of(ids), anchor, label, count, groups.size()));
     }
-    private Result run() { return suggest(items, groups, cart, viewed, purchases, true, true); }
+    private Result run() { return suggest(items, groups, cart, viewed, purchases, true); }
     private List<Integer> ids() { return run().forYou().stream().map(Pick::id).toList(); }
 
     @Test void stockIsPerTargetAndEvidenceRequiresBothLabelAndFiveBaskets() {
@@ -66,7 +66,7 @@ class SuggestionRulesTest {
         assertEquals(List.of(9,10,5,4),ids());
         assertEquals("Bought together with P5, another Coffee product",run().forYou().get(0).reason());
         assertEquals("Also in Coffee",run().forYou().get(2).reason());
-        assertEquals(3,suggest(items,groups,cart,viewed,purchases,false,true).forYou().size());
+        assertEquals(3,suggest(items,groups,cart,viewed,purchases,false).forYou().size());
         items.remove(5);
         assertEquals(List.of(4,3),ids());
     }
@@ -91,7 +91,7 @@ class SuggestionRulesTest {
         cart=List.of(1);
         assertEquals(List.of(2),ids());
         assertEquals(List.of(3),run().buyAgain().stream().map(Pick::id).toList());
-        assertTrue(suggest(items,groups,cart,viewed,purchases,true,false).buyAgain().isEmpty());
+        assertEquals(List.of(3),suggest(items,groups,cart,viewed,purchases,false).buyAgain().stream().map(Pick::id).toList());
     }
     @Test void viewedPurchasesStayInBuyAgainButNeverInForYou() {
         purchases = List.of(new Purchase(1,2));
@@ -126,6 +126,6 @@ class SuggestionRulesTest {
         add(2,1,true,1);
         add(14,1,true,1);
         purchases=List.of(new Purchase(14,1));
-        assertEquals(List.of(12),suggest(items,groups,cart,viewed,purchases,true,false).forYou().stream().map(Pick::id).toList());
+        assertEquals(List.of(12),suggest(items,groups,cart,viewed,purchases,true).forYou().stream().map(Pick::id).toList());
     }
 }

@@ -92,8 +92,8 @@ public class LayoutCampaignRepository {
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
-                    INSERT INTO campaign(store_id,utility_snapshot_id,source_mining_run_id,name,created_by)
-                    VALUES (?,?,?,?,?)
+                    INSERT INTO campaign(store_id,utility_snapshot_id,source_mining_run_id,name,created_by,personalisation_enabled,buy_again_enabled)
+                    VALUES (?,?,?,?,?,TRUE,TRUE)
                     """, new String[] {"campaign_id"});
             statement.setInt(1, storeId);
             statement.setInt(2, snapshotId);
@@ -111,8 +111,8 @@ public class LayoutCampaignRepository {
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO campaign(store_id,utility_snapshot_id,source_mining_run_id,name,created_by,
-                                         campaign_source,priority_mode,priority_reference_date)
-                    VALUES (?,?,?,?,?,?,?,?)
+                                         campaign_source,priority_mode,priority_reference_date,personalisation_enabled,buy_again_enabled)
+                    VALUES (?,?,?,?,?,?,?,?,TRUE,TRUE)
                     """, new String[] {"campaign_id"});
             statement.setInt(1, storeId);
             statement.setObject(2, snapshotId);
@@ -781,19 +781,6 @@ public class LayoutCampaignRepository {
     private static long requiredKey(Number key, String name) {
         if (key == null) throw new IllegalStateException("Database did not return generated " + name);
         return key.longValue();
-    }
-
-    boolean defaultBuyAgain(int store) {
-        return jdbc.queryForObject("SELECT industry IN ('FOOD_BEVERAGE','COSMETICS') FROM store WHERE store_id=?",
-                Boolean.class, store);
-    }
-
-    void updatePersonalisation(CampaignRow row, boolean enabled, boolean buyAgain) {
-        int updated = jdbc.update("""
-                UPDATE campaign SET personalisation_enabled=?,buy_again_enabled=?,version=version+1
-                WHERE store_id=? AND campaign_id=? AND status='DRAFT' AND version=?
-                """, enabled, buyAgain, row.storeId(), row.id(), row.version());
-        if (updated != 1) throw new vn.edu.fpt.paspm.common.ApiException(409, "Campaign version is stale");
     }
 
     private static CampaignRow campaign(ResultSet rs) throws SQLException {

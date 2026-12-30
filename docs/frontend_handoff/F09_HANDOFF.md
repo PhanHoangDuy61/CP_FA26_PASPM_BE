@@ -106,3 +106,7 @@ Render EXPIRY, SEASONAL, STOCK and PROMOTION when present in the active layout's
 Read `interactionKey?: string` from the visible block. Use the clicked block's exact key, even when a Product is repeated in another block. A Product interaction sends its visible Product ID. Bundle details and group-add omit it. Send the ID and context from an actual handler, including Guest click intent before a sign-in prompt. Submit tracking independently of navigation and cart calls. One retry on a transient delivery failure uses the original UUID and request. On stale or other rejected context, discard the event and preserve the user's action. A reload or restored Catalog/deep link creates no click and has no inherited attribution.
 
 See [F09 tracking contract](../api/F09_STOREFRONT_API.md#phase-4-recommendation-interactions--local-branch).
+
+## Automatic suggestions · 30 December 2026
+
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01. Discard paspm.suggestions.off. There is no switch or manual history action. Sign-out clears views. Blocked storage supplies an empty viewed list so cart and order suggestions still work. Hide empty or failed sections.

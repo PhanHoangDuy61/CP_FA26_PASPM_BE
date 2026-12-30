@@ -305,3 +305,7 @@ The Store is never taken from F12 request DTOs. Foreign customer/Store resources
 Store-scoped reads and writes return 404 for a resource in another Store. Public storefront reads expose customer-facing placement fields and active offer amounts.
 
 F12 GET payment-methods and POST payment-attempts require END_CUSTOMER. POST /api/webhooks/sepay requires provider HMAC authentication independent of user JWT.
+
+## Automatic suggestions · 30 December 2026
+
+No campaign setting endpoint for any role. Suggestions allow guests and END_CUSTOMER. Staff tokens return 403. Signed interaction keys carry no customer identity.

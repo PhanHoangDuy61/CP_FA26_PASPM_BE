@@ -43,7 +43,7 @@ public final class SuggestionRules {
 
     /** All three input lists are newest first. Keep full exclusion sets even after selecting ten starts. */
     public static Result suggest(Map<Integer,Item> items, List<Group> groups, List<Integer> cart,
-                                 List<Integer> viewed, List<Purchase> purchases, boolean allowRelated, boolean buyAgain) {
+                                 List<Integer> viewed, List<Purchase> purchases, boolean allowRelated) {
         var starts = new LinkedHashMap<Integer,Start>();
         var bought = new HashSet<Integer>();
         var excluded = new HashSet<>(cart);
@@ -113,7 +113,7 @@ public final class SuggestionRules {
                     .forEach(i -> chosen.put(i.id, new Pick(i.id, 3, "Also in " + i.categoryName)));
         }
         // Stable sorting preserves the newest purchase first for equal order counts.
-        List<Pick> repeat = !buyAgain ? List.of() : purchases.stream()
+        List<Pick> repeat = purchases.stream()
                 .filter(p -> items.containsKey(p.id) && items.get(p.id).sellable && !cart.contains(p.id)
                         && !chosen.containsKey(p.id))
                 .sorted(comparingInt(Purchase::times).reversed()).limit(8)

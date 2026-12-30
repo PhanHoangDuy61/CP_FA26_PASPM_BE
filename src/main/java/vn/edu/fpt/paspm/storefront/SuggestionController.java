@@ -66,7 +66,7 @@ public class SuggestionController {
         if (store == null) throw new ApiException(404, "Storefront not found");
         int id = store.id();
         var active = stores.activeLayout(id);
-        if (active == null || !active.personalisation() || !"READY".equals(active.status()))
+        if (active == null || !"READY".equals(active.status()))
             return new Sections(List.of(), List.of());
         var now = Instant.now();
         Integer user = jwt == null ? null : Integer.valueOf(jwt.getSubject());
@@ -86,7 +86,7 @@ public class SuggestionController {
         }
         boolean related = switch (store.industry()) { case ELECTRONICS, OTHER -> false; default -> true; };
         var picks = SuggestionRules.suggest(items,data.groups(id,active.campaignId()),cart,
-                request.viewedProductIds(),orders,related,active.buyAgain());
+                request.viewedProductIds(),orders,related);
         var selected = new ArrayList<Integer>();
         picks.forYou().forEach(p -> selected.add(p.id()));
         picks.buyAgain().forEach(p -> selected.add(p.id()));

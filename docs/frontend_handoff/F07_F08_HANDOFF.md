@@ -113,3 +113,7 @@ A và B có thêm `sections → blocks → products` trong LayoutView. A trả B
 ## 2026-12-28 — Stock priority suggestions
 
 `priority-suggestions` adds `stock[]` and the mode `STOCK_ONLY`. Show it as the section Stock Priority in Layout A and in Layout B, with an Add action into the zone `STOCK` (one group). Offer `STOCK_ONLY` when a campaign is created. The capacity form needs a row for `STOCK`; a PUT without it answers 400. Customers see the title "Store picks", never the words stock priority or the score. See the [contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md).
+
+## Automatic suggestions · 30 December 2026
+
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01.

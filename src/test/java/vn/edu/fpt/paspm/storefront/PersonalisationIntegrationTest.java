@@ -191,9 +191,7 @@ class PersonalisationIntegrationTest {
                 store,run,"a".repeat(64));
         jdbc.update("INSERT INTO recommendation_source(store_id,recommendation_id,run_id,pattern_id,provenance) SELECT store_id,?,run_id,pattern_id,'{}' FROM high_utility_pattern WHERE run_id=?",rec,run);
         jdbc.update("UPDATE campaign SET source_mining_run_id=?,published_at=CURRENT_TIMESTAMP WHERE store_id=?",run,store);
-        mvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.forYou").isEmpty());
-        jdbc.update("UPDATE campaign SET personalisation_enabled=TRUE WHERE store_id=?",store);
+        jdbc.update("UPDATE campaign SET personalisation_enabled=FALSE,buy_again_enabled=FALSE WHERE store_id=?",store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.forYou.length()").value(1))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Picked by the store to go with Coffee"));
@@ -224,6 +222,10 @@ class PersonalisationIntegrationTest {
         mvc.perform(get("/api/dashboard/campaigns/"+campaign+"/analytics").header("Authorization","Bearer "+admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.suggestionBreakdown[0].clicks").value(1))
                 .andExpect(jsonPath("$.suggestionBreakdown[1].clicks").value(0));
+        jdbc.update("UPDATE campaign SET status='ENDED' WHERE store_id=?",store);
+        mvc.perform(get("/api/dashboard/campaigns/"+campaign+"/analytics").header("Authorization","Bearer "+admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.suggestionBreakdown[0].clicks").value(1));
+        jdbc.update("UPDATE campaign SET status='ACTIVE' WHERE store_id=?",store);
         int otherCoffee = product(store,"Filter coffee",false,"ACTIVE",null,null);
         product(store,"Bread",false,"ACTIVE",null,null);
         jdbc.update("INSERT INTO category(store_id,name,status) VALUES (?, 'Coffee','ACTIVE')",store);
@@ -272,7 +274,7 @@ class PersonalisationIntegrationTest {
         int p=product(s,"Tea",false,"ACTIVE",null,null);
         batch(p,5,"ACTIVE",null);
         activeLayout(s,snapshot(s,actor),actor);
-        jdbc.update("UPDATE campaign SET personalisation_enabled=TRUE,buy_again_enabled=TRUE WHERE store_id=?",s);
+        jdbc.update("UPDATE store SET industry='ELECTRONICS' WHERE store_id=?",s);
         jdbc.update("INSERT INTO shopping_cart(store_id,customer_user_id) VALUES (?,?)",s,customer);
         long cart=jdbc.queryForObject("SELECT cart_id FROM shopping_cart WHERE store_id=?",Long.class,s);
         for(String state: List.of("PAID","PAID","PARTIALLY_REFUNDED","REFUNDED","CANCELLED","OLD")) {
@@ -321,68 +323,27 @@ class PersonalisationIntegrationTest {
                 .andExpect(status().isOk());
     }
 
-    @Test void rejectQuotedSwitchesWithoutUpdatingTheDraft() throws Exception {
-        int s=store("Strict",true), actor=user("MERCHANDISER",s);
-        activeLayout(s,snapshot(s,actor),actor);
-        jdbc.update("UPDATE campaign SET status='DRAFT' WHERE store_id=?",s);
-        long c=jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?",Long.class,s);
-        for (String field : List.of("personalisation","buyAgain")) {
-            var body=json.createObjectNode().put("expectedVersion",1).put("personalisation",true).put(field,"true");
-            mvc.perform(put("/api/campaigns/"+c+"/personalisation")
-                    .header("Authorization","Bearer "+auth.token(users.findById(actor)).accessToken())
-                    .contentType("application/json").content(json.writeValueAsBytes(body)))
-                    .andExpect(status().isBadRequest());
-        }
-        assertEquals(1,jdbc.queryForObject("SELECT version FROM campaign WHERE campaign_id=?",Integer.class,c));
-    }
-
-    @Test void draftSettingsAreVersionedAndDoNotResetDecisions() throws Exception {
+    @Test void automaticEvenForExistingCampaignsAndNoSettingsEndpoint() throws Exception {
         int s=store("Settings",true), actor=user("MERCHANDISER",s);
         activeLayout(s,snapshot(s,actor),actor);
         long c=jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?",Long.class,s);
-        String url="/api/campaigns/"+c+"/personalisation", home="/api/storefront/"+slug(s)+"/home";
-        String body="{\"expectedVersion\":1,\"personalisation\":true}";
+        String url="/api/campaigns/"+c, home="/api/storefront/"+slug(s)+"/home";
         String bearer="Bearer "+auth.token(users.findById(actor)).accessToken();
-        mvc.perform(get(home)).andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").doesNotExist());
-        mvc.perform(put(url).header("Authorization",bearer).contentType("application/json").content(body))
-                .andExpect(status().isConflict());
-        jdbc.update("UPDATE campaign SET status='DRAFT' WHERE store_id=?",s);
-        mvc.perform(put(url).header("Authorization","Bearer "+auth.token(users.findById(user("STORE_ADMIN",s))).accessToken())
-                .contentType("application/json").content(body)).andExpect(status().isForbidden());
-        mvc.perform(put(url).header("Authorization",bearer).contentType("application/json").content(body))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").value(true))
-                .andExpect(jsonPath("$.buyAgain").value(true)).andExpect(jsonPath("$.version").value(2))
-                .andExpect(jsonPath("$.decision").value("CHOOSE_B"));
-        mvc.perform(put(url).header("Authorization",bearer).contentType("application/json").content(body))
-                .andExpect(status().isConflict());
-        jdbc.update("UPDATE campaign SET status='ACTIVE' WHERE store_id=?",s);
         mvc.perform(get(home)).andExpect(status().isOk()).andExpect(jsonPath("$.personalisation").value(true));
-    }
-
-    @Test void omittedRepeatChoiceFollowsIndustryOnFirstEnableOnly() throws Exception {
-        for (var industry : vn.edu.fpt.paspm.catalog.store.StoreContracts.Industry.values()) {
-            int store = store("Defaults", true);
-            int actor = user("MERCHANDISER", store);
-            activeLayout(store, snapshot(store, actor), actor);
-            jdbc.update("UPDATE store SET industry=? WHERE store_id=?", industry.name(), store);
-            jdbc.update("UPDATE campaign SET status='DRAFT' WHERE store_id=?", store);
-            long campaign = jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?", Long.class, store);
-            String url = "/api/campaigns/" + campaign + "/personalisation";
-            String bearer = "Bearer " + auth.token(users.findById(actor)).accessToken();
-            boolean initial = List.of("FOOD_BEVERAGE", "COSMETICS").contains(industry.name());
-            for (int version = 1; version <= 4; version++) {
-                var body = json.createObjectNode().put("expectedVersion", version).put("personalisation", version < 4);
-                if (version == 2) body.put("buyAgain", !initial);
-                if (version == 4) body.put("buyAgain", true);
-                mvc.perform(put(url).header("Authorization", bearer).contentType("application/json")
-                                .content(json.writeValueAsBytes(body)))
-                        .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.version").value(version + 1))
-                        .andExpect(jsonPath("$.personalisation").value(version < 4))
-                        .andExpect(jsonPath("$.buyAgain").value(version == 1 ? initial : version < 4 && !initial))
-                        .andExpect(jsonPath("$.decision").value("CHOOSE_B"));
-            }
-        }
+        mvc.perform(get(url).header("Authorization",bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.personalisation").doesNotExist()).andExpect(jsonPath("$.buyAgain").doesNotExist());
+        mvc.perform(put(url+"/personalisation").header("Authorization",bearer).contentType("application/json")
+                .content("{\"expectedVersion\":1,\"personalisation\":true}")).andExpect(status().isNotFound());
+        String analytics="/api/dashboard/campaigns/"+c+"/analytics";
+        String admin="Bearer "+auth.token(users.findById(user("STORE_ADMIN",s))).accessToken();
+        mvc.perform(get(analytics).header("Authorization",admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestionBreakdown[0].clicks").value(0));
+        jdbc.update("UPDATE campaign SET status='ENDED' WHERE store_id=?",s);
+        mvc.perform(get(analytics).header("Authorization",admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestionBreakdown").doesNotExist());
+        jdbc.update("UPDATE campaign SET personalisation_enabled=TRUE WHERE store_id=?",s);
+        mvc.perform(get(analytics).header("Authorization",admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestionBreakdown[1].clicks").value(0));
     }
 
     @Test void suggestionSchemaDoesNotReuseTheMiningScheduleRequest() throws Exception {
