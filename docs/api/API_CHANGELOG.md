@@ -23,6 +23,16 @@
 - Unpaid orders follow `PENDING_PAYMENT → PREPARING → READY → COMPLETED` (completion collects payment, consumes the hold and creates one F04 sale); Store Admin may set `CANCELLED` on an unpaid `PENDING_PAYMENT`, `PREPARING` or `READY` order. Paid orders keep `CONFIRMED → PREPARING → READY → COMPLETED`. `PENDING_PAYMENT → COMPLETED` and every other transition return `409 ORDER_STATUS_CONFLICT`.
 - No request/response shape change, no migration, OpenAPI stays **147 paths / 183 operations** (operation summary/description updated). See [F12](F12_CHECKOUT_PAYMENT_API.md#order-state-machine-store-admin) and [DEC-20261219-01](../decisions/2026-12-19/DEC-20261219-01-order-status-store-admin.md).
 
+## 2026-12-30 — Retail display contracts
+
+SC-07. Poll progress using requestElapsedMs for total time including queue, frozen at terminal stage entry. stageElapsedMs aliases elapsedMs (time since stage entry). Missing stage timestamps can produce null. All durations are milliseconds.
+
+SC-03 / SC-08. Below-cost approval warnings identify the product or bundle by name. Weighted Utility Score sums distinct product utilities in the shared snapshot and measures priority, not money.
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
 ## 2026-12-09 — F02 Store caps and F05 daily Mining quota
 
 - Add HTTP 409 limit errors `CATEGORY_ACTIVE_LIMIT_EXCEEDED` and `PRODUCT_STORE_LIMIT_EXCEEDED`; add HTTP 429 `MINING_DAILY_LIMIT_EXCEEDED`. Existing request and success response shapes, routes, RBAC and Store isolation are unchanged.

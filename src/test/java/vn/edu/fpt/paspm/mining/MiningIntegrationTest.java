@@ -563,6 +563,10 @@ class MiningIntegrationTest {
         long id=json.readTree(postJson("/api/mining/requests",merchant,body).andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString()).path("requestId").asLong();
         terminal(id);
+        var progress = progressReader.get(store,id);
+        assertEquals(progress.elapsedMs(),progress.stageElapsedMs());
+        assertNotNull(progress.requestElapsedMs());
+        assertEquals(progress.requestElapsedMs(),progressReader.get(store,id).requestElapsedMs());
         assertEquals("FAILED",miningRepository.find(store,id).view().status());
         for(String actor:List.of(merchant,system)) {
             String type=actor.equals(merchant) ? "MINING_FAILED" : "ANALYSIS_SYSTEM_ERROR";

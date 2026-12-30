@@ -12406,6 +12406,13 @@
           },
           "savings": {
             "type": "number"
+          },
+          "originalSubtotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "readOnly": true
           }
         }
       },
@@ -16580,6 +16587,20 @@
           },
           "comparisonStatus": {
             "type": "string"
+          },
+          "stageElapsedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requestElapsedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -18109,6 +18130,13 @@
           },
           "totalAmount": {
             "type": "number"
+          },
+          "originalSubtotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "readOnly": true
           }
         }
       },
@@ -18209,6 +18237,13 @@
               "PAY_AT_PICKUP",
               "SEPAY_TRANSFER"
             ]
+          },
+          "originalSubtotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "readOnly": true
           }
         }
       },

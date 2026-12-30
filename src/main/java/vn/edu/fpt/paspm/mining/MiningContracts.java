@@ -27,6 +27,8 @@ public final class MiningContracts {
         @Schema(types={"integer","null"},format="int64") Long currentRunId,
         @Schema(types={"string","null"}) String algorithm,long attemptNo,int completedSteps,int totalSteps,int percent,
         @Schema(types={"integer","null"},format="int64") Long elapsedMs,
+        @Schema(types={"integer","null"},format="int64") Long stageElapsedMs,
+        @Schema(types={"integer","null"},format="int64") Long requestElapsedMs,
         @Schema(types={"integer","null"},format="int64") Long timeoutMs,String comparisonStatus) {}
     public record Page<T>(List<T> items,int page,int pageSize,long totalElements) {}
     public record RequestView(long requestId,int storeId,int requestedBy,UUID requestKey,int snapshotId,

@@ -39,14 +39,14 @@ class PromotionPricingTest {
     void belowCostRequiresStoreAdminConfirmationAndReason() {
         BigDecimal finalPrice = new BigDecimal("8.00");
         BigDecimal cost = new BigDecimal("9.00");
-        assertThrows(ApiException.class, () -> PromotionPricing.requireCostFloor(
+        assertThrows(ApiException.class, () -> PromotionPricing.requireCostFloor("Milk",
                 finalPrice, cost, true, false, true, "Clearance"));
-        assertThrows(ApiException.class, () -> PromotionPricing.requireCostFloor(
+        assertThrows(ApiException.class, () -> PromotionPricing.requireCostFloor("Milk",
                 finalPrice, cost, false, true, true, "Clearance"));
-        assertThrows(ApiException.class, () -> PromotionPricing.requireCostFloor(
+        assertThrows(ApiException.class, () -> PromotionPricing.requireCostFloor("Milk",
                 finalPrice, cost, true, true, true, " "));
-        PromotionPricing.requireCostFloor(finalPrice, cost, true, true, true, "Clearance");
-        PromotionPricing.requireCostFloor(new BigDecimal("9.00"), cost, false, false, false, null);
+        PromotionPricing.requireCostFloor("Milk",finalPrice, cost, true, true, true, "Clearance");
+        PromotionPricing.requireCostFloor("Milk",new BigDecimal("9.00"), cost, false, false, false, null);
     }
 
     private static void assertPrice(String reference, String discount, String finalPrice, PromotionPricing.Price actual) {

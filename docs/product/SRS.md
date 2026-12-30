@@ -165,6 +165,15 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 
 ### F05 — Mining (DONE; scheduler PARTIAL)
 
+SC-07. Poll progress using requestElapsedMs for total time including queue, frozen at terminal stage entry. stageElapsedMs aliases elapsedMs (time since stage entry). Missing stage timestamps can produce null. All durations are milliseconds.
+
+SC-03 / SC-08. Below-cost approval warnings identify the product or bundle by name. Weighted Utility Score sums distinct product utilities in the shared snapshot and measures priority, not money.
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
+
 - FR-05.1: Global minUtil policy (percentage or absolute), **versioned**. The algorithm is fixed to EFIM.
 - FR-05.2: Submission:
   - the System Admin submits for a selected Store and READY snapshot;

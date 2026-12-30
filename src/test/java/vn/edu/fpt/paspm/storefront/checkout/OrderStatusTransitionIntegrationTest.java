@@ -405,7 +405,11 @@ class OrderStatusTransitionIntegrationTest {
                         .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
                         .content("{\"quoteId\":" + quote + "}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).path("orderId").asLong();
+        var result = json.readTree(body);
+        org.junit.jupiter.api.Assertions.assertTrue(result.path("originalSubtotal").isNumber());
+        assertEquals(0, result.path("originalSubtotal").decimalValue().compareTo(
+                result.path("subtotal").decimalValue().add(result.path("savings").decimalValue())));
+        return result.path("orderId").asLong();
     }
 
     /** Simulates the historical exact-transfer settlement (CONFIRMED, PAID, hold consumed). */
@@ -448,7 +452,11 @@ class OrderStatusTransitionIntegrationTest {
     private long quote(String customer) throws Exception {
         String body = mvc.perform(post(checkoutUrl() + "/quotes").header("Authorization", "Bearer " + customer))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).path("quoteId").asLong();
+        var result = json.readTree(body);
+        org.junit.jupiter.api.Assertions.assertTrue(result.path("originalSubtotal").isNumber());
+        assertEquals(0, result.path("originalSubtotal").decimalValue().compareTo(
+                result.path("subtotal").decimalValue().add(result.path("savings").decimalValue())));
+        return result.path("quoteId").asLong();
     }
 
     private String cartUrl() { return "/api/storefront/" + slug + "/cart"; }

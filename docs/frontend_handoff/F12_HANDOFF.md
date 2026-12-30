@@ -1,5 +1,7 @@
 # F12 Checkout and SePay — Frontend Handoff
 
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
 F12 uses the authenticated F10 cart but does not change it. The cart remains an estimate. A quote lasts five minutes; the order created from an accepted quote is the immutable price/discount snapshot. No guest checkout or delivery-address flow is supported in this MVP; the Store confirms pickup/receipt.
 
 See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md).
