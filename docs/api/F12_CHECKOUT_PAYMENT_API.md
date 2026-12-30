@@ -1,5 +1,10 @@
 # F12 — Checkout, Orders and SePay Transfer API
 
+## Retail display contracts (2026-12-30)
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
+
 F12 adds quote-based checkout and payment to the F10 cart without changing F09 storefront or F10 cart behavior. F10 prices, discounts and availability remain estimates; only a server-created, five-minute checkout quote and the resulting order snapshot represent the purchase price.
 
 Decision: [DEC-20261130-03](../decisions/2026-11-30/DEC-20261130-03-f12-checkout-sepay.md). Frontend integration: [F12 handoff](../frontend_handoff/F12_HANDOFF.md).

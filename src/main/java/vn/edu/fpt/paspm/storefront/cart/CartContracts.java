@@ -70,5 +70,11 @@ public final class CartContracts {
             PublicStore store, long version, @Schema(allowableValues = {"VND"}) String currency,
             @Schema(types = {"string", "null"}, format = "date-time") Instant updatedAt,
             List<CartLineView> items, @Schema(types = {"number", "null"}) BigDecimal subtotal,
-            BigDecimal savings) {}
+            BigDecimal savings) {
+        @com.fasterxml.jackson.annotation.JsonProperty("originalSubtotal")
+        @io.swagger.v3.oas.annotations.media.Schema(types = {"number", "null"}, accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+        public BigDecimal originalSubtotal() {
+            return subtotal == null || savings == null ? null : subtotal.add(savings);
+        }
+    }
 }

@@ -355,3 +355,7 @@ Rollback applies the eligible selected layout's previously frozen promotion valu
 ## Nội dung theo khu vực
 
 `LayoutView.sections` là danh sách `{zone, blocks}`. Mỗi block có `blockNo` và `products` (các placement theo `position`). Các khu vực rỗng có `blocks: []`. A dùng thông tin sản phẩm Catalog của baseline/các placement hiện hành và trả rỗng cho BUNDLE và FBT. B giữ nhóm theo cặp zone và blockNo đã lưu. Mảng placements hiện có vẫn là nguồn dữ liệu để chỉnh và lưu layout.
+
+## Retail display contracts (2026-12-30)
+
+SC-03 / SC-08. Below-cost approval warnings identify the product or bundle by name. Weighted Utility Score sums distinct product utilities in the shared snapshot and measures priority, not money.

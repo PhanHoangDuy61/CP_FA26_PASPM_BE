@@ -103,3 +103,7 @@ Cart writes return `CartView` directly, with the same shape as the `cart` object
 | 503 | Required layout capacity configuration is unavailable for bundle resolution. |
 
 Related: [F10 handoff](../frontend_handoff/F10_HANDOFF.md), [F11 Dashboard API](F11_DASHBOARD_API.md).
+
+## Retail display contracts (2026-12-30)
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.
