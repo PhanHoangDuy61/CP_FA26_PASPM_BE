@@ -63,8 +63,7 @@ class StorefrontInteractions {
         }
 
         if (context.type().suggestion()) {
-            if (!active.personalisation() || (context.type() == BlockType.BUY_AGAIN && !active.buyAgain())
-                    || !Objects.equals(context.blockNo(), event.productId())) throw InteractionKeys.unavailable();
+            if (!Objects.equals(context.blockNo(), event.productId())) throw InteractionKeys.unavailable();
             return null;
         }
         var placement = storefront.activeHome(store, active, false).zones().stream().flatMap(zone -> zone.placements().stream())

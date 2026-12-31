@@ -34,70 +34,6 @@
     }
   ],
   "paths": {
-    "/api/campaigns/{id}/personalisation": {
-      "put": {
-        "tags": [
-          "F07 Layouts and F08 Campaigns"
-        ],
-        "summary": "Update customer suggestions on a draft without changing its layout or decision",
-        "operationId": "personalisation",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "exclusiveMinimum": 0
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PersonalisationRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CampaignView"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "401": {
-            "description": "Authentication required / invalid"
-          },
-          "400": {
-            "description": "Invalid request / verification"
-          },
-          "503": {
-            "description": "Service configuration or required dependency unavailable"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "404": {
-            "description": "Resource not found or outside the authenticated Store"
-          },
-          "403": {
-            "description": "Permission denied"
-          }
-        }
-      }
-    },
     "/api/storefront/{storeSlug}/suggestions": {
       "post": {
         "tags": [
@@ -12029,25 +11965,6 @@
   },
   "components": {
     "schemas": {
-      "PersonalisationRequest": {
-        "type": "object",
-        "properties": {
-          "expectedVersion": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "personalisation": {
-            "type": "boolean"
-          },
-          "buyAgain": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "expectedVersion",
-          "personalisation"
-        ]
-      },
       "SuggestionRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -13529,7 +13446,6 @@
             "enum": [
               "EXPIRY",
               "SEASONAL",
-              "STOCK",
               "BANNER",
               "BUNDLE",
               "CROSS_SELL",
@@ -14067,17 +13983,12 @@
               "EXPIRY_ONLY",
               "STOCK_ONLY",
               "COMBINED"
-            ]
+            ],
+            "description": "STOCK_ONLY is historical and read-only."
           },
           "priorityReferenceDate": {
             "type": "string",
             "format": "date"
-          },
-          "personalisation": {
-            "type": "boolean"
-          },
-          "buyAgain": {
-            "type": "boolean"
           }
         }
       },
@@ -19517,7 +19428,8 @@
         "type": "object",
         "properties": {
           "policyVersion": {
-            "type": "string"
+            "type": "string",
+            "description": "Current value PRIORITY_SECTIONS_V3."
           },
           "referenceDate": {
             "type": "string",
@@ -19534,35 +19446,6 @@
             "items": {
               "$ref": "#/components/schemas/SeasonalRank"
             }
-          },
-          "stock": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockRank"
-            }
-          }
-        }
-      },
-      "StockRank": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "productName": {
-            "type": "string"
-          },
-          "position": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "stockPriority": {
-            "type": "number"
-          },
-          "sellableQuantity": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },
@@ -19613,7 +19496,6 @@
             "enum": [
               "SEASONAL_ONLY",
               "EXPIRY_ONLY",
-              "STOCK_ONLY",
               "COMBINED"
             ]
           },
@@ -19740,6 +19622,17 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/LayoutSectionCapacity"
+            },
+            "propertyNames": {
+              "enum": [
+                "EXPIRY",
+                "SEASONAL",
+                "BANNER",
+                "BUNDLE",
+                "CROSS_SELL",
+                "FBT",
+                "PROMOTION"
+              ]
             }
           },
           "updatedBy": {
@@ -19767,6 +19660,17 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/LayoutSectionCapacity"
+            },
+            "propertyNames": {
+              "enum": [
+                "EXPIRY",
+                "SEASONAL",
+                "BANNER",
+                "BUNDLE",
+                "CROSS_SELL",
+                "FBT",
+                "PROMOTION"
+              ]
             }
           }
         },

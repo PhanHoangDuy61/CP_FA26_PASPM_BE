@@ -340,20 +340,13 @@ F07 preview, F08 simulation, and all lifecycle mutations are synchronous. Keep t
 
 The campaign creation route for editable priority layouts is `POST /api/campaigns/priority` (Merchandiser). For an operational campaign send `{"name":"Weekly features","source":"OPERATIONAL","priorityMode":"COMBINED"}`. Operational campaigns have a single editable Layout A and nullable snapshot, mining run and Layout B fields. The analysis variant sends `source: "ANALYSIS"` and a COMPLETED `miningRunId`, with optional `recommendationIds` from that Analysis. The original create route retains its legacy frequency baseline.
 
-`GET /api/layouts/{id}/priority-suggestions` returns Store-scoped expiry, seasonal and stock ranks. An optional `mode` can filter to one list: `EXPIRY_ONLY`, `SEASONAL_ONLY` or `STOCK_ONLY`.
+`GET /api/layouts/{id}/priority-suggestions` returns Store-scoped expiry and seasonal ranks. The historical STOCK_ONLY mode remains readable on GET and returns two empty lists. Current priority suggestions use PRIORITY_SECTIONS_V3. COMBINED means Expiry and Seasonal. There is no stock array. Reject new STOCK_ONLY campaigns and any submitted STOCK placement with 400. The seven-section capacity policy ignores the saved STOCK key and rejects it on update. V46 checks and old rows remain. Read historical modes and evidence as stored. A legacy STOCK_ONLY layout has no current priority list.
 
-**Stock priority list (policy `PRIORITY_SECTIONS_V2`, DEC-20261228-17).** `stock[]` holds `{productId, productName, position, stockPriority, sellableQuantity}` for ACTIVE Products that do not require expiry, have a saved stock priority above 0 and have sellable stock on the reference date. Order: `stockPriority` descending, then `productId`. `COMBINED` includes it. The expiry and seasonal rankings, and the purchase-frequency baseline, are unchanged. Evidence saved under `PRIORITY_SECTIONS_V1` stays as it is.
+Show existing STOCK placements to staff as “Stock Priority (no longer used)”. Allow only removal when editing a DRAFT. Remove all of them before saving. Affected layouts cannot become ready, be simulated, published, activated or restored by rollback (409). An active campaign continues serving all other sections. Public home omits STOCK entirely.
 
-**Stock Priority section (V46, DEC-20261228-18).** The zone `STOCK` works like EXPIRY and SEASONAL in Layout A and in Layout B. `POST /api/campaigns/priority` accepts `priorityMode: "STOCK_ONLY"`; Layout A then takes STOCK and PROMOTION placements only. `COMBINED` takes EXPIRY, SEASONAL, STOCK and PROMOTION. Layout B takes every section in any mode.
+`PUT /api/layouts/{id}/placements` uses positive block and position numbers. Pass the returned `placementId` when retaining an occurrence so its frozen priority evidence can be retained. The selected layout can expose EXPIRY, SEASONAL and PROMOTION alongside the existing zones. A Store Admin can read both layouts, while the Merchandiser edits and publishes. Activation and rollback are Store Admin actions. A foreign Store's layout or campaign resolves to 404.
 
-- A new STOCK placement must be on the current `stock[]` list. Its `priorityEvidence` has `source: "STOCK"` and the frozen `stockPriority` and `sellableQuantity`. These two fields are absent from EXPIRY and SEASONAL evidence.
-- Save, Mark Ready, publish, activate and rollback check the STOCK Products again. "Product is not currently sellable" means no sellable stock or an inactive Product. "Product is no longer on the Stock Priority list" means that the stock priority is now 0 or the Product now requires expiry.
-- The storefront hides a STOCK Product that becomes inactive or runs out of stock after activation.
-- The default limit is 1 block and 8 placements. V46 adds it to a saved capacity policy and keeps the other values, the version and the author.
-
- `PUT /api/layouts/{id}/placements` uses positive block and position numbers. Pass the returned `placementId` when retaining an occurrence so its frozen priority evidence can be retained. The selected layout can expose EXPIRY, SEASONAL, STOCK and PROMOTION alongside the existing zones. A Store Admin can read both layouts, while the Merchandiser edits and publishes. Activation and rollback are Store Admin actions. A foreign Store's layout or campaign resolves to 404.
-
-`GET /api/system/layouts/capacity-policy` and `PUT /api/system/layouts/capacity-policy` require System Admin. PUT carries the current `expectedVersion` and complete `totalPlacements` and `sections` configuration, including `STOCK` since V46 (**breaking** for a client that sends the seven older sections: 400). Caps apply independently to each new layout and count placement occurrences. Publish, activation and rollback apply the latest policy. An active storefront remains available if a transition fails validation.
+`GET /api/system/layouts/capacity-policy` and `PUT /api/system/layouts/capacity-policy` require System Admin. PUT carries the current `expectedVersion` and complete `totalPlacements` and `sections` configuration, with EXPIRY, SEASONAL, BANNER, BUNDLE, CROSS_SELL, FBT and PROMOTION. Caps apply independently to each new layout and count placement occurrences. Publish, activation and rollback apply the latest policy. An active storefront remains available if a transition fails validation.
 
 An analysis-backed priority campaign may compare its two saved layouts using the existing simulation route. `OFFLINE_REPLAY_V5` compares actual distinct membership and exposes both layout counts in the report assumptions, including when counts differ. It retains the same offline cohort for both sides. Weighted utility for Phase 3 Layout B uses distinct Products with genuine HUIM provenance and the frozen Analysis snapshot. A valid B with zero HUIM Products reports zero, and an operational A has no comparable HUIM score. An operational campaign carries no Layout B, so its simulation request returns 409 `SIMULATION_UNAVAILABLE_NO_LAYOUT_B`.
 
@@ -372,14 +365,6 @@ Rollback applies the eligible selected layout's previously frozen promotion valu
 
 ## Phase 3 · 29 December 2026
 
-### Campaign settings
+## Automatic suggestions · 30 December 2026
 
-Staff campaign views include personalisation and buyAgain. Both default to false on migration. Only a Merchandiser can PUT /api/campaigns/{id}/personalisation with a DRAFT campaign in the same Store.
-
-```json
-{"expectedVersion":1,"personalisation":true,"buyAgain":false}
-```
-
-The first two fields are required. If buyAgain is omitted when enabling, FOOD_BEVERAGE and COSMETICS default to true. Other industries default to false. An enabled campaign retains its current choice on omission. Turning personalisation off also disables Buy again. Success returns the campaign with its new version. Stale versions and non-draft states return 409. Decisions and simulations stay intact. No layout blocks are added.
-
-The two switches accept JSON booleans. Quoted booleans return 400.
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01.

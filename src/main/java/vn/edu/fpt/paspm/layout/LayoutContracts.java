@@ -1,6 +1,5 @@
 package vn.edu.fpt.paspm.layout;
 
-import vn.edu.fpt.paspm.common.StrictBooleanDeserializer;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
@@ -34,7 +33,7 @@ public final class LayoutContracts {
     public record CreatePriorityCampaignRequest(
             @NotBlank @Size(max = 150) String name,
             @NotNull CampaignSource source,
-            @NotNull PrioritySectionRanking.Mode priorityMode,
+            @NotNull @Schema(allowableValues = {"EXPIRY_ONLY","SEASONAL_ONLY","COMBINED"}) PrioritySectionRanking.Mode priorityMode,
             @Positive @JsonDeserialize(using = StrictLongDeserializer.class) Long miningRunId,
             @Size(max = 100) List<@NotNull @Positive Long> recommendationIds) {}
 
@@ -63,7 +62,7 @@ public final class LayoutContracts {
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record PlacementRequest(
             @NotNull @Positive @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer productId,
-            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "STOCK", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
+            @Schema(allowableValues = {"EXPIRY", "SEASONAL", "BANNER", "BUNDLE", "CROSS_SELL", "FBT", "PROMOTION"})
             @NotBlank String zone,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int blockNo,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") @Positive int position,
@@ -142,7 +141,7 @@ public final class LayoutContracts {
         @Schema(accessMode = Schema.AccessMode.READ_ONLY)
         public List<LayoutSection> sections() {
             var zones = new java.util.LinkedHashMap<String, TreeMap<Integer, List<PlacementView>>>();
-            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "STOCK", "BANNER", "BUNDLE",
+            for (String zone : List.of("BASELINE", "EXPIRY", "SEASONAL", "BANNER", "BUNDLE",
                     "CROSS_SELL", "FBT", "PROMOTION")) {
                 zones.put(zone, new TreeMap<>());
             }
@@ -203,12 +202,6 @@ public final class LayoutContracts {
             long layoutVersion, int actorId, @Schema(allowableValues = "STORE_ADMIN") String actorRole,
             String feedback, CampaignStatus previousStatus, CampaignStatus newStatus, Instant occurredAt) {}
 
-    public record PersonalisationRequest(@NotNull @Positive Long expectedVersion,
-            @NotNull @JsonDeserialize(using = StrictBooleanDeserializer.class)
-            Boolean personalisation,
-            @JsonDeserialize(using = StrictBooleanDeserializer.class)
-            Boolean buyAgain) {}
-
     public record CampaignView(long campaignId, Integer snapshotId,
             @Schema(types = {"integer", "null"}, description = "Source Analysis; null for a legacy campaign created before DEC-20261130-04 (label it Legacy: no Analysis source).")
             Long miningRunId,
@@ -219,8 +212,7 @@ public final class LayoutContracts {
             Instant endedAt, List<Long> reportIds,
             @Schema(types = {"object", "null"}, description = "Latest unresolved Store Admin rejection of this draft. Null after publication or if the last return to draft was a withdrawal.")
             CampaignRejectionView unresolvedRejection, CampaignSource source,
-            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate,
-            boolean personalisation, boolean buyAgain) {}
+            PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate) {}
 
     public record MetricView(int numerator, int denominator, BigDecimal rate) {}
 

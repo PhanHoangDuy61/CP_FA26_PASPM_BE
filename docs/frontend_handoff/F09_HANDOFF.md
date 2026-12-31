@@ -99,10 +99,14 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 
 ## Phase 3 active placements and prices
 
-Render EXPIRY, SEASONAL, STOCK and PROMOTION when present in the active layout's zones. Title STOCK "Store picks". Use `industry` only for a neutral default picture when a Store outside food and beverage has no banner. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
+Render EXPIRY, SEASONAL and PROMOTION when present in the active layout's zones. Never render a legacy STOCK placement. Use `industry` only for a neutral default picture when a Store outside food and beverage has no banner. For individual purchases display `product.promotion.promotionalPrice` when the API includes an offer. A complete Bundle's quoted offer comes from `placement.promotion`. Cart and checkout amounts come from their server responses, including when a bundle is partial or the offer is no longer active.
 
 ## Phase 4 recommendation tracking
 
 Read `interactionKey?: string` from the visible block. Use the clicked block's exact key, even when a Product is repeated in another block. A Product interaction sends its visible Product ID. Bundle details and group-add omit it. Send the ID and context from an actual handler, including Guest click intent before a sign-in prompt. Submit tracking independently of navigation and cart calls. One retry on a transient delivery failure uses the original UUID and request. On stale or other rejected context, discard the event and preserve the user's action. A reload or restored Catalog/deep link creates no click and has no inherited attribution.
 
 See [F09 tracking contract](../api/F09_STOREFRONT_API.md#phase-4-recommendation-interactions--local-branch).
+
+## Automatic suggestions · 30 December 2026
+
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01. Discard paspm.suggestions.off. There is no switch or manual history action. Sign-out clears views. When Web Storage is blocked, guests can still browse and request suggestions with an empty viewed list. If storage is blocked on page load, the existing session recovery screen may appear first. Guests can choose “Go to sign in” to leave recovery and browse the public page. Sign-in, session recovery and logout retain their existing behaviour. Hide empty or failed sections.

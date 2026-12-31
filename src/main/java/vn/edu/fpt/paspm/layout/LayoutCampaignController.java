@@ -140,14 +140,6 @@ public class LayoutCampaignController {
         return service.campaign(jwt, id);
     }
 
-    @PutMapping("/api/campaigns/{id}/personalisation")
-    @PreAuthorize("hasRole('MERCHANDISER')")
-    @Operation(summary = "Update customer suggestions on a draft without changing its layout or decision")
-    public CampaignView personalisation(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
-            @Valid @RequestBody PersonalisationRequest request) {
-        return service.personalisation(jwt, id, request);
-    }
-
     @PutMapping("/api/campaigns/{id}/decision")
     @PreAuthorize("hasRole('MERCHANDISER')")
     @Operation(summary = "Record KEEP_A or CHOOSE_B; an optional report must match both current layout versions")

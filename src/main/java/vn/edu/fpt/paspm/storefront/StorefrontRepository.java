@@ -51,7 +51,7 @@ public class StorefrontRepository {
     public record AvailabilityRow(boolean productActive, long sellableQuantity, boolean missingRequiredExpiry) {}
     public record ProductResults(List<ProductRow> items, long totalElements) {}
     public record ActiveLayout(long campaignId, String campaignName, int snapshotId, long layoutId,
-            long layoutVersion, String role, String status, boolean personalisation, boolean buyAgain) {}
+            long layoutVersion, String role, String status) {}
     public record PlacementRow(int productId, Long recommendationId, String recommendationType,
             Integer recommendationSnapshotId, String recommendationStatus, String recommendationPolicy,
             String zone, int blockNo, int position, String name, String description, String imageUrl,
@@ -278,7 +278,7 @@ public class StorefrontRepository {
 
     public ActiveLayout activeLayout(int storeId) {
         List<ActiveLayout> layouts = jdbc.query("""
-                SELECT c.campaign_id,c.name AS campaign_name,c.utility_snapshot_id,l.layout_id,l.version,l.role,l.status,c.personalisation_enabled,c.buy_again_enabled
+                SELECT c.campaign_id,c.name AS campaign_name,c.utility_snapshot_id,l.layout_id,l.version,l.role,l.status
                 FROM campaign c
                 LEFT JOIN storefront_layout l
                   ON l.store_id=c.store_id AND l.layout_id=c.selected_layout_id
@@ -286,7 +286,7 @@ public class StorefrontRepository {
                 ORDER BY c.campaign_id
                 """, (rs, row) -> new ActiveLayout(rs.getLong("campaign_id"), rs.getString("campaign_name"),
                         rs.getInt("utility_snapshot_id"), rs.getLong("layout_id"), rs.getLong("version"),
-                        rs.getString("role"), rs.getString("status"), rs.getBoolean("personalisation_enabled"), rs.getBoolean("buy_again_enabled")), storeId);
+                        rs.getString("role"), rs.getString("status")), storeId);
         if (layouts.size() > 1) throw new IllegalStateException("Multiple active campaigns violate the Store invariant");
         if (layouts.isEmpty()) return null;
         ActiveLayout active = layouts.get(0);
@@ -320,7 +320,7 @@ public class StorefrontRepository {
                 JOIN product pr ON pr.store_id=p.store_id AND pr.product_id=p.product_id
                 LEFT JOIN category c ON c.store_id=pr.store_id AND c.category_id=pr.category_id
                 LEFT JOIN recommendation r ON r.store_id=p.store_id AND r.recommendation_id=p.recommendation_id
-                WHERE p.store_id=? AND p.layout_id=?
+                WHERE p.store_id=? AND p.layout_id=? AND p.zone <> 'STOCK'
                 ORDER BY p.zone,p.block_no,p.position,p.product_id
                 """, (rs, row) -> {
             long recommendationId = rs.getLong("recommendation_id");

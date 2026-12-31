@@ -98,7 +98,7 @@ PUSH_PRIORITY requires an expiry-tracked product with an ACTIVE batch with posit
 
 ## Phase 3 active layouts
 
-For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL, STOCK and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. A STOCK zone is named `STOCK`; the response holds no stock priority or score, and customers see the title "Store picks". Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
+For a Phase 3 campaign the home response reflects the selected ACTIVE layout, including EXPIRY, SEASONAL and PROMOTION zones saved on that layout. An operational campaign may serve Layout A with no transaction history. The server filters out legacy STOCK placements before building public zones. Its published state alone does not replace the current storefront. Active Product offers for the selected layout use the existing `ProductCard.promotion` shape. Complete eligible Bundle offers use the existing `HomePlacement.promotion` shape.
 
 ## Phase 4 recommendation interactions — local branch
 
@@ -125,9 +125,9 @@ An eligible placement in `home.zones[].placements[]` carries an optional opaque 
 
 ## Phase 3 · 29 December 2026
 
-### Optional suggestions on the selected Store's customer home
+### Automatic suggestions on the selected Store's customer home
 
-GET /api/storefront/{storeSlug}/home includes personalisation only when true. When absent, keep the original page and request sequence. When enabled, place For you after the banner and Buy again before the product list. Hide empty sections. The separate Store page does not render them.
+GET /api/storefront/{storeSlug}/home returns personalisation=true for an ACTIVE campaign with a READY selected layout across all industries. Otherwise the field is absent and the page makes no suggestions request. Place For you directly after the main banner, above Featured products, and Buy again before the product list. Hide empty sections. The separate Store page does not render them.
 
 POST /api/storefront/{storeSlug}/suggestions accepts an anonymous guest or an End-Customer bearer token. Send a JSON object with exactly one field.
 
@@ -135,12 +135,16 @@ POST /api/storefront/{storeSlug}/suggestions accepts an anonymous guest or an En
 {"viewedProductIds":[12,7]}
 ```
 
-Send zero to ten positive integer IDs, newest first. Ignore missing, deleted, hidden and foreign products. Invalid input returns 400, invalid authentication 401, staff 403 and an unavailable Store 404. A disabled or absent campaign returns 200 with empty arrays. Never send a customer ID, cart or orders. The server does not retain or log the viewed list. Do not enable request-body tracing for this route.
+Send zero to ten positive integer IDs, newest first. Ignore missing, deleted, hidden and foreign products. Invalid input returns 400, invalid authentication 401, staff 403 and an unavailable Store 404. An absent campaign or a selected layout that is not READY returns 200 with empty arrays. Never send a customer ID, cart or orders. The server does not retain or log the viewed list. Do not enable request-body tracing for this route.
 
 The response contains forYou and buyAgain arrays. Each entry has a public product card, level (1–3 for For you, 0 for Buy again), a reason and an opaque interactionKey. Use the current price. A suggestion alone grants no bundle discount. Never display private weights, costs, quantities or priorities. Retry expired sessions through normal refresh. On failure hide both sections and let shopping continue.
 
-Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it. Turning suggestions off clears views and stops requests until re-enabled. A shared open tab can expose a shared guest history. A detail view before the browser learns the setting may be missed.
+Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it. A shared open tab can expose a shared guest history. A product view may be missed if the customer leaves the detail page before the Store home response confirms availability.
 
 See [the ranking and privacy decision](../decisions/2026-12-29/DEC-20261229-01-customer-suggestions.md).
 
 Under Q6, viewing a purchase leaves it eligible for Buy again. Exclude only products in the cart, products that cannot be sold and For you results. Viewed products remain excluded from For you. Suggestions have an independent limit of 120 requests per remote IP per minute per server instance. A 429 hides the sections without interrupting shopping.
+
+## Automatic suggestions · 30 December 2026
+
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01. Discard paspm.suggestions.off. There is no switch or manual history action. Sign-out clears views. When Web Storage is blocked, guests can still browse and request suggestions with an empty viewed list. If storage is blocked on page load, the existing session recovery screen may appear first. Guests can choose “Go to sign in” to leave recovery and browse the public page. Sign-in, session recovery and logout retain their existing behaviour. Hide empty or failed sections.

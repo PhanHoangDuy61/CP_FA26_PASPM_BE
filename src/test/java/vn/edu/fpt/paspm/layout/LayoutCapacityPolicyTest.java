@@ -44,10 +44,14 @@ class LayoutCapacityPolicyTest {
         assertEquals(1, original.version());
         assertEquals(77, original.totalPlacements());
         assertEquals(new LayoutCapacityPolicy.Limit(1, 8), original.sections().get(LayoutCapacityPolicy.Section.EXPIRY));
-        assertEquals(new LayoutCapacityPolicy.Limit(1, 8), original.sections().get(LayoutCapacityPolicy.Section.STOCK));
+        assertEquals(false, json.valueToTree(original.sections()).has("STOCK"));
         var request = json.createObjectNode().put("expectedVersion", original.version()).put("totalPlacements", 2);
         request.set("sections", json.valueToTree(original.sections()));
         String body = json.writeValueAsString(request);
+        ((com.fasterxml.jackson.databind.node.ObjectNode)request.get("sections")).set("STOCK", request.at("/sections/EXPIRY"));
+        mvc.perform(put(PATH).header("Authorization", system).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(request))).andExpect(status().isBadRequest());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)request.get("sections")).remove("STOCK");
 
         mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
         mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
@@ -76,7 +80,7 @@ class LayoutCapacityPolicyTest {
         assertEquals(List.of("Layout exceeds configured total placement capacity 2",
                 "EXPIRY exceeds configured placements capacity 8"),
                 updated.violations(IntStream.range(0, 9).mapToObj(occurrence -> placement("EXPIRY", 1)).toList()));
-        assertEquals(List.of("STOCK exceeds configured blocks capacity 1"),
+        assertEquals(List.of("Unknown capacity section STOCK"),
                 updated.violations(List.of(placement("STOCK", 1), placement("STOCK", 2))));
         assertEquals(List.of("Unknown capacity section BASELINE"), updated.violations(List.of(placement("BASELINE", 1))));
         assertEquals(77, original.totalPlacements());

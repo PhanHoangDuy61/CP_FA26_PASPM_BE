@@ -110,6 +110,12 @@ System Admin owns the capacity policy endpoint. A failed capacity validation at 
 
 A và B có thêm `sections → blocks → products` trong LayoutView. A trả BUNDLE và FBT rỗng. Dùng một blockNo chung cho các sản phẩm cùng card FBT khi lưu lại Layout B. Chuyển lựa chọn F06 qua API tạo campaign với miningRunId và recommendationIds đã duyệt của cùng Analysis.
 
-## 2026-12-28 — Stock priority suggestions
+## 2026-12-30 — Retired stock shelf
 
-`priority-suggestions` adds `stock[]` and the mode `STOCK_ONLY`. Show it as the section Stock Priority in Layout A and in Layout B, with an Add action into the zone `STOCK` (one group). Offer `STOCK_ONLY` when a campaign is created. The capacity form needs a row for `STOCK`; a PUT without it answers 400. Customers see the title "Store picks", never the words stock priority or the score. See the [contract](../api/F07_F08_LAYOUT_CAMPAIGN_API.md).
+Current priority suggestions use PRIORITY_SECTIONS_V3. COMBINED means Expiry and Seasonal. There is no stock array. Reject new STOCK_ONLY campaigns and any submitted STOCK placement with 400. The seven-section capacity policy ignores the saved STOCK key and rejects it on update. V46 checks and old rows remain. Read historical modes and evidence as stored. A legacy STOCK_ONLY layout has no current priority list.
+
+Show existing STOCK placements to staff as “Stock Priority (no longer used)”. Allow only removal when editing a DRAFT. Remove all of them before saving. Affected layouts cannot become ready, be simulated, published, activated or restored by rollback (409). An active campaign continues serving all other sections. Public home omits STOCK entirely.
+
+## Automatic suggestions · 30 December 2026
+
+F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01.

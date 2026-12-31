@@ -85,4 +85,10 @@ Use existing valid full and partial refund rows recorded before or after complet
 
 ### Suggestion counts
 
-For enabled campaigns, campaign analytics adds suggestionBreakdown for FOR_YOU and BUY_AGAIN. Display separate lines for clicks and add-to-cart clicks. Do not add either to the four recommendation totals. Disabled and legacy campaigns omit this field. Counts are events, not unique customers or evidence of increased sales. Database access could allow correlation with orders by timestamp.
+## Automatic suggestions · 30 December 2026
+
+F11 returns suggestionBreakdown when active, previously enabled or backed by at least one suggestion event. Otherwise omit it and show “Not available”. Keep these two lines separate from the four existing interaction totals.
+
+## Layout history · 30 December 2026
+
+The retired STOCK shelf is not an interaction type. Keep historical totals and the separate suggestion counts unchanged.

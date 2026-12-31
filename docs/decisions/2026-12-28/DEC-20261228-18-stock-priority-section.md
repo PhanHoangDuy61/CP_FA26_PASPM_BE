@@ -1,5 +1,6 @@
 # DEC-20261228-18 — Stock Priority section
 
+**Status** — Withdrawn by DEC-20261230-03.
 Approved by the owner on 28 December 2026. Local implementation on V46, for `dev_v2` only.
 
 - The zone STOCK and the campaign mode STOCK_ONLY behave like the Expiry and Seasonal sections, in Layout A and in Layout B. A campaign with only STOCK products can be created, made ready and activated.
