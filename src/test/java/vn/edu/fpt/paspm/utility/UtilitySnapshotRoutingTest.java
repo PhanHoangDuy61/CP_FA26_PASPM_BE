@@ -22,6 +22,11 @@ class UtilitySnapshotRoutingTest {
   jdbc.update("INSERT INTO utility_matrix_item_legacy_v5 VALUES(1,7,11,1,2,NULL,NULL,NULL,'NOT_APPLICABLE',1,2),(2,7,22,1,3,NULL,NULL,NULL,'NOT_APPLICABLE',1,3)");
   repository=new UtilitySnapshotRepository(jdbc,new UtilitySettingsRepository(jdbc,JsonMapper.builder().findAndAddModules().addModule(vn.edu.fpt.paspm.utility.UtilityJsonVersions.module()).build()));
  }
+ @Test void shelvesReadOnlyTheRequestedStoresArchivedTotals() {
+  var shelves = new vn.edu.fpt.paspm.storefront.StorefrontRepository(jdbc, null);
+  assertEquals(Map.of(11, java.math.BigDecimal.valueOf(2)), shelves.shelfTotals(1, 1));
+  assertTrue(shelves.shelfTotals(2, 1).isEmpty());
+ }
  @Test void legacyCountAndPagesAreStoreScopedAndHaveNoInventedExpiryEvidence(){assertEquals(1,repository.countItems(1,1));var rows=repository.page(1,1,0,1);assertEquals(11,rows.get(0).productId());assertNull(rows.get(0).expiryEvidence());assertTrue(repository.page(1,1,1,1).isEmpty());assertEquals(404,assertThrows(ApiException.class,()->repository.countItems(2,1)).status());}
  @Test void archiveWritesAndAssociationMembershipAreRejectedBeforeAnyMutation(){assertEquals(409,assertThrows(ApiException.class,()->repository.saveItems(1,List.of())).status());jdbc.update("INSERT INTO sales_transaction VALUES(7,1)");assertEquals(409,assertThrows(ApiException.class,()->repository.assertAssociationEvidence(1,1)).status());}
  @Test void mixedRouteAndWrongStoreRegistryFailClosed(){jdbc.update("INSERT INTO utility_matrix_item(snapshot_id,transaction_id,product_id,weighted_utility) VALUES(1,7,11,2)");assertEquals(409,assertThrows(ApiException.class,()->repository.page(1,1,0,10)).status());jdbc.update("DELETE FROM utility_matrix_item");jdbc.update("UPDATE utility_snapshot_storage SET store_id=2 WHERE snapshot_id=1");assertThrows(ApiException.class,()->repository.countItems(1,1));}

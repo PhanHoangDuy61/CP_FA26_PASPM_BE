@@ -239,6 +239,27 @@ class PersonalisationIntegrationTest {
                 .andExpect(jsonPath("$.forYou[0].level").value(2))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Bought together with Coffee, another Coffee product"))
                 .andExpect(jsonPath("$.forYou[1].level").value(3));
+        int shopper = user("END_CUSTOMER",null);
+        String bearer = "Bearer " + auth.token(users.findById(shopper)).accessToken();
+        String base = "/api/storefront/" + slug(store);
+        jdbc.update("INSERT INTO shopping_cart(store_id,customer_user_id) VALUES (?,?)",store,shopper);
+        jdbc.update("INSERT INTO shopping_cart_item(store_id,cart_id,product_id,quantity) SELECT store_id,cart_id,?,1 FROM shopping_cart WHERE store_id=?",otherCoffee,store);
+        String detail = base + "/products/" + otherCoffee + "/related-products";
+        String cartPath = base + "/cart/related-products";
+        for (String fallback : List.of(detail, cartPath, base + "/products/" + x + "/related-products")) {
+            mvc.perform(get(fallback).header("Authorization",bearer)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].productId").value(y)).andExpect(jsonPath("$[0].interactionKey").doesNotExist());
+        }
+        jdbc.update("UPDATE shopping_cart_item SET product_id=? WHERE store_id=?",x,store);
+        mvc.perform(get(cartPath).header("Authorization",bearer)).andExpect(jsonPath("$[0].productId").value(y));
+        jdbc.update("UPDATE shopping_cart_item SET product_id=? WHERE store_id=?",otherCoffee,store);
+        jdbc.update("UPDATE recommendation SET review_status='REJECTED' WHERE recommendation_id=?", rec);
+        for (String fallback : List.of(detail, cartPath, base + "/products/" + x + "/related-products")) {
+            mvc.perform(get(fallback).header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        }
+        jdbc.update("UPDATE recommendation SET review_status='APPROVED' WHERE recommendation_id=?", rec);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=?", Integer.class, store));
         for (String industry : List.of("ELECTRONICS","OTHER")) {
             jdbc.update("UPDATE store SET industry=? WHERE store_id=?",industry,store);
             mvc.perform(post(path).contentType("application/json").content(related))
@@ -259,8 +280,11 @@ class PersonalisationIntegrationTest {
                 .andExpect(jsonPath("$.forYou[0].level").value(3));
         mvc.perform(post(path).contentType("application/json").content(body))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Picked by the store to go with Coffee"));
+        for (String fallback : List.of(detail, cartPath))
+            mvc.perform(get(fallback).header("Authorization",bearer)).andExpect(jsonPath("$").isEmpty());
         jdbc.update("UPDATE campaign SET published_at=? WHERE store_id=?",java.sql.Timestamp.from(Instant.now().minusSeconds(60)),store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(jsonPath("$.forYou").isEmpty());
+        mvc.perform(get(base+"/products/"+x+"/related-products")).andExpect(jsonPath("$").isEmpty());
         jdbc.update("UPDATE campaign SET published_at=CURRENT_TIMESTAMP,source_mining_run_id=NULL WHERE store_id=?",store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(jsonPath("$.forYou").isEmpty());
         mvc.perform(post(path).contentType("application/json").content(related))

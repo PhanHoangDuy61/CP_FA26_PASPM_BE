@@ -66,15 +66,8 @@ public final class SuggestionRules {
         }
         var targets = new HashMap<Integer,Item>();
         for (var item : items.values()) if (item.sellable && !excluded.contains(item.id)) targets.put(item.id, item);
-        var direct = new ArrayList<Option>();
+        var direct = directOptions(starts, groups, targets, bought);
         var hasDirect = new HashSet<Start>();
-        for (var group : groups) {
-            int interest = (int) group.ids.stream().filter(starts::containsKey).count();
-            for (var start : starts.values()) {
-                if (!group.from(start.item.id)) continue;
-                collect(direct, start, start.item, group, interest, targets, bought);
-            }
-        }
         var chosen = new LinkedHashMap<Integer,Pick>();
         var perStart = new HashMap<Start,Integer>();
         var seen = new HashSet<Integer>();
@@ -93,14 +86,7 @@ public final class SuggestionRules {
                 if (category == null || byCategory.get(category).size() * 2 > items.size()) continue;
                 categories.add(category);
                 if (!allowRelated || hasDirect.contains(start)) continue;
-                for (var group : groups) {
-                    if (!group.evidence()) continue;
-                    for (int id : group.ids) {
-                        Item a = items.get(id);
-                        if (a != null && a.sellable && id != start.item.id && category.equals(a.category) && group.from(id))
-                            collect(related, start, a, group, 0, targets, bought);
-                    }
-                }
+                borrow(related, start, groups, items, targets, bought);
             }
             int limit = Math.min(4, chosen.size() + 2);
             related.sort(RELATED);
@@ -119,6 +105,60 @@ public final class SuggestionRules {
                 .sorted(comparingInt(Purchase::times).reversed()).limit(8)
                 .map(p -> new Pick(p.id, 0, "Bought " + p.times + (p.times == 1 ? " time" : " times"))).toList();
         return new Result(List.copyOf(chosen.values()), repeat);
+    }
+
+    /** Detail and cart never use purchase history, level 3 or interaction keys. */
+    public static List<Integer> fallback(Map<Integer,Item> items, List<Group> unplaced, List<Group> groups,
+                                         List<Integer> seeds, List<Integer> cart, boolean allowRelated) {
+        var starts = new LinkedHashMap<Integer,Start>();
+        for (int id : seeds) {
+            if (items.containsKey(id)) starts.putIfAbsent(id, new Start(items.get(id), Kind.CART, starts.size()));
+        }
+        var targets = new HashMap<>(items);
+        targets.keySet().removeAll(cart);
+        targets.keySet().removeAll(seeds);
+        targets.values().removeIf(item -> !item.sellable);
+        var selected = new LinkedHashSet<Integer>();
+        directOptions(starts, unplaced, targets, Set.of()).stream().sorted(DIRECT)
+                .forEach(o -> selected.add(o.target.id));
+        var counts = new HashMap<Integer,Integer>();
+        for (Item item : items.values()) {
+            if (item.category != null) counts.merge(item.category, 1, Integer::sum);
+        }
+        if (allowRelated && selected.size() < 8 && counts.values().stream().noneMatch(n -> n * 2 > items.size())) {
+            var options = new ArrayList<Option>();
+            for (var start : starts.values()) {
+                if (start.item.category != null) borrow(options, start, groups, items, targets, Set.of());
+            }
+            options.stream().sorted(RELATED).forEach(o -> selected.add(o.target.id));
+        }
+        return selected.stream().limit(8).toList();
+    }
+
+    private static List<Option> directOptions(Map<Integer,Start> starts, List<Group> groups,
+                                              Map<Integer,Item> targets, Set<Integer> bought) {
+        var direct = new ArrayList<Option>();
+        for (var group : groups) {
+            int interest = (int) group.ids.stream().filter(starts::containsKey).count();
+            for (var start : starts.values()) {
+                if (!group.from(start.item.id)) continue;
+                collect(direct, start, start.item, group, interest, targets, bought);
+            }
+        }
+        return direct;
+    }
+
+    private static void borrow(List<Option> related, Start start, List<Group> groups, Map<Integer,Item> items,
+                               Map<Integer,Item> targets, Set<Integer> bought) {
+        var category = start.item.category;
+        for (var group : groups) {
+            if (!group.evidence()) continue;
+            for (int id : group.ids) {
+                Item a = items.get(id);
+                if (a != null && a.sellable && id != start.item.id && category.equals(a.category) && group.from(id))
+                    collect(related, start, a, group, 0, targets, bought);
+            }
+        }
     }
 
     private static void collect(List<Option> out, Start start, Item reference, Group group, int interest,

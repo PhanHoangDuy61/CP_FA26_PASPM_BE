@@ -128,4 +128,20 @@ class SuggestionRulesTest {
         purchases=List.of(new Purchase(14,1));
         assertEquals(List.of(12),suggest(items,groups,cart,viewed,purchases,true).forYou().stream().map(Pick::id).toList());
     }
+
+    @Test void fallbackUsesUnplacedDirectThenStrongForwardEvidenceAndNeverCartTargets() {
+        add(1, 1, true, 1);
+        add(2, 1, true, 1);
+        var direct = new Group(List.of(1,3),1,"STORE",0,0);
+        var borrowed = new Group(List.of(2,4),2,"BEHAVIOR",5,1);
+        var all = List.of(direct,borrowed,new Group(List.of(2,5),2,"HYBRID",4,2),
+                new Group(List.of(2,6),6,"BEHAVIOR",7,3));
+        assertEquals(List.of(3,4), fallback(items,List.of(direct),all,List.of(1),List.of(),true));
+        assertEquals(List.of(), fallback(items,List.of(),all,List.of(1),List.of(4),true));
+        add(2, 1, false, 1);
+        assertEquals(List.of(), fallback(items,List.of(),all,List.of(1),List.of(),true));
+        add(2, 1, true, 1);
+        for (int i=7; i<=20; i++) add(i, 2, true, 1);
+        assertEquals(List.of(3), fallback(items,List.of(direct),all,List.of(1),List.of(),true));
+    }
 }
