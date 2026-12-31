@@ -142,6 +142,8 @@ class SuggestionRulesTest {
         assertEquals(List.of(), fallback(items,List.of(),all,List.of(1),List.of(),true));
         add(2, 1, true, 1);
         for (int i=7; i<=20; i++) add(i, 2, true, 1);
+        assertEquals(List.of(3,4), fallback(items,List.of(direct),all,List.of(1),List.of(),true));
+        for (int i=7; i<=20; i++) add(i, 1, true, 1);
         assertEquals(List.of(3), fallback(items,List.of(direct),all,List.of(1),List.of(),true));
     }
 }

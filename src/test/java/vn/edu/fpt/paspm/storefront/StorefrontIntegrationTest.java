@@ -729,11 +729,12 @@ class StorefrontIntegrationTest {
         jdbc.update("INSERT INTO product_season(store_id,product_id,season_id,assigned_by) SELECT store_id,?,season_id,created_by FROM season WHERE store_id=?",ids.get(1),store);
         String base = "/api/storefront/" + slug(store);
         var row = shelves(base+"/products/"+ids.get(2)+"/category-shelf").get(0);
-        assertEquals("More from this store", row.path("title").asText());
+        assertEquals("MORE_FROM_STORE", row.path("type").asText());
+        assertFalse(row.has("title"));
         assertEquals(List.of(ids.get(0),ids.get(1),ids.get(4),ids.get(3)), row.path("products").findValues("productId").stream().map(JsonNode::asInt).toList());
         String bearer = shelfCart(store,user("END_CUSTOMER",null), List.of(ids.get(2)));
         mvc.perform(get(base+"/cart/category-shelf").header("Authorization",bearer))
-                .andExpect(jsonPath("$[0].title").value("More from this store"))
+                .andExpect(jsonPath("$[0].type").value("MORE_FROM_STORE"))
                 .andExpect(jsonPath("$[0].products[0].productId").value(ids.get(0)));
     }
 
@@ -865,9 +866,11 @@ class StorefrontIntegrationTest {
         for (int n = 1; n <= 7; n++) shelfProducts(store, shelfCategory(store, "Group " + n), 4);
         jdbc.update("UPDATE product SET name='Same' WHERE category_id=(SELECT category_id FROM category WHERE store_id=? AND name='Bravo')", store);
         JsonNode result = shelves(path);
-        assertEquals(6, result.size());
+        assertEquals(3, result.size());
+        assertEquals("CATEGORY", result.at("/0/type").asText());
+        assertFalse(result.get(0).has("title"));
         assertEquals(ids.get(3).intValue(), result.at("/0/products/0/productId").asInt());
-        assertEquals("Group 5", result.at("/5/name").asText());
+        assertEquals("Group 2", result.at("/2/name").asText());
     }
 
     @Test void categoryShelfExcludesDisplayedRelatedProductsBeforeTakingEight() throws Exception {
@@ -885,6 +888,60 @@ class StorefrontIntegrationTest {
         for (int n = 0; n < 8; n++) assertEquals(ids.get(n + 3).intValue(), rows.get(n).path("productId").asInt());
         int only = shelfProducts(store, shelfCategory(store, "Solo"), 1).get(0);
         assertEquals(0, shelves(base + only + "/category-shelf").size());
+    }
+
+    @Test void sharedLayoutExamplesMatchCustomerSelectors() throws Exception {
+        record Example(String name, List<Integer> starts, boolean cart,
+                       StorefrontContracts.HomeView home, List<Integer> expected) {}
+        try (var stream = getClass().getResourceAsStream("/fixtures/shelf-layouts.json")) {
+            for (var example : json.readValue(stream, Example[].class)) {
+                assertEquals(example.expected(), List.copyOf(ShelfService.placed(example.home(),
+                        example.starts(), example.cart())), example.name());
+            }
+        }
+    }
+
+    @Test void onlyShownCategoriesCanDominateAndExactlyHalfIsNotEnough() throws Exception {
+        int store = store("Title", true);
+        var large = shelfProducts(store, shelfCategory(store, "A"), 6);
+        int small = shelfCategory(store, "B");
+        var other = shelfProducts(store, small, 4);
+        String base = "/api/storefront/" + slug(store);
+        String token = shelfCart(store, user("END_CUSTOMER", null), List.of(other.get(0)));
+        var row = shelves(base + "/products/" + other.get(0) + "/category-shelf").get(0);
+        assertEquals("B", row.get("name").asText());
+        assertEquals("MORE_IN", row.path("type").asText());
+        mvc.perform(get(base + "/cart/category-shelf").header("Authorization", token))
+                .andExpect(jsonPath("$[0].type").value("CART"));
+        String detail = base + "/products/" + large.get(0) + "/category-shelf";
+        assertEquals("MORE_FROM_STORE", shelves(detail).at("/0/type").asText());
+        shelfProducts(store, small, 2);
+        assertEquals("MORE_IN", shelves(detail).at("/0/type").asText());
+    }
+
+    @Test void highestThreeTotalsWinEvenWhenTheirNamesSortLast() throws Exception {
+        int store = store("Top three", true);
+        int snap = snapshot(store, user("MERCHANDISER", store));
+        for (int n = 1; n <= 6; n++) {
+            var members = shelfProducts(store, shelfCategory(store, "Group " + n), 4);
+            frozenSale(store, snap, members.get(0), n, 1);
+        }
+        var result = shelves("/api/storefront/" + slug(store) + "/category-shelves");
+        assertEquals(List.of("Group 6", "Group 5", "Group 4"),
+                java.util.stream.StreamSupport.stream(result.spliterator(), false).map(row -> row.get("name").asText()).toList());
+    }
+
+    @Test void detailExcludesRelatedComboMembersBeforeFillingAndHidesEmptyRows() throws Exception {
+        for (int count : List.of(2, 10)) {
+            int store = store("Combo", true), actor = user("MERCHANDISER", store), snap = snapshot(store, actor);
+            var members = shelfProducts(store, shelfCategory(store, "Jam"), count);
+            var combo = members.subList(0, 2);
+            activeBundleLayout(store, snap, actor, List.of("BUNDLE"),
+                    List.of(recommendation(store, snap, actor, "BUNDLE", combo, true)), List.of(combo));
+            var row = shelves("/api/storefront/" + slug(store) + "/products/" + members.get(0) + "/category-shelf");
+            assertEquals(members.subList(2, count), row.findValues("productId").stream().map(JsonNode::asInt).toList());
+            if (count == 2) assertTrue(row.isEmpty());
+        }
     }
 
     @Test void categoryShelvesUseNewestSnapshotForOperationalCampaign() throws Exception {

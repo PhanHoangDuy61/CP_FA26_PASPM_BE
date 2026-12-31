@@ -125,10 +125,13 @@ public final class SuggestionRules {
         for (Item item : items.values()) {
             if (item.category != null) counts.merge(item.category, 1, Integer::sum);
         }
-        if (allowRelated && selected.size() < 8 && counts.values().stream().noneMatch(n -> n * 2 > items.size())) {
+        if (allowRelated && selected.size() < 8) {
             var options = new ArrayList<Option>();
             for (var start : starts.values()) {
-                if (start.item.category != null) borrow(options, start, groups, items, targets, Set.of());
+                Integer category = start.item.category;
+                if (category != null && counts.get(category) * 2 <= items.size()) {
+                    borrow(options, start, groups, items, targets, Set.of());
+                }
             }
             options.stream().sorted(RELATED).forEach(o -> selected.add(o.target.id));
         }

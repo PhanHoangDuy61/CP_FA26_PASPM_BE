@@ -26,7 +26,7 @@ public class ShelfController {
     }
 
     @GetMapping("/category-shelves")
-    @Operation(operationId = "storefrontCategoryShelves", summary = "List up to six public category shelves")
+    @Operation(operationId = "storefrontCategoryShelves", summary = "List up to " + ShelfService.HOME_LIMIT + " public category shelves")
     @SecurityRequirements
     public List<CategoryShelf> home(@PathVariable String storeSlug) {
         return shelves.categories(storeSlug, null, null, List.of(), false);

@@ -16,6 +16,7 @@ import static vn.edu.fpt.paspm.storefront.StorefrontRepository.*;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ShelfService {
+    static final int HOME_LIMIT = 3;
     private final StorefrontService storefront;
     private final StorefrontRepository repository;
     private final SuggestionRepository data;
@@ -29,7 +30,7 @@ public class ShelfService {
         this.zone = zone;
     }
 
-    private record Shelf(Integer category, String name, String title, List<ProductRow> rows, BigDecimal total) {}
+    private record Shelf(Integer category, String name, ShelfType type, List<ProductRow> rows, BigDecimal total) {}
 
     public List<CategoryShelf> categories(String slug, Integer viewed, Integer customer,
                                          List<Integer> skip, boolean standalone) {
@@ -53,7 +54,11 @@ public class ShelfService {
         if (!home && categories.isEmpty()) return List.of();
         var excluded = new HashSet<>(starts);
         excluded.addAll(skip);
-        if (!home && !standalone) excluded.addAll(placed(store, active, starts, viewed == null));
+        if (!home && !standalone && active != null && "READY".equals(active.status())) {
+            var layout = storefront.activeHome(store, active, false);
+            excluded.addAll(placed(layout, starts, viewed == null));
+            if (viewed != null) excluded.addAll(comboMembers(layout, viewed));
+        }
         var eligible = candidates.stream().filter(row -> !excluded.contains(row.id())
                 && (home || categories.contains(row.categoryId()))).toList();
         var stock = repository.availability(store.id(), eligible.stream().map(ProductRow::id).toList(), today);
@@ -77,22 +82,21 @@ public class ShelfService {
                 var first = rows.get(0);
                 var total = rows.stream().map(row -> totals.getOrDefault(row.id(), BigDecimal.ZERO))
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
-                return new Shelf(first.categoryId(), first.categoryName(), first.categoryName(),
+                return new Shelf(first.categoryId(), first.categoryName(), ShelfType.CATEGORY,
                         rows.stream().limit(8).toList(), total);
-            }).sorted(Comparator.comparing(Shelf::total).reversed()).limit(6).toList();
+            }).sorted(Comparator.comparing(Shelf::total).reversed()).limit(HOME_LIMIT).toList();
         } else {
             var rows = rotate(categories, groups);
             var first = rows.get(0);
             int size = repository.publicProductCount(store.id());
-            boolean dominant = counts.values().stream().anyMatch(n -> n * 2 > size);
-            String title = dominant ? "More from this store" : viewed == null
-                    ? "More like what's in your cart" : "More in " + first.categoryName();
+            boolean dominant = rows.stream().anyMatch(row -> counts.get(row.categoryId()) * 2 > size);
+            ShelfType type = dominant ? ShelfType.MORE_FROM_STORE : viewed == null ? ShelfType.CART : ShelfType.MORE_IN;
             selected = List.of(new Shelf(viewed == null ? null : first.categoryId(),
-                    viewed == null ? null : first.categoryName(), title, rows, BigDecimal.ZERO));
+                    viewed == null ? null : first.categoryName(), type, rows, BigDecimal.ZERO));
         }
         var shown = selected.stream().flatMap(group -> group.rows.stream()).map(ProductRow::id).toList();
         var offers = repository.activeProductPromotions(store.id(), shown, Instant.now());
-        return selected.stream().map(group -> new CategoryShelf(group.category, group.name, group.title,
+        return selected.stream().map(group -> new CategoryShelf(group.category, group.name, group.type,
                 storefront.cards(group.rows, stock, offers))).toList();
     }
 
@@ -120,11 +124,16 @@ public class ShelfService {
         var seeds = starts(id, viewed, customer);
         if (seeds.isEmpty()) return List.of();
         var active = repository.activeLayout(id);
-        if (active == null || active.snapshotId() == 0 || !"READY".equals(active.status())
-                || !placed(store, active, seeds, viewed == null).isEmpty()) return List.of();
+        if (active == null || active.snapshotId() == 0 || !"READY".equals(active.status())) return List.of();
+        var layout = storefront.activeHome(store, active, false);
+        if (!placed(layout, seeds, viewed == null).isEmpty()) return List.of();
         var groups = data.groups(id, active.campaignId());
         if (groups.isEmpty()) return List.of();
-        var cart = viewed == null ? seeds : customer == null ? List.<Integer>of() : data.cart(id, customer);
+        var excluded = new ArrayList<Integer>();
+        if (viewed != null) {
+            excluded.addAll(comboMembers(layout, viewed));
+            if (customer != null) excluded.addAll(data.cart(id, customer));
+        }
         var rows = new HashMap<Integer,ProductRow>();
         for (var row : repository.activeProductsByCategory(id)) rows.put(row.id(), row);
         var stock = repository.availability(id, List.copyOf(rows.keySet()), zone.today());
@@ -138,16 +147,23 @@ public class ShelfService {
                     w.weight(), w.baskets()));
         }
         boolean borrow = switch (store.industry()) { case ELECTRONICS, OTHER -> false; default -> true; };
-        var ids = SuggestionRules.fallback(items, data.groups(id, active.campaignId(), true), groups, seeds, cart, borrow);
+        var ids = SuggestionRules.fallback(items, data.groups(id, active.campaignId(), true), groups, seeds, excluded, borrow);
         return storefront.cards(ids.stream().map(rows::get).toList(), stock,
                 repository.activeProductPromotions(id, ids, Instant.now()));
     }
 
+    /** Match productCombos: only the first four visible combos containing this product. */
+    private static List<Integer> comboMembers(HomeView home, int viewed) {
+        return home.zones().stream().flatMap(zone -> zone.placements().stream())
+                .filter(block -> "BUNDLE".equals(block.type()))
+                .filter(block -> block.products().stream().anyMatch(p -> p.productId() == viewed)
+                        && block.products().stream().anyMatch(p -> p.productId() != viewed))
+                .limit(4).flatMap(block -> block.products().stream()).map(ProductCard::productId).distinct().toList();
+    }
+
     /** Mirror the public placement selectors, including legacy single-item FBT blocks. */
-    private Set<Integer> placed(StoreRow store, ActiveLayout active, List<Integer> starts, boolean cart) {
-        if (active == null || !"READY".equals(active.status())) return Set.of();
-        var home = storefront.activeHome(store, active, false);
-        var shown = new HashSet<Integer>();
+    static Set<Integer> placed(HomeView home, List<Integer> starts, boolean cart) {
+        var shown = new LinkedHashSet<Integer>();
         for (String type : List.of("CROSS_SELL", "FBT")) {
             var blocks = home.zones().stream().flatMap(zone -> zone.placements().stream())
                     .filter(block -> type.equals(block.type())).toList();
