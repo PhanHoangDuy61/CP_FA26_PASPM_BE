@@ -47,7 +47,7 @@ public class LayoutCampaignRepository {
             CampaignDecision decision, Long decisionReportId, Instant createdAt, Instant publishedAt,
             Instant activatedAt, Instant endedAt, CampaignSource source,
             PrioritySectionRanking.Mode priorityMode, LocalDate priorityReferenceDate,
-            boolean personalisation, boolean buyAgain) {}
+            boolean personalisation) {}
 
     public record LayoutRow(long id, int storeId, long campaignId, Integer snapshotId, LayoutRole role,
             LayoutStatus status, long version, String name, String baselineParams, Instant createdAt, Instant updatedAt) {}
@@ -797,7 +797,7 @@ public class LayoutCampaignRepository {
                 rs.getString("priority_mode") == null ? null
                         : PrioritySectionRanking.Mode.valueOf(rs.getString("priority_mode")),
                 rs.getObject("priority_reference_date", LocalDate.class),
-                rs.getBoolean("personalisation_enabled"), rs.getBoolean("buy_again_enabled"));
+                rs.getBoolean("personalisation_enabled"));
     }
 
     private static LayoutRow layout(ResultSet rs) throws SQLException {

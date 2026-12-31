@@ -7,3 +7,5 @@ F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalis
 Discard paspm.suggestions.off. There is no switch or manual history action. Sign-out clears views. When Web Storage is blocked, guests can still browse and request suggestions with an empty viewed list. If storage is blocked on page load, the existing session recovery screen may appear first. Guests can choose “Go to sign in” to leave recovery and browse the public page. Sign-in, session recovery and logout retain their existing behaviour. Hide empty or failed sections.
 
 F11 returns suggestionBreakdown when active, previously enabled or backed by at least one suggestion event. Otherwise omit it and show “Not available”. Keep these two lines separate from the four existing interaction totals.
+
+Known F11 limitation — An older campaign with its saved flag set to false and no suggestion events shows zero clicks while ACTIVE. After it ends, F11 shows “Not available” even if shoppers saw suggestions. The system does not record impressions, so this state cannot establish whether the sections were displayed.

@@ -1,5 +1,6 @@
 # DEC-20261229-01 — Suggestions on customer home
 
+**Status** — Amended by DEC-20261230-04.
 Accepted on 29 December 2026 for Phase 3, including the U1–U20, Q1–Q5 and copied-tab decisions.
 
 ## Context

@@ -213,6 +213,13 @@ class LayoutCampaignIntegrationTest {
         }
         jdbc.update("UPDATE campaign SET priority_mode='STOCK_ONLY' WHERE campaign_id=?",created.path("campaignId").asLong());
         oldStock(id, product);
+        jdbc.update("INSERT INTO layout_placement(store_id,layout_id,product_id,zone,block_no,position) VALUES (?,?,?,'STOCK',1,2)",
+                storeId, id, products.get(0));
+        String removal = "Remove the Stock Priority products from the draft. Use Promotion for discounted products.";
+        get(layout, merchantToken).andExpect(status().isOk())
+                .andExpect(jsonPath("$.validationErrors").value(org.hamcrest.Matchers.contains(removal)))
+                .andExpect(jsonPath("$.placements[0].validationErrors").value(org.hamcrest.Matchers.contains(removal)))
+                .andExpect(jsonPath("$.placements[1].validationErrors").value(org.hamcrest.Matchers.contains(removal)));
         get(campaignPath(created), merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.priorityMode").value("STOCK_ONLY"));
         get(layout, merchantToken).andExpect(status().isOk()).andExpect(jsonPath("$.placements[0].zone").value("STOCK"));
         post(layout + "/ready", merchantToken, transition(read(get(layout, merchantToken)))).andExpect(status().isConflict())
@@ -239,13 +246,13 @@ class LayoutCampaignIntegrationTest {
         JsonNode selected = campaign(first.path("campaignId").asLong());
         oldStock(id,products.get(1));
         post(path+"/publish",merchantToken,transition(selected)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+                .andExpect(jsonPath("$.error").value("This campaign uses the retired Stock Priority section and cannot be published."));
         jdbc.update("DELETE FROM layout_placement WHERE layout_id=? AND zone='STOCK'",id);
         JsonNode published = read(post(path+"/publish",merchantToken,transition(selected)).andExpect(status().isOk()));
         oldStock(id,products.get(1));
         get("/api/layouts/"+id,adminToken).andExpect(status().isOk());
         post(path+"/activate",adminToken,transition(published)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+                .andExpect(jsonPath("$.error").value("This campaign uses the retired Stock Priority section and cannot be activated."));
         jdbc.update("DELETE FROM layout_placement WHERE layout_id=? AND zone='STOCK'",id);
         post(path+"/activate",adminToken,transition(published)).andExpect(status().isOk());
         oldStock(id,products.get(1));
@@ -261,7 +268,7 @@ class LayoutCampaignIntegrationTest {
         JsonNode active = read(post(other+"/activate",adminToken,transition(pending)).andExpect(status().isOk()));
         get(path,adminToken).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
         post(other+"/rollback",adminToken,transition(active)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Remove")));
+                .andExpect(jsonPath("$.error").value("The previous campaign uses the retired Stock Priority section and cannot be restored."));
         get(other,adminToken).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
