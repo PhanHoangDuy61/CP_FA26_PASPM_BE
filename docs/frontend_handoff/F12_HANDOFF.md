@@ -127,3 +127,9 @@ Default PAY_AT_PICKUP. Optional SEPAY_TRANSFER requires an enabled, allowlisted 
 END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for a string array. POST /orders accepts {"quoteId":123,"paymentMethod":"SEPAY_TRANSFER","contact":{"fullName":"Example Buyer","phone":"+84 900-000.000","email":"buyer@example.test","note":"Collect after 4 pm"}} under the same checkout prefix. Omission defaults to PAY_AT_PICKUP. Changing method requires a new order. Retry writes with the original Idempotency-Key. Fractional VND transfer amounts return 409.
 
 POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.
+
+## Customer design A (DEC-20261231-02)
+
+At 900 px and above, display contact and payment beside the item list. On narrow screens stack the form and items. Keep the total and confirmation controls reachable while scrolling. Preserve quote renewal, contact validation, uncertain retry, pickup and transfer behavior.
+
+Wide screens show history next to the requested order or the first order on the selected page. Phones use list and detail screens. Each detail comes from the existing owner-only detail request. Only CONFIRMED, PREPARING, READY and COMPLETED show fulfillment progress. Keep payment, expiry, pickup, cancellation and refresh checks independent of the visual progress line.
