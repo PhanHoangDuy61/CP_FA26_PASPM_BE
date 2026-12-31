@@ -1,5 +1,9 @@
 # API Changelog
 
+## 2026-12-30 — F12 pickup contact for the Store Admin only
+
+- Access change, same response shape. `GET /api/store/orders/{orderId}` returns `contact: null` to a Merchandiser. Store Admin and customer responses do not change. No migration. See [DEC-20261230-02](../decisions/2026-12-30/DEC-20261230-02-contact-store-admin-only.md).
+
 ## 2026-12-30 — F12 pickup contact
 
 - Breaking request change. [Create order](F12_CHECKOUT_PAYMENT_API.md#pickup-contact) requires contact and checks it on replay. Only customer and staff GET detail add nullable contact. Run V48 before deploying and coordinate the FE release.

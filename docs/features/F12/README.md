@@ -4,7 +4,7 @@
 
 ## Scope
 
-- Collect a required [pickup contact](../../api/F12_CHECKOUT_PAYMENT_API.md#pickup-contact) at confirmation. Only the owner and authorized staff can read it in detail.
+- Collect a required [pickup contact](../../api/F12_CHECKOUT_PAYMENT_API.md#pickup-contact) at confirmation. Only the owner and the Store Admin of the same Store can read it in detail. A Merchandiser opens the order without it ([DEC-20261230-02](../../decisions/2026-12-30/DEC-20261230-02-contact-store-admin-only.md)).
 
 F12 converts the estimated F10 cart into a server-priced quote, creates an order with a 15-minute stock hold, and processes SePay bank-transfer callbacks. It does not add guest checkout, shipping/delivery data or new F09/F10 cart semantics.
 

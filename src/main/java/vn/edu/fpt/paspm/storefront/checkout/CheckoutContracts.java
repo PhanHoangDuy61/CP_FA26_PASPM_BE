@@ -26,7 +26,8 @@ public final class CheckoutContracts {
     public record ContactError(String error, java.util.Map<String, String> fieldErrors) {}
 
     public record OrderDetail(@com.fasterxml.jackson.annotation.JsonUnwrapped OrderView order,
-            @Schema(description = "Null for orders created before pickup contact was required.", nullable = true) PickupContact contact) {}
+            @Schema(description = "Pickup contact for the owning customer and the Store Admin of the same Store (DEC-20261230-02). "
+                    + "Always null for a Merchandiser, and null for orders created before contact was required.", nullable = true) PickupContact contact) {}
 
     @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     public record OrderStatusRequest(@NotNull @PositiveOrZero

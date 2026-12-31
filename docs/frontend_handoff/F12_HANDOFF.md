@@ -18,7 +18,9 @@ See the [F12 API contract](../api/F12_CHECKOUT_PAYMENT_API.md) and [DEC-20261130
 
 Show contact before payment. Prefill the account name and email once. Keep edits in page memory per customer and Store through dialog close, failures, cart updates and price refresh. Never update the profile. Apply [F12 validation](../api/F12_CHECKOUT_PAYMENT_API.md#pickup-contact) and show HTTP 400 `fieldErrors` next to the inputs. Focus the first error. Lock contact and method while the result is unknown and retry the exact body and key.
 
-Read `contact` only from customer or staff GET detail. Display Pickup at store, Recipient, Phone number, Email and Note as text. Use an em dash for missing values. A mutation response excludes contact, so retain the same order's existing detail or fetch it again.
+Read `contact` only from customer or Store Admin GET detail. Display Pickup at store, Recipient, Phone number, Email and Note as text. Use an em dash for missing values. A mutation response excludes contact, so retain the same order's existing detail or fetch it again.
+
+For a Merchandiser, `contact` is always null ([DEC-20261230-02](../decisions/2026-12-30/DEC-20261230-02-contact-store-admin-only.md)). Replace the contact fields with one line: “Contact details are visible to the Store Admin only.” Do not show an em dash, because that means an old order without contact. After a change of account or role, show no earlier contact on screen or from a cached response.
 
 ### Payment instructions and order history
 

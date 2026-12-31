@@ -240,10 +240,11 @@ public class CheckoutService {
         return new OrderDetail(order, contactOf(storeId, orderId));
     }
 
+    /** DEC-20261230-02: without {@code withContact} the contact columns are not read at all. */
     @Transactional(readOnly = true)
-    public OrderDetail getStoreOrderDetail(int storeId, long orderId) {
+    public OrderDetail getStoreOrderDetail(int storeId, long orderId, boolean withContact) {
         var order = storeOrder(storeId, orderId);
-        return new OrderDetail(order, contactOf(storeId, orderId));
+        return new OrderDetail(order, withContact ? contactOf(storeId, orderId) : null);
     }
 
     private PickupContact contactOf(int storeId, long orderId) {

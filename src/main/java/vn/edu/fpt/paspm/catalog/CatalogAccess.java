@@ -26,6 +26,11 @@ public class CatalogAccess {
         return storeScope.require(jwt, user.storeId());
     }
 
+    /** The stored role of the authenticated account, never a request value. */
+    public boolean isStoreAdmin(Jwt jwt) {
+        return "STORE_ADMIN".equals(auth.current(jwt).role());
+    }
+
     public void requireStore(Jwt jwt, int storeId) {
         storeScope.require(jwt, storeId);
     }

@@ -11768,6 +11768,7 @@
           "store-checkout-controller"
         ],
         "summary": "Read an order in the authenticated Store",
+        "description": "STORE_ADMIN receives the pickup contact. MERCHANDISER receives the same order with contact null (DEC-20261230-02). An order of another Store returns 404.",
         "operationId": "getStoreOrder",
         "parameters": [
           {
@@ -19149,7 +19150,7 @@
             "type": "object",
             "properties": {
               "contact": {
-                "description": "Null for pre-V48 orders.",
+                "description": "Pickup contact for the owning customer and the Store Admin of the same Store (DEC-20261230-02). Always null for a Merchandiser, and null for orders created before contact was required.",
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/PickupContact"
