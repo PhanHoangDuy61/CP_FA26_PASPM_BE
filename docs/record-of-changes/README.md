@@ -20,6 +20,7 @@ ID ngày: `ROC-YYYYMMDD`; ID phiên: `ROC-YYYYMMDD-NNN`. File phiên dùng số 
 
 | Date / timezone | Daily record | Sessions | Scope | Release status |
 |---|---|---:|---|---|
+| 2026-12-31 / Asia/Ho_Chi_Minh | [ROC-20261231 — Mixed-availability carts](2026-12-31/README.md) | 1 | F10 cart reads (002) | UNRELEASED |
 | 2026-12-30 / Asia/Ho_Chi_Minh | [ROC-20261230 — Pickup contact, retired stock shelf and automatic suggestions](2026-12-30/README.md) | 4 | F12 pickup contact, restricted detail and V48 (001); contact for the Store Admin only (002); F07–F09 stock shelf retirement (003); F07–F09 and F11 automatic suggestions (004) | UNRELEASED |
 | 2026-12-28 / Asia/Ho_Chi_Minh | [ROC-20261228 — Recommendation rules V2, group identity and evidence](2026-12-28/README.md) | 1 | F06 rules V2, stored skip reasons, evidence, labels, run summary; F07 two-product blocks; F10 MINED rule; V44 (001) | COMMITTED locally |
 | 2026-12-28 / Asia/Ho_Chi_Minh | [ROC-20261228 — Product priority and industry](2026-12-28/README.md) | 1 | F01–F03, V45 and F05 version checks; F07 Stock Priority section, V46 | UNRELEASED |

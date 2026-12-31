@@ -261,7 +261,7 @@ public class CartService {
         BigDecimal savings = EMPTY_SUBTOTAL;
         for (CartLineView item : items) {
             savings = savings.add(item.discountAmount());
-            if (item.lineTotal() == null) {
+            if (subtotal == null || item.lineTotal() == null) {
                 subtotal = null;
                 continue;
             }
