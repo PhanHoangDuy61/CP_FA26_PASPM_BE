@@ -97,7 +97,7 @@ public class StorefrontService {
         return card(product, availability.get(product.id()), promotions.get(product.id()));
     }
 
-    private StoreRow requirePublicStore(String slug) {
+    StoreRow requirePublicStore(String slug) {
         StoreRow store = repository.publicStore(slug);
         if (store == null) throw new ApiException(404, "Storefront not found");
         return store;
@@ -242,7 +242,7 @@ public class StorefrontService {
         return json.read(recommendation.policy(), RecPolicy.class);
     }
 
-    private List<ProductCard> cards(List<ProductRow> products, Map<Integer, AvailabilityRow> availability,
+    List<ProductCard> cards(List<ProductRow> products, Map<Integer, AvailabilityRow> availability,
             Map<Integer, PromotionOffer> promotions) {
         return products.stream().map(product -> card(product, availability.get(product.id()),
                 promotions.get(product.id()))).toList();

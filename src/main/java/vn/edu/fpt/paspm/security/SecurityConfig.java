@@ -123,6 +123,8 @@ public class SecurityConfig {
                         // F09 public reads resolve only ACTIVE Stores by slug.
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/api/storefront/stores", "/api/storefront/*/home",
+                                "/api/storefront/*/products/*/related-products",
+                                "/api/storefront/*/category-shelves", "/api/storefront/*/products/*/category-shelf",
                                 "/api/storefront/*/products", "/api/storefront/*/products/*").permitAll()
                         .requestMatchers("/api/system/mining/**").hasRole("SYSTEM_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/mining/requests").hasRole("MERCHANDISER")

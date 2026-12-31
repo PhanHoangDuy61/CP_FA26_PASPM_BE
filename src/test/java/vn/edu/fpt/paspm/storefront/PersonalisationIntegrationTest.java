@@ -127,7 +127,7 @@ class PersonalisationIntegrationTest {
         return recommendationId;
     }
 
-    private long activeLayout(int store, int snapshot, int actor) {
+    private long activeLayout(int store, int snapshot, int actor, Integer... combo) {
         jdbc.update("INSERT INTO campaign(store_id,utility_snapshot_id,name,created_by) VALUES (?,?,?,?)",
                 store, snapshot, "Chosen campaign", actor);
         long campaign = jdbc.queryForObject("SELECT MAX(campaign_id) FROM campaign WHERE store_id=?",
@@ -150,7 +150,8 @@ class PersonalisationIntegrationTest {
         jdbc.update("""
                 INSERT INTO storefront_layout_revision(store_id,layout_id,version,placements_json,content_sha256,created_by)
                 VALUES (?,?,1,?,?,?)
-                """, store, layoutB, "[]", "c".repeat(64), actor);
+                """, store, layoutB, json.valueToTree(java.util.Arrays.stream(combo).map(id -> java.util.Map.of(
+                        "zone", "BUNDLE", "blockNo", 1, "productId", id)).toList()).toString(), "c".repeat(64), actor);
         return layoutB;
     }
     private long miningRun(int store, int snapshot, String runStatus) {
@@ -184,7 +185,7 @@ class PersonalisationIntegrationTest {
             mvc.perform(post(path).contentType("application/json").content(bad)).andExpect(status().isBadRequest());
         mvc.perform(post(path).header("Authorization","Bearer "+auth.token(users.findById(actor)).accessToken())
                 .contentType("application/json").content(body)).andExpect(status().isForbidden());
-        activeLayout(store,snap,actor);
+        long selected = activeLayout(store,snap,actor,x,y);
         long run=miningRun(store,snap,"COMPLETED");
         long rec=recommendation(store,snap,actor,"BUNDLE",List.of(x,y,z),true);
         jdbc.update("INSERT INTO high_utility_pattern(store_id,run_id,canonical_key,canonical_hash,utility,utility_spmf,pattern_size) VALUES (?,?,'abc',?,10,10,3)",
@@ -239,8 +240,49 @@ class PersonalisationIntegrationTest {
                 .andExpect(jsonPath("$.forYou[0].level").value(2))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Bought together with Coffee, another Coffee product"))
                 .andExpect(jsonPath("$.forYou[1].level").value(3));
+        int shopper = user("END_CUSTOMER",null);
+        String bearer = "Bearer " + auth.token(users.findById(shopper)).accessToken();
+        String base = "/api/storefront/" + slug(store);
+        jdbc.update("INSERT INTO shopping_cart(store_id,customer_user_id) VALUES (?,?)",store,shopper);
+        jdbc.update("INSERT INTO shopping_cart_item(store_id,cart_id,product_id,quantity) SELECT store_id,cart_id,?,1 FROM shopping_cart WHERE store_id=?",otherCoffee,store);
+        String detail = base + "/products/" + otherCoffee + "/related-products";
+        String cartPath = base + "/cart/related-products";
+        for (String fallback : List.of(detail, cartPath, base + "/products/" + x + "/related-products")) {
+            mvc.perform(get(fallback).header("Authorization",bearer)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].productId").value(y)).andExpect(jsonPath("$[0].interactionKey").doesNotExist());
+        }
+        jdbc.update("UPDATE shopping_cart_item SET product_id=? WHERE store_id=?",x,store);
+        mvc.perform(get(cartPath).header("Authorization",bearer)).andExpect(jsonPath("$[0].productId").value(y));
+        // A placed group cannot supply a direct cart fallback, even though cart ignores combos.
+        for (int id : List.of(x, y)) {
+            jdbc.update("""
+                    INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,recommendation_id,
+                        product_id,zone,block_no,position) VALUES (?,?,?,?,?,'BUNDLE',1,?)
+                    """, store, selected, snap, rec, id, id == x ? 1 : 2);
+        }
+        mvc.perform(get(cartPath).header("Authorization", bearer)).andExpect(jsonPath("$").isEmpty());
+        jdbc.update("UPDATE layout_placement SET recommendation_id=NULL WHERE store_id=?", store);
+        String directPath = base + "/products/" + x + "/related-products";
+        mvc.perform(get(directPath)).andExpect(jsonPath("$").isEmpty());
+        batch(z, 2, "ACTIVE", null);
+        mvc.perform(get(directPath)).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].productId").value(z));
+        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", z);
+        jdbc.update("DELETE FROM layout_placement WHERE store_id=?", store);
+        jdbc.update("UPDATE shopping_cart_item SET product_id=? WHERE store_id=?",otherCoffee,store);
+        jdbc.update("UPDATE recommendation SET review_status='REJECTED' WHERE recommendation_id=?", rec);
+        for (String fallback : List.of(detail, cartPath, base + "/products/" + x + "/related-products")) {
+            mvc.perform(get(fallback).header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        }
+        jdbc.update("UPDATE recommendation SET review_status='APPROVED' WHERE recommendation_id=?", rec);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM storefront_event WHERE store_id=?", Integer.class, store));
         for (String industry : List.of("ELECTRONICS","OTHER")) {
             jdbc.update("UPDATE store SET industry=? WHERE store_id=?",industry,store);
+            for (String route : List.of(detail, cartPath)) {
+                mvc.perform(get(route).header("Authorization", bearer)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$").isEmpty());
+            }
             mvc.perform(post(path).contentType("application/json").content(related))
                     .andExpect(jsonPath("$.forYou.length()").value(1))
                     .andExpect(jsonPath("$.forYou[0].level").value(3));
@@ -259,8 +301,11 @@ class PersonalisationIntegrationTest {
                 .andExpect(jsonPath("$.forYou[0].level").value(3));
         mvc.perform(post(path).contentType("application/json").content(body))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Picked by the store to go with Coffee"));
+        for (String fallback : List.of(detail, cartPath))
+            mvc.perform(get(fallback).header("Authorization",bearer)).andExpect(jsonPath("$").isEmpty());
         jdbc.update("UPDATE campaign SET published_at=? WHERE store_id=?",java.sql.Timestamp.from(Instant.now().minusSeconds(60)),store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(jsonPath("$.forYou").isEmpty());
+        mvc.perform(get(base+"/products/"+x+"/related-products")).andExpect(jsonPath("$").isEmpty());
         jdbc.update("UPDATE campaign SET published_at=CURRENT_TIMESTAMP,source_mining_run_id=NULL WHERE store_id=?",store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(jsonPath("$.forYou").isEmpty());
         mvc.perform(post(path).contentType("application/json").content(related))

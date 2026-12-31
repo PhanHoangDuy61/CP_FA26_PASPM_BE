@@ -130,6 +130,59 @@ public class StorefrontRepository {
                 productMapper(), storeId, productId).stream().findFirst().orElse(null);
     }
 
+    Integer newestReadySnapshot(int store) {
+        return jdbc.query("""
+                SELECT snapshot_id FROM utility_snapshot WHERE store_id=? AND status='READY'
+                ORDER BY created_at DESC, snapshot_id DESC LIMIT 1
+                """, (rs, n) -> rs.getInt(1), store).stream().findFirst().orElse(null);
+    }
+
+    public Map<Integer, BigDecimal> shelfTotals(int store, int snapshot) {
+        boolean archived = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM utility_snapshot_storage
+                WHERE store_id=? AND snapshot_id=? AND storage_kind='LEGACY_V5_ARCHIVE'
+                """, Integer.class, store, snapshot) > 0;
+        String table = archived ? "utility_matrix_item_legacy_v5" : "utility_matrix_item";
+        var totals = new HashMap<Integer, BigDecimal>();
+        jdbc.query("""
+                SELECT m.product_id, SUM(m.weighted_utility)
+                FROM %s m JOIN utility_snapshot s ON s.snapshot_id=m.snapshot_id
+                WHERE s.store_id=? AND s.snapshot_id=? GROUP BY m.product_id
+                """.formatted(table), (RowCallbackHandler) rs -> totals.put(rs.getInt(1), rs.getBigDecimal(2)), store, snapshot);
+        return totals;
+    }
+
+    private static final String PUSH = """
+                        p.requires_expiry=TRUE AND EXISTS
+                        (SELECT 1 FROM inventory_batch b WHERE b.product_id=p.product_id
+                         AND b.status='ACTIVE' AND b.remaining_quantity>0 AND b.push_day IS NOT NULL
+                         AND b.push_day<=? AND b.expiry_date>=?)
+                        """;
+
+    private static final String SEASON = """
+                        EXISTS (SELECT 1 FROM product_season ps JOIN season s
+                         ON s.store_id=ps.store_id AND s.season_id=ps.season_id
+                         WHERE ps.store_id=p.store_id AND ps.product_id=p.product_id
+                         AND s.start_date<=? AND s.end_date>=?)
+                        """;
+
+    int publicProductCount(int store) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM product WHERE store_id=? AND status='ACTIVE' AND deleted_at IS NULL",
+                Integer.class, store);
+    }
+
+    List<ProductRow> shelfProducts(int store, LocalDate coldDate) {
+        String query = PRODUCT_SELECT + """
+                WHERE p.store_id=? AND p.status='ACTIVE' AND p.deleted_at IS NULL AND c.status='ACTIVE'
+                ORDER BY c.name,c.category_id,
+                """;
+        if (coldDate == null) return jdbc.query(query + "p.name,p.product_id", productMapper(), store);
+        return jdbc.query(query + "CASE WHEN " + PUSH + " THEN 0 WHEN " + SEASON
+                + " THEN 1 ELSE 2 END, CASE WHEN NOT (" + PUSH + ") AND NOT (" + SEASON
+                + ") THEN p.product_id END DESC,p.name,p.product_id", productMapper(),
+                store, coldDate, coldDate, coldDate, coldDate, coldDate, coldDate, coldDate, coldDate);
+    }
+
     public List<ProductRow> activeProductsByCategory(int storeId) {
         return jdbc.query(PRODUCT_SELECT + """
                 WHERE p.store_id=? AND p.status='ACTIVE' AND p.deleted_at IS NULL
@@ -149,12 +202,7 @@ public class StorefrontRepository {
         List<Object> parameters = new ArrayList<>(List.of(storeId, today));
         switch (key) {
             case "PUSH_PRIORITY" -> {
-                extra = """
-                        AND p.requires_expiry=TRUE AND EXISTS
-                        (SELECT 1 FROM inventory_batch b WHERE b.product_id=p.product_id
-                         AND b.status='ACTIVE' AND b.remaining_quantity>0 AND b.push_day IS NOT NULL
-                         AND b.push_day<=? AND b.expiry_date>=?)
-                        """;
+                extra = " AND " + PUSH;
                 order = """
                         (SELECT MIN(b.expiry_date) FROM inventory_batch b WHERE b.product_id=p.product_id
                          AND b.status='ACTIVE' AND b.remaining_quantity>0 AND b.push_day IS NOT NULL
@@ -163,12 +211,7 @@ public class StorefrontRepository {
                 parameters.addAll(List.of(today, today, today, today));
             }
             case "SEASONAL" -> {
-                extra = """
-                        AND EXISTS (SELECT 1 FROM product_season ps JOIN season s
-                         ON s.store_id=ps.store_id AND s.season_id=ps.season_id
-                         WHERE ps.store_id=p.store_id AND ps.product_id=p.product_id
-                         AND s.start_date<=? AND s.end_date>=?)
-                        """;
+                extra = " AND " + SEASON;
                 order = "p.product_id";
                 parameters.addAll(List.of(today, today));
             }

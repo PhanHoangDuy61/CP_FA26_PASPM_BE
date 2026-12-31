@@ -62,6 +62,10 @@ public class SuggestionRepository {
 
     /** F06 run ordering after removing the whole-group eligibility gate. Never depend on layout membership. */
     public List<Group> groups(int store, long campaign) {
+        return groups(store, campaign, false);
+    }
+
+    public List<Group> groups(int store, long campaign, boolean unplacedOnly) {
         var result = new ArrayList<Group>();
         var members = new LinkedHashMap<Long,List<Integer>>();
         jdbc.query("""
@@ -75,6 +79,9 @@ public class SuggestionRepository {
                   AND r.type IN ('BUNDLE','FBT','CROSS_SELL')
                   AND EXISTS (SELECT 1 FROM recommendation_source src WHERE src.store_id=c.store_id
                       AND src.run_id=c.source_mining_run_id AND src.recommendation_id=r.recommendation_id)
+                  AND (?=FALSE OR NOT EXISTS (SELECT 1 FROM layout_placement lp
+                      WHERE lp.store_id=c.store_id AND lp.layout_id=c.selected_layout_id
+                        AND lp.recommendation_id=r.recommendation_id))
                 ORDER BY r.utility DESC,r.support_count DESC,r.canonical_key,r.type,r.anchor_product_id,
                          r.recommendation_id,i.product_id
                 """, (RowCallbackHandler) row -> {
@@ -88,7 +95,7 @@ public class SuggestionRepository {
                 result.add(new Group(ids, row.getInt(2), row.getString(3), support, result.size()));
             }
             ids.add(row.getInt(5));
-        }, store, campaign);
+        }, store, campaign, unplacedOnly);
         return result;
     }
 }

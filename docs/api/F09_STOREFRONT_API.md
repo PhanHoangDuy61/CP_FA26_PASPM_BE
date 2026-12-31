@@ -148,3 +148,23 @@ Under Q6, viewing a purchase leaves it eligible for Buy again. Exclude only prod
 ## Automatic suggestions · 30 December 2026
 
 F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01. Discard paspm.suggestions.off. There is no switch or manual history action. Sign-out clears views. When Web Storage is blocked, guests can still browse and request suggestions with an empty viewed list. If storage is blocked on page load, the existing session recovery screen may appear first. Guests can choose “Go to sign in” to leave recovery and browse the public page. Sign-in, session recovery and logout retain their existing behaviour. Hide empty or failed sections.
+
+## Automatic shelves (DEC-20261231-01)
+
+All routes below are GET relative to `/api/storefront/{storeSlug}`. An unknown or inactive Store or detail product returns 404. Empty results return 200 with `[]`. No pagination or client-supplied customer identity.
+
+| Route | Access | Body |
+| --- | --- | --- |
+| `/category-shelves` | Public | S1, zero or 2–3 CategoryShelf entries |
+| `/products/{productId}/category-shelf` | Public | S2, zero or one CategoryShelf |
+| `/cart/category-shelf` | END_CUSTOMER | S3, zero or one CategoryShelf |
+| `/products/{productId}/related-products` | Guest or END_CUSTOMER | S4, 0–8 ProductCard entries |
+| `/cart/related-products` | END_CUSTOMER | S4, 0–8 ProductCard entries |
+
+CategoryShelf contains `categoryId`, `name` (both nullable for the mixed cart row), `type` and `products` (existing ProductCard, 4–8 for home, 1–8 otherwise). Prices and offers follow the ordinary catalogue. No utility, score, rank, cost, snapshot, reason or interaction key is returned. Both cart routes and both related-products routes use private, no-store responses. Cart reads use the JWT subject and Store only.
+
+The two singular category routes accept `exclude` (up to eight comma-separated product IDs already displayed by S4, applied before truncation) and `standalone` (boolean, default false, omit the layout lookup if home is unavailable). Existing visible placements suppress S4. The API returns structured data only. The client labels CATEGORY with the category name on S1. S2 uses MORE_IN with the current category name, S3 uses CART. Both switch to MORE_FROM_STORE only if a category represented in the returned row contains strictly more than half of all public products. A half share is insufficient. Rank S1 by total across all sellable members before selecting the top three.
+
+On detail, visible related combo members are excluded before selecting S2 and S4. A combo never activates the FBT or cross-sell guard. A row with no remaining members is omitted. S1 may overlap For you and Buy again. S4 borrowing is evaluated per starting category. A different majority category does not prevent borrowing. ELECTRONICS and OTHER never borrow. Direct unplaced groups remain eligible independently of those restrictions.
+
+Selection rules are in [DEC-20261231-01](../decisions/2026-12-31/DEC-20261231-01-category-shelves.md).

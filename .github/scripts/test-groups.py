@@ -27,7 +27,7 @@ GROUPS = {
     "mysql": ["SessionMySqlIntegrationTest", "RegistrationResumeMySqlIntegrationTest", "RegistrationProofMySqlIntegrationTest", "SessionV21MigrationMySqlTest", "FlywayRecoveryTest", "LegacyRecoveryMySqlTest", "LegacyRecoverySchemaTest",
               "RecommendationMigrationTest", "TransactionImportMySqlIntegrationTest",
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
-              "TransactionExcelImportMySqlIntegrationTest",
+              "TransactionExcelImportMySqlIntegrationTest", "CategoryShelvesMySqlTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
               "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CatalogMySqlIntegrationTest", "DemoGrocerySeedMySqlTest", "DemoElectronicsSeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "StockZoneV46MySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "PersonalisationMySqlIntegrationTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
 }

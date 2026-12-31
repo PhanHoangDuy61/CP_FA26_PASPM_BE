@@ -27,6 +27,8 @@ public final class StorefrontContracts {
             @Schema(description = "The Store industry, used to pick a default picture") Industry industry,
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store icon, null without one") String iconUrl,
             @Schema(types = {"string", "null"}, description = "Public URL of the current Store banner, null without one") String bannerUrl) {}
+    public enum ShelfType { CATEGORY, MORE_IN, MORE_FROM_STORE, CART }
+    public record CategoryShelf(Integer categoryId, String name, ShelfType type, List<ProductCard> products) {}
     public record ProductCategory(Integer categoryId, String name) {}
     public record ProductCard(int productId, String name, String description, String imageUrl,
             String unit, BigDecimal sellingPrice, ProductCategory category, Availability availability,

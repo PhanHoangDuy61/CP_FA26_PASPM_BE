@@ -493,13 +493,15 @@ class StorefrontIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         JsonNode paths = api.path("paths");
         for (String path : List.of("/api/storefront/stores", "/api/storefront/{storeSlug}/home",
-                "/api/storefront/{storeSlug}/products", "/api/storefront/{storeSlug}/products/{productId}")) {
+                "/api/storefront/{storeSlug}/products", "/api/storefront/{storeSlug}/products/{productId}",
+                "/api/storefront/{storeSlug}/category-shelves", "/api/storefront/{storeSlug}/products/{productId}/category-shelf")) {
             assertTrue(paths.has(path), "Missing OpenAPI path " + path);
         }
         assertFalse(paths.has("/api/system/stores/{storeId}/storefront-visibility"),
                 "Public visibility follows Store status; there is no separate toggle");
         for (String path : List.of("/api/storefront/stores", "/api/storefront/{storeSlug}/home",
-                "/api/storefront/{storeSlug}/products", "/api/storefront/{storeSlug}/products/{productId}")) {
+                "/api/storefront/{storeSlug}/products", "/api/storefront/{storeSlug}/products/{productId}",
+                "/api/storefront/{storeSlug}/category-shelves", "/api/storefront/{storeSlug}/products/{productId}/category-shelf")) {
             JsonNode operation = paths.path(path).path("get");
             assertTrue(operation.has("security"), "Missing explicit public security override on " + path);
             assertTrue(operation.path("security").isArray());
@@ -676,6 +678,313 @@ class StorefrontIntegrationTest {
         mvc.perform(post(base + "/interactions").contentType("application/json").content(json.writeValueAsString(stale)))
                 .andExpect(status().isNoContent());
         assertEquals(frozen, jdbc.queryForMap("SELECT * FROM storefront_event WHERE interaction_id=?",groupId));
+    }
+
+    private String shelfCart(int store, int customer, List<Integer> products) {
+        jdbc.update("INSERT INTO shopping_cart(store_id,customer_user_id) VALUES (?,?)", store, customer);
+        long cart = jdbc.queryForObject("SELECT cart_id FROM shopping_cart WHERE store_id=? AND customer_user_id=?",
+                Long.class, store, customer);
+        for (int product : products) jdbc.update(
+                "INSERT INTO shopping_cart_item(store_id,cart_id,product_id,quantity) VALUES (?,?,?,1)", store,cart,product);
+        return "Bearer " + auth.token(users.findById(customer)).accessToken();
+    }
+
+    @Test void cartCategoriesRotateNewestFirstWithoutExposingOtherCarts() throws Exception {
+        int store = store("Shelf cart", true), customer = user("END_CUSTOMER", null);
+        var a = shelfProducts(store, shelfCategory(store, "Alpha"), 5);
+        var b = shelfProducts(store, shelfCategory(store, "Bravo"), 5);
+        String bearer = shelfCart(store, customer, List.of(a.get(0), b.get(0)));
+        String base = "/api/storefront/" + slug(store) + "/cart/";
+        String path = base + "category-shelf";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).param("customerId", "1").header("Authorization", bearer)).andExpect(status().isBadRequest());
+        mvc.perform(get(path).header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$[0].products.length()").value(8))
+                .andExpect(jsonPath("$[0].products[0].productId").value(b.get(4)))
+                .andExpect(jsonPath("$[0].products[1].productId").value(a.get(4)))
+                .andExpect(jsonPath("$[0].products[2].productId").value(b.get(3)));
+        mvc.perform(get(base+"related-products").header("Authorization",bearer)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        String second = shelfCart(store, user("END_CUSTOMER", null), a);
+        mvc.perform(get(path).header("Authorization",second)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        int other = store("Other cart",true);
+        mvc.perform(get("/api/storefront/"+slug(other)+"/cart/category-shelf").header("Authorization",bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        int actor = user("MERCHANDISER", store);
+        frozenSale(store, snapshot(store,actor), b.get(1), 10, 1);
+        mvc.perform(get(path).header("Authorization", bearer)).andExpect(jsonPath("$[0].products[0].productId").value(b.get(1)));
+        mvc.perform(get(path).param("exclude",b.get(1).toString()).header("Authorization", bearer))
+                .andExpect(jsonPath("$[0].products[0].productId").value(b.get(2)));
+    }
+
+    @Test void coldShelvesUsePushDaySeasonThenNewestAndDominantTitle() throws Exception {
+        int store = store("Cold start", true);
+        var ids = shelfProducts(store, shelfCategory(store,"Fruit"),5);
+        int actor = user("MERCHANDISER",store);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?",ids.get(0));
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?,push_day=? WHERE product_id=?",today.plusDays(2),today,ids.get(0));
+        jdbc.update("INSERT INTO season(store_id,name,start_date,end_date,weight,created_by,updated_by) VALUES (?,?,?,?,1,?,?)",
+                store,"Now",today.minusDays(1),today.plusDays(1),actor,actor);
+        jdbc.update("INSERT INTO product_season(store_id,product_id,season_id,assigned_by) SELECT store_id,?,season_id,created_by FROM season WHERE store_id=?",ids.get(1),store);
+        String base = "/api/storefront/" + slug(store);
+        var row = shelves(base+"/products/"+ids.get(2)+"/category-shelf").get(0);
+        assertEquals("MORE_FROM_STORE", row.path("type").asText());
+        assertFalse(row.has("title"));
+        assertEquals(List.of(ids.get(0),ids.get(1),ids.get(4),ids.get(3)), row.path("products").findValues("productId").stream().map(JsonNode::asInt).toList());
+        String bearer = shelfCart(store,user("END_CUSTOMER",null), List.of(ids.get(2)));
+        mvc.perform(get(base+"/cart/category-shelf").header("Authorization",bearer))
+                .andExpect(jsonPath("$[0].type").value("MORE_FROM_STORE"))
+                .andExpect(jsonPath("$[0].products[0].productId").value(ids.get(0)));
+    }
+
+    @Test void displayedLayoutRowsExcludeOnlyVisibleTargetsForDetailAndCart() throws Exception {
+        for (var types : List.of(List.of("FBT"),List.of("CROSS_SELL"),List.of("FBT","CROSS_SELL"))) {
+            int store = store("Placed " + types,true), actor = user("MERCHANDISER",store), snap = snapshot(store,actor);
+            var ids = shelfProducts(store,shelfCategory(store,"Snacks"),6);
+            var blocks = types.stream().map(type -> List.of(ids.get(0),ids.get(type.equals("FBT") ? 1 : 2))).toList();
+            var recs = types.stream().map(type -> recommendation(store,snap,actor,type,blocks.get(types.indexOf(type)),true)).toList();
+            activeBundleLayout(store,snap,actor,types,recs,blocks);
+            String base = "/api/storefront/" + slug(store);
+            String bearer = shelfCart(store,user("END_CUSTOMER",null), List.of(ids.get(0)));
+            for (String scope : List.of("/products/"+ids.get(0),"/cart")) {
+                mvc.perform(get(base+scope+"/related-products").header("Authorization",bearer))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+                var result = mvc.perform(get(base+scope+"/category-shelf").header("Authorization",bearer))
+                        .andExpect(status().isOk()).andReturn();
+                var actual = json.readTree(result.getResponse().getContentAsString()).findValues("productId").stream().map(JsonNode::asInt).toList();
+                assertEquals(ids.stream().filter(id -> blocks.stream().noneMatch(block -> block.contains(id))).toList(),actual);
+            }
+        }
+    }
+
+    private int shelfCategory(int store, String name) {
+        jdbc.update("INSERT INTO category(store_id,name,status) VALUES(?,?,'ACTIVE')", store, name);
+        return jdbc.queryForObject("SELECT category_id FROM category WHERE store_id=? AND name=?", Integer.class, store, name);
+    }
+
+    private List<Integer> shelfProducts(int store, int category, int count) {
+        var ids = new java.util.ArrayList<Integer>();
+        for (int n = 0; n < count; n++) {
+            int id = product(store, "Item " + (char) ('A' + n), false, "ACTIVE", null, null);
+            jdbc.update("UPDATE product SET category_id=? WHERE product_id=?", category, id);
+            batch(id, 2, "ACTIVE", null);
+            ids.add(id);
+        }
+        return ids;
+    }
+
+    private void frozenSale(int store, int snapshot, int product, int base, int weight) {
+        jdbc.update("""
+                INSERT INTO sales_transaction(store_id,source_system,source_order_id,occurred_at,status,f03_eligible,total_amount,content_sha256)
+                VALUES (?,'TEST',?,CURRENT_TIMESTAMP,'COMPLETED',TRUE,10,?)
+                """, store, UUID.randomUUID().toString(), "f".repeat(64));
+        int tx = jdbc.queryForObject("SELECT MAX(transaction_id) FROM sales_transaction WHERE store_id=?", Integer.class, store);
+        jdbc.update("""
+                INSERT INTO utility_matrix_item(snapshot_id,transaction_id,product_id,quantity,base_utility,expiry_status,weight_value,weighted_utility)
+                VALUES (?,?,?,1,?,'NOT_APPLICABLE',?,?)
+                """, snapshot, tx, product, base, weight, base * weight);
+    }
+
+    private JsonNode shelves(String url) throws Exception {
+        String text = mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(text.matches("(?is).*(utility|weight|cost|rank|snapshot|reason|interactionKey|profit).*"));
+        return json.readTree(text);
+    }
+
+    @Test void categoryShelvesShareProductPricesAndOffers() throws Exception {
+        int store = store("Offer shelf", true), actor = user("MERCHANDISER", store);
+        var ids = shelfProducts(store, shelfCategory(store, "Jam"), 4);
+        shelfProducts(store, shelfCategory(store, "Tea"), 4);
+        int snapshot = snapshot(store, actor);
+        long layout = activeBundleLayout(store, snapshot, actor, List.of(), List.of(), List.of());
+        long campaign = jdbc.queryForObject("SELECT campaign_id FROM storefront_layout WHERE layout_id=?", Long.class, layout);
+        insertFrozenOffer(store, campaign, layout, "PRODUCT", ids.get(0), "8.00", actor, Instant.now());
+        String path = "/api/storefront/" + slug(store);
+        var card = shelves(path + "/category-shelves").at("/0/products/0");
+        assertEquals(8, card.at("/promotion/promotionalPrice").asInt());
+        assertEquals(card, shelves(path + "/products/" + ids.get(1) + "/category-shelf").at("/0/products/0"));
+        assertEquals(card, shelves(path + "/products/" + ids.get(0)));
+    }
+
+    @Test void categoryShelvesRankAllSellableMembersAndFollowCurrentCategory() throws Exception {
+        int store = store("Shelf order", true), actor = user("MERCHANDISER", store);
+        int a = shelfCategory(store, "Alpha"), b = shelfCategory(store, "Beta");
+        var many = shelfProducts(store, a, 10);
+        var few = shelfProducts(store, b, 4);
+        String path = "/api/storefront/" + slug(store) + "/category-shelves";
+        assertEquals("Alpha", shelves(path).at("/0/name").asText());
+        int first = snapshot(store, actor);
+        for (int id : many) frozenSale(store, first, id, 2, 1);
+        frozenSale(store, first, few.get(3), 6, 2);
+        frozenSale(store, first, few.get(3), 5, 2);
+        frozenSale(store, first, few.get(2), 13, 1);
+        JsonNode result = shelves(path);
+        assertEquals("Beta", result.at("/0/name").asText());
+        assertEquals(few.get(3).intValue(), result.at("/0/products/0/productId").asInt());
+        assertEquals(few.get(0).intValue(), result.at("/0/products/2/productId").asInt());
+        assertEquals(8, result.at("/1/products").size());
+        int newest = snapshot(store, actor);
+        frozenSale(store, newest, few.get(0), 19, 1);
+        for (int id : many) frozenSale(store, newest, id, 2, 1);
+        assertEquals("Alpha", shelves(path).at("/0/name").asText(), "20 beats 19 even though only eight cards are shown");
+        activeBundleLayout(store, first, actor, List.of(), List.of(), List.of());
+        assertEquals("Beta", shelves(path).at("/0/name").asText());
+        jdbc.update("UPDATE product SET category_id=? WHERE product_id=?", a, few.get(3));
+        assertEquals(0, shelves(path).size());
+        shelfProducts(store, b, 1);
+        assertEquals(few.get(3).intValue(), shelves(path).at("/0/products/0/productId").asInt());
+    }
+
+    @Test void categoryShelvesRespectStoreLimitsAndCurrentEligibility() throws Exception {
+        int store = store("Shelf limits", true), actor = user("MERCHANDISER", store);
+        int other = store("Elsewhere", true);
+        int foreign = shelfProducts(other, shelfCategory(other, "AAA"), 5).get(0);
+        String base = "/api/storefront/" + slug(store);
+        String path = base + "/category-shelves";
+        var ids = shelfProducts(store, shelfCategory(store, "Bravo"), 4);
+        assertEquals(0, shelves(path).size());
+        int cat = shelfCategory(store, "Alpha");
+        var p = shelfProducts(store, cat, 8);
+        jdbc.update("UPDATE product SET status='INACTIVE' WHERE product_id=?", p.get(0));
+        jdbc.update("UPDATE product SET deleted_at=CURRENT_TIMESTAMP,deleted_by=? WHERE product_id=?", actor, p.get(1));
+        jdbc.update("UPDATE inventory_batch SET expiry_date=? WHERE product_id=?", LocalDate.now().minusDays(1), p.get(2));
+        jdbc.update("UPDATE inventory_batch SET remaining_quantity=0 WHERE product_id=?", p.get(3));
+        assertEquals(4, shelves(path).at("/0/products").size());
+        assertEquals(p.get(7).intValue(), shelves(path).at("/0/products/0/productId").asInt());
+        String detail = base + "/products/" + p.get(3) + "/category-shelf";
+        assertEquals(4, shelves(detail).at("/0/products").size());
+        jdbc.update("UPDATE product SET category_id=NULL WHERE product_id=?", p.get(4));
+        assertEquals(0, shelves(path).size());
+        assertEquals(0, shelves(base + "/products/" + p.get(4) + "/category-shelf").size());
+        jdbc.update("UPDATE category SET status='INACTIVE' WHERE category_id=?", cat);
+        assertEquals(0, shelves(detail).size());
+        for (int id : List.of(foreign, p.get(0), p.get(1), 999999))
+            mvc.perform(get(base + "/products/" + id + "/category-shelf")).andExpect(status().isNotFound());
+        for (String slug : List.of("missing-store", slug(store("Closed", false))))
+            mvc.perform(get("/api/storefront/" + slug + "/category-shelves")).andExpect(status().isNotFound());
+        for (int n = 1; n <= 7; n++) shelfProducts(store, shelfCategory(store, "Group " + n), 4);
+        jdbc.update("UPDATE product SET name='Same' WHERE category_id=(SELECT category_id FROM category WHERE store_id=? AND name='Bravo')", store);
+        JsonNode result = shelves(path);
+        assertEquals(3, result.size());
+        assertEquals("CATEGORY", result.at("/0/type").asText());
+        assertFalse(result.get(0).has("title"));
+        assertEquals(ids.get(3).intValue(), result.at("/0/products/0/productId").asInt());
+        assertEquals("Group 2", result.at("/2/name").asText());
+    }
+
+    @Test void categoryShelfExcludesDisplayedRelatedProductsBeforeTakingEight() throws Exception {
+        int store = store("Shelf detail", true), actor = user("MERCHANDISER", store);
+        int snapshot = snapshot(store, actor);
+        var ids = shelfProducts(store, shelfCategory(store, "Tea"), 12);
+        var fbt = List.of(ids.get(0), ids.get(1));
+        var cross = List.of(ids.get(0), ids.get(2));
+        activeBundleLayout(store, snapshot, actor, List.of("FBT", "CROSS_SELL"), List.of(
+                recommendation(store, snapshot, actor, "FBT", fbt, true),
+                recommendation(store, snapshot, actor, "CROSS_SELL", cross, true)), List.of(fbt, cross));
+        String base = "/api/storefront/" + slug(store) + "/products/";
+        var rows = shelves(base + ids.get(0) + "/category-shelf").at("/0/products");
+        assertEquals(8, rows.size());
+        for (int n = 0; n < 8; n++) assertEquals(ids.get(n + 3).intValue(), rows.get(n).path("productId").asInt());
+        int only = shelfProducts(store, shelfCategory(store, "Solo"), 1).get(0);
+        assertEquals(0, shelves(base + only + "/category-shelf").size());
+    }
+
+    @Test void sharedLayoutExamplesMatchCustomerSelectors() throws Exception {
+        record Example(String name, List<Integer> starts, boolean cart,
+                       StorefrontContracts.HomeView home, List<Integer> expected) {}
+        try (var stream = getClass().getResourceAsStream("/fixtures/shelf-layouts.json")) {
+            for (var example : json.readValue(stream, Example[].class)) {
+                assertEquals(example.expected(), List.copyOf(ShelfService.placed(example.home(),
+                        example.starts(), example.cart())), example.name());
+            }
+        }
+    }
+
+    @Test void onlyShownCategoriesCanDominateAndExactlyHalfIsNotEnough() throws Exception {
+        int store = store("Title", true);
+        var large = shelfProducts(store, shelfCategory(store, "A"), 6);
+        int small = shelfCategory(store, "B");
+        var other = shelfProducts(store, small, 4);
+        String base = "/api/storefront/" + slug(store);
+        String token = shelfCart(store, user("END_CUSTOMER", null), List.of(other.get(0)));
+        var row = shelves(base + "/products/" + other.get(0) + "/category-shelf").get(0);
+        assertEquals("B", row.get("name").asText());
+        assertEquals("MORE_IN", row.path("type").asText());
+        mvc.perform(get(base + "/cart/category-shelf").header("Authorization", token))
+                .andExpect(jsonPath("$[0].type").value("CART"));
+        String detail = base + "/products/" + large.get(0) + "/category-shelf";
+        assertEquals("MORE_FROM_STORE", shelves(detail).at("/0/type").asText());
+        shelfProducts(store, small, 2);
+        assertEquals("MORE_IN", shelves(detail).at("/0/type").asText());
+    }
+
+    @Test void highestThreeTotalsWinEvenWhenTheirNamesSortLast() throws Exception {
+        int store = store("Top three", true);
+        int snap = snapshot(store, user("MERCHANDISER", store));
+        for (int n = 1; n <= 6; n++) {
+            var members = shelfProducts(store, shelfCategory(store, "Group " + n), 4);
+            frozenSale(store, snap, members.get(0), n, 1);
+        }
+        var result = shelves("/api/storefront/" + slug(store) + "/category-shelves");
+        assertEquals(List.of("Group 6", "Group 5", "Group 4"),
+                java.util.stream.StreamSupport.stream(result.spliterator(), false).map(row -> row.get("name").asText()).toList());
+    }
+
+    @Test void detailExcludesRelatedComboMembersBeforeFillingAndHidesEmptyRows() throws Exception {
+        for (int count : List.of(2, 10)) {
+            int store = store("Combo", true), actor = user("MERCHANDISER", store), snap = snapshot(store, actor);
+            var members = shelfProducts(store, shelfCategory(store, "Jam"), count);
+            var combo = members.subList(0, 2);
+            activeBundleLayout(store, snap, actor, List.of("BUNDLE"),
+                    List.of(recommendation(store, snap, actor, "BUNDLE", combo, true)), List.of(combo));
+            var row = shelves("/api/storefront/" + slug(store) + "/products/" + members.get(0) + "/category-shelf");
+            assertEquals(members.subList(2, count), row.findValues("productId").stream().map(JsonNode::asInt).toList());
+            if (count == 2) assertTrue(row.isEmpty());
+        }
+    }
+
+    @Test void categoryShelvesUseNewestSnapshotForOperationalCampaign() throws Exception {
+        int store = store("Shelf operations", true), actor = user("MERCHANDISER", store);
+        var a = shelfProducts(store, shelfCategory(store, "A"), 4);
+        var b = shelfProducts(store, shelfCategory(store, "B"), 4);
+        frozenSale(store, snapshot(store, actor), a.get(0), 50, 1);
+        frozenSale(store, snapshot(store, actor), b.get(0), 4, 1);
+        jdbc.update("""
+                INSERT INTO campaign(store_id,name,created_by,campaign_source,priority_mode,priority_reference_date)
+                VALUES (?,'Test',?,'OPERATIONAL','COMBINED',CURRENT_DATE)
+                """, store, actor);
+        long campaign = jdbc.queryForObject("SELECT campaign_id FROM campaign WHERE store_id=?", Long.class, store);
+        jdbc.update("INSERT INTO storefront_layout(store_id,campaign_id,role,status,version,name,created_by) VALUES (?,?,'A','READY',1,'A',?)", store,campaign,actor);
+        long layout = jdbc.queryForObject("SELECT layout_id FROM storefront_layout WHERE campaign_id=?", Long.class,campaign);
+        jdbc.update("UPDATE campaign SET layout_a_id=?,selected_layout_id=?,decision='KEEP_A',status='ACTIVE' WHERE campaign_id=?",layout,layout,campaign);
+        assertEquals("B", shelves("/api/storefront/" + slug(store) + "/category-shelves").at("/0/name").asText());
+        String bearer = shelfCart(store, user("END_CUSTOMER", null), List.of(b.get(2)));
+        String base = "/api/storefront/" + slug(store);
+        for (String scope : List.of("/products/" + b.get(2), "/cart")) {
+            mvc.perform(get(base + scope + "/category-shelf").header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].products[0].productId").value(b.get(0)));
+            mvc.perform(get(base + scope + "/related-products").header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        }
+    }
+
+    @Test void noCategoryOrInactiveCategoryNeverCreatesProductOrCartShelves() throws Exception {
+        int store = store("Uncategorised", true);
+        int category = shelfCategory(store, "Fruit");
+        var ids = shelfProducts(store, category, 5);
+        String bearer = shelfCart(store, user("END_CUSTOMER", null), List.of(ids.get(0)));
+        String base = "/api/storefront/" + slug(store);
+        jdbc.update("UPDATE category SET status='INACTIVE' WHERE category_id=?", category);
+        for (boolean unassigned : List.of(false, true)) {
+            if (unassigned) jdbc.update("UPDATE product SET category_id=NULL WHERE product_id=?", ids.get(0));
+            for (String scope : List.of("/products/" + ids.get(0), "/cart")) {
+                for (String route : List.of("/category-shelf", "/related-products")) {
+                    mvc.perform(get(base + scope + route).header("Authorization", bearer))
+                            .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+                }
+            }
+        }
     }
 
     private int store(String name, boolean active) {
