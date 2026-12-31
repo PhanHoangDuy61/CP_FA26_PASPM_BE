@@ -45,9 +45,11 @@ public class StoreCheckoutController {
 
     @GetMapping("/orders/{orderId}")
     @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
-    @Operation(operationId = "getStoreOrder", summary = "Read an order in the authenticated Store")
+    @Operation(operationId = "getStoreOrder", summary = "Read an order in the authenticated Store",
+            description = "STORE_ADMIN receives the pickup contact. MERCHANDISER receives the same order with contact null "
+                    + "(DEC-20261230-02). An order of another Store returns 404.")
     public OrderDetail order(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
-        return checkout.getStoreOrderDetail(access.currentStoreId(jwt), orderId);
+        return checkout.getStoreOrderDetail(access.currentStoreId(jwt), orderId, access.isStoreAdmin(jwt));
     }
 
     @PatchMapping("/orders/{orderId}/status")

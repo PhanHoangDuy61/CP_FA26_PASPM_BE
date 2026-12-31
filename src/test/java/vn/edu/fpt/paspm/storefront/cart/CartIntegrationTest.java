@@ -803,7 +803,7 @@ class CartIntegrationTest {
         for (String role : java.util.List.of("STORE_ADMIN", "MERCHANDISER")) {
             String staff = "Bearer " + token(role, storeId);
             mvc.perform(get("/api/store/orders/" + order).header("Authorization", staff))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.contact.email").value(data.get("email")));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.orderId").value(order));
             mvc.perform(get("/api/store/orders").header("Authorization", staff))
                     .andExpect(status().isOk()).andExpect(jsonPath("$[0].contact").doesNotExist());
             mvc.perform(get("/api/store/orders/" + order).header("Authorization", "Bearer " + token(role, other)))
@@ -815,6 +815,76 @@ class CartIntegrationTest {
         assertFalse(logs.getAll().contains("+84 900.000-000"));
         jdbc.update("UPDATE customer_order SET contact_full_name=NULL, contact_phone=NULL, contact_email=NULL, contact_note=NULL WHERE order_id=?", order);
         call(get(detail)).andExpect(status().isOk()).andExpect(jsonPath("$.contact").doesNotExist());
+    }
+
+    /** DEC-20261230-02: the role on the server decides, and a Merchandiser read never touches the contact columns. */
+    @Test
+    void onlyTheStoreAdminOfTheStoreReadsThePickupContact() throws Exception {
+        int id = product(storeId, false);
+        batch(id, 5, "ACTIVE", null);
+        add(id, 1, 0).andExpect(status().isOk());
+        var data = java.util.Map.of("fullName", "Private Recipient", "phone", "0987654321",
+                "email", "private-contact@example.test", "note", "Private pickup note");
+        String created = call(pickup(quoteCart(), data)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String detail = "/api/store/orders/" + json.readTree(created).path("orderId").asLong();
+        String admin = "Bearer " + token("STORE_ADMIN", storeId);
+        var merchandiserUser = users.createPendingUser("Cart test", UUID.randomUUID() + "@example.test", "MERCHANDISER", storeId, null, null);
+        jdbc.update("UPDATE app_user SET status='ACTIVE',email_verified_at=CURRENT_TIMESTAMP WHERE user_id=?", merchandiserUser.id());
+        String merchandiser = "Bearer " + auth.token(users.findById(merchandiserUser.id())).accessToken();
+
+        var adminResponse = mvc.perform(get(detail).header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.contact.fullName").value(data.get("fullName")))
+                .andExpect(jsonPath("$.contact.phone").value(data.get("phone")))
+                .andExpect(jsonPath("$.contact.email").value(data.get("email")))
+                .andExpect(jsonPath("$.contact.note").value(data.get("note")))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andReturn().getResponse().getContentAsString();
+
+        var sql = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(JdbcTemplate.class);
+        var level = logger.getLevel();
+        logger.setLevel(ch.qos.logback.classic.Level.DEBUG);
+        sql.start();
+        logger.addAppender(sql);
+        String merchandiserResponse;
+        try {
+            merchandiserResponse = mvc.perform(get(detail).param("role", "STORE_ADMIN").header("X-Role", "STORE_ADMIN")
+                            .header("Authorization", merchandiser)).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                    .andReturn().getResponse().getContentAsString();
+        } finally {
+            logger.detachAppender(sql);
+            logger.setLevel(level);
+        }
+        assertTrue(sql.list.stream().anyMatch(event -> event.getFormattedMessage().contains("customer_order")), "order SQL is captured");
+        assertTrue(sql.list.stream().noneMatch(event -> event.getFormattedMessage().contains("contact_")), "contact columns are not read");
+        for (String value : data.values()) assertFalse(merchandiserResponse.contains(value), "no contact text in the response");
+        var expected = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(adminResponse);
+        expected.putNull("contact");
+        assertEquals(expected, json.readTree(merchandiserResponse), "same order and same shape, with contact null");
+
+        int other = store("other-contact-" + UUID.randomUUID(), "ACTIVE");
+        for (String role : List.of("STORE_ADMIN", "MERCHANDISER")) {
+            String foreign = mvc.perform(get(detail).header("Authorization", "Bearer " + token(role, other)))
+                    .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+            for (String value : data.values()) assertFalse(foreign.contains(value));
+        }
+        mvc.perform(get(detail).header("Authorization", "Bearer " + token("SYSTEM_ADMIN", null))).andExpect(status().isForbidden());
+        mvc.perform(get(detail).header("Authorization", "Bearer " + customer)).andExpect(status().isForbidden());
+
+        // The same account and token after a role change: the stored role decides, not the token.
+        jdbc.update("UPDATE app_user SET role_id=(SELECT role_id FROM role WHERE code='STORE_ADMIN') WHERE user_id=?", merchandiserUser.id());
+        mvc.perform(get(detail).header("Authorization", merchandiser)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.contact.email").value(data.get("email")));
+        jdbc.update("UPDATE app_user SET role_id=(SELECT role_id FROM role WHERE code='MERCHANDISER') WHERE user_id=?", merchandiserUser.id());
+
+        jdbc.update("UPDATE customer_order SET contact_full_name=NULL, contact_phone=NULL, contact_email=NULL, contact_note=NULL WHERE store_id=?", storeId);
+        for (String staff : List.of(admin, merchandiser)) {
+            String old = mvc.perform(get(detail).header("Authorization", staff)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertTrue(json.readTree(old).has("contact") && json.readTree(old).get("contact").isNull(), "an old order keeps contact null");
+        }
     }
 
     private String checkoutPath() {

@@ -283,7 +283,7 @@ Campaign lifecycle roles remain unchanged: only STORE_ADMIN activates or ends; t
 | `POST /api/storefront/{storeSlug}/checkout/orders` | 201/replay own order; 409 stale/stock/idempotency conflict | 403 | 403 | 403 | 401 |
 | GET customer order/payment | 200 own order only; 404 foreign Store/order | 403 | 403 | 403 | 401 |
 | POST customer payment-attempt/cancel | 201 or 200 own valid attempt/order; 409 invalid state | 403 | 403 | 403 | 401 |
-| `GET /api/store/orders...` | 403 | read own Store | read own Store | 403 | 401 |
+| `GET /api/store/orders...` | 403 | read own Store; detail includes the pickup contact | read own Store; detail has `contact: null` (DEC-20261230-02) | 403 | 401 |
 | `PATCH /api/store/orders/{orderId}/status` | 403 | update own Store (DEC-20261219-01 transitions) | 403 | 403 | 401 |
 | `PUT/GET /api/store/payments/sepay/account` | 403 | 200 own Store account | 403 | 403 | 401 |
 | Store refund/reconciliation routes | 403 | 200 own Store | 403 | 403 | 401 |

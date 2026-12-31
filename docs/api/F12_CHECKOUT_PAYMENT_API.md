@@ -40,7 +40,7 @@ Customer order history returns a bare array sorted newest first. It contains `or
 
 Unknown properties are rejected. Invalid contact returns HTTP 400, for example `{"error":"Invalid pickup contact","fieldErrors":{"phone":"Enter a Vietnamese phone number starting with 0 or +84."}}`. Errors use field names and never echo submitted values. The immutable snapshot is inserted with the order. Reusing the same key with the same quote, method and normalized contact replays the order. A different valid contact returns 409 `IDEMPOTENCY_KEY_CONFLICT`.
 
-Only GET detail returns `OrderDetail` (all `OrderView` fields plus `contact`, null before V48). Access is limited to the owner and the same Store's Store Admin and Merchandiser. No contact in mutations, lists, payments, notifications, dashboards, exports or logs. See [DEC-20261230-01](../decisions/2026-12-30/DEC-20261230-01-pickup-contact.md).
+Only GET detail returns `OrderDetail` (all `OrderView` fields plus `contact`, null before V48). Only the owner and the same Store's Store Admin receive the contact. A Merchandiser of that Store receives the same order with `contact: null`, whatever the order holds. The server decides from the authenticated role and does not read the contact columns for a Merchandiser. No contact in mutations, lists, payments, notifications, dashboards, exports or logs. See [DEC-20261230-01](../decisions/2026-12-30/DEC-20261230-01-pickup-contact.md), amended by [DEC-20261230-02](../decisions/2026-12-30/DEC-20261230-02-contact-store-admin-only.md).
 
 ### Validation of the quote
 
