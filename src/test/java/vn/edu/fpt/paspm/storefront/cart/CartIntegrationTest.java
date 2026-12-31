@@ -526,6 +526,45 @@ class CartIntegrationTest {
                 """, Integer.class, storeId, cartId()));
     }
 
+    @Test void unavailableFirstKeepsSubtotalUnknownAndLaterSavings() throws Exception {
+        mixedAvailability(false, 1);
+    }
+
+    @Test void unavailableLastKeepsSubtotalUnknownAndEarlierSavings() throws Exception {
+        mixedAvailability(true, 1);
+    }
+
+    @Test void twoUnavailableLinesKeepSubtotalUnknown() throws Exception {
+        mixedAvailability(false, 2);
+    }
+
+    private void mixedAvailability(boolean availableFirst, int unavailableCount) throws Exception {
+        int promoted = product(storeId, false);
+        batch(promoted, 10, "ACTIVE", null);
+        Block block = activeBlock(List.of(promoted));
+        jdbc.update("UPDATE layout_placement SET zone='PROMOTION' WHERE store_id=? AND layout_id=?",
+                storeId, block.layout());
+        productPromotion(block, promoted, "10.00", "8.00", Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(3600));
+        int version = 0;
+        if (availableFirst) add(promoted, 2, version++).andExpect(status().isOk());
+        for (int i = 0; i < unavailableCount; i++) {
+            int id = product(storeId, false);
+            batch(id, 2, "ACTIVE", null);
+            add(id, 1, version++).andExpect(status().isOk());
+        }
+        if (!availableFirst) add(promoted, 2, version).andExpect(status().isOk());
+        jdbc.update("UPDATE product SET status='INACTIVE' WHERE store_id=? AND product_id<>?", storeId, promoted);
+        var result = call(get(base)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.subtotal").doesNotExist())
+                .andExpect(jsonPath("$.savings").value(4))
+                .andExpect(jsonPath("$.items.length()").value(unavailableCount + 1));
+        for (int i = 0; i <= unavailableCount; i++) {
+            boolean available = i == (availableFirst ? 0 : unavailableCount);
+            result.andExpect(jsonPath("$.items[" + i + "].state").value(available ? "AVAILABLE" : "NO_LONGER_AVAILABLE"));
+        }
+    }
+
     @Test
     void productPromotionDiscountsOnlyAtTheCurrentActiveCampaignPrice() throws Exception {
         int promoted = product(storeId, false);
