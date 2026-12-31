@@ -155,12 +155,16 @@ All routes below are GET relative to `/api/storefront/{storeSlug}`. An unknown o
 
 | Route | Access | Body |
 | --- | --- | --- |
-| `/category-shelves` | Public | S1, zero or 2–6 CategoryShelf entries |
+| `/category-shelves` | Public | S1, zero or 2–3 CategoryShelf entries |
 | `/products/{productId}/category-shelf` | Public | S2, zero or one CategoryShelf |
 | `/cart/category-shelf` | END_CUSTOMER | S3, zero or one CategoryShelf |
 | `/products/{productId}/related-products` | Guest or END_CUSTOMER | S4, 0–8 ProductCard entries |
 | `/cart/related-products` | END_CUSTOMER | S4, 0–8 ProductCard entries |
 
-CategoryShelf contains `categoryId`, `name` (both nullable for the mixed cart row), `title` and `products` (existing ProductCard, 4–8 for home, 1–8 otherwise). Prices and offers follow the ordinary catalogue. No utility, score, rank, cost, snapshot, reason or interaction key is returned. Both cart routes and both related-products routes use private, no-store responses. Cart reads use the JWT subject and Store only.
+CategoryShelf contains `categoryId`, `name` (both nullable for the mixed cart row), `type` and `products` (existing ProductCard, 4–8 for home, 1–8 otherwise). Prices and offers follow the ordinary catalogue. No utility, score, rank, cost, snapshot, reason or interaction key is returned. Both cart routes and both related-products routes use private, no-store responses. Cart reads use the JWT subject and Store only.
 
-The two singular category routes accept `exclude` (up to eight comma-separated product IDs already displayed by S4, applied before truncation) and `standalone` (boolean, default false, omit the layout lookup if home is unavailable). Existing visible placements suppress S4. Detail and cart title and selection rules are in [DEC-20261231-01](../decisions/2026-12-31/DEC-20261231-01-category-shelves.md).
+The two singular category routes accept `exclude` (up to eight comma-separated product IDs already displayed by S4, applied before truncation) and `standalone` (boolean, default false, omit the layout lookup if home is unavailable). Existing visible placements suppress S4. The API returns structured data only. The client labels CATEGORY with the category name on S1. S2 uses MORE_IN with the current category name, S3 uses CART. Both switch to MORE_FROM_STORE only if a category represented in the returned row contains strictly more than half of all public products. A half share is insufficient. Rank S1 by total across all sellable members before selecting the top three.
+
+On detail, visible related combo members are excluded before selecting S2 and S4. A combo never activates the FBT or cross-sell guard. A row with no remaining members is omitted. S1 may overlap For you and Buy again. S4 borrowing is evaluated per starting category. A different majority category does not prevent borrowing. ELECTRONICS and OTHER never borrow. Direct unplaced groups remain eligible independently of those restrictions.
+
+Selection rules are in [DEC-20261231-01](../decisions/2026-12-31/DEC-20261231-01-category-shelves.md).

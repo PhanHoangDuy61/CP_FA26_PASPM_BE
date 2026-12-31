@@ -195,7 +195,7 @@
         "tags": [
           "F09 Public Storefront"
         ],
-        "summary": "List up to six public category shelves",
+        "summary": "List up to 3 public category shelves",
         "operationId": "storefrontCategoryShelves",
         "parameters": [
           {
@@ -12321,8 +12321,14 @@
           "name": {
             "type": "string"
           },
-          "title": {
-            "type": "string"
+          "type": {
+            "type": "string",
+            "enum": [
+              "CATEGORY",
+              "MORE_IN",
+              "MORE_FROM_STORE",
+              "CART"
+            ]
           },
           "products": {
             "type": "array",

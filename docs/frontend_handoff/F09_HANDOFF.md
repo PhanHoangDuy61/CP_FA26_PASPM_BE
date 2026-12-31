@@ -116,3 +116,9 @@ F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalis
 Use the five GET routes in [F09](../api/F09_STOREFRONT_API.md#automatic-shelves-dec-20261231-01). Treat every shelf as optional. Render S1 after Buy again and before the full list. View all selects the existing category filter and moves focus to the catalogue. From detail use a Store link with categoryId and preserve browser Back.
 
 Use the existing FBT and cross-sell selectors. If either has output, keep detail combos before S2. Otherwise render optional S4, then S2, then combos. In cart keep checkout first and render S3 after existing suggestions or S4. Use “You May Also Like” for S4 on detail and “You May Also Need” in cart. Pass displayed S4 IDs as exclude to allow refilling. Skip S4 on home failure. Keep old cart rows on refresh, removing in-cart products immediately. Isolate failures, use ordinary product navigation and Add, and never supply a placement or emit a recommendation event.
+
+### Shelf review amendments
+
+S1 contains at most three shelves. Map `type` to text in one client helper. CATEGORY shows the category name, MORE_IN shows “More in <name>”, MORE_FROM_STORE shows “More from this store”, and CART shows “More like what's in your cart”. Use `name` for S1 filtering and `categoryId` for the detail link. No title is supplied. Keep a delayed S1 response until inserting it will not displace the catalogue. Never scroll back after the shopper moves.
+
+Exclude detail combo products from S2 and S4, keeping combos separate from the mined guard. S1 can repeat products already shown in For you or Buy again. Keep keyboard focus on failed Add and return it to the same row heading on success. Use transparent cart rows under checkout. The two selector tests consume the same shelf-layouts.json fixture. Keep its Git blob identical in both repositories.
