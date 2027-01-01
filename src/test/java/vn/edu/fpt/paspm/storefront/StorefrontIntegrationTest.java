@@ -717,6 +717,24 @@ class StorefrontIntegrationTest {
                 .andExpect(jsonPath("$[0].products[0].productId").value(b.get(2)));
     }
 
+    @Test void coldHomeCountsDistinctTimelyProductsAndProtectsTheMinimum() throws Exception {
+        int store = store("Timely", true);
+        shelfProducts(store, shelfCategory(store, "Alpha"), 7);
+        var small = shelfProducts(store, shelfCategory(store, "Beta"), 4);
+        var large = shelfProducts(store, shelfCategory(store, "Zulu"), 5);
+        var today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        for (int id : List.of(small.get(0), large.get(0))) {
+            jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", id);
+            jdbc.update("UPDATE inventory_batch SET expiry_date=?, push_day=? WHERE product_id=?", today.plusDays(2), today, id);
+        }
+        var rows = shelves("/api/storefront/" + slug(store) + "/category-shelves");
+        assertEquals(List.of("Zulu", "Beta", "Alpha"), List.of(
+                rows.at("/0/name").asText(), rows.at("/1/name").asText(), rows.at("/2/name").asText()));
+        assertEquals(4, rows.at("/0/products").size());
+        assertFalse(rows.at("/0/products").findValuesAsText("productId").contains(large.get(0).toString()));
+        assertTrue(rows.at("/1/products").findValuesAsText("productId").contains(small.get(0).toString()));
+    }
+
     @Test void coldShelvesUsePushDaySeasonThenNewestAndDominantTitle() throws Exception {
         int store = store("Cold start", true);
         var ids = shelfProducts(store, shelfCategory(store,"Fruit"),5);

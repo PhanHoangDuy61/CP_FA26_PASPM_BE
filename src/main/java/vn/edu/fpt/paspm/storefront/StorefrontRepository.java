@@ -171,6 +171,11 @@ public class StorefrontRepository {
                 Integer.class, store);
     }
 
+    List<Integer> timelyProducts(int store, LocalDate today) {
+        return jdbc.queryForList("SELECT p.product_id FROM product p WHERE p.store_id=? AND (("
+                + PUSH + ") OR (" + SEASON + "))", Integer.class, store, today, today, today, today);
+    }
+
     List<ProductRow> shelfProducts(int store, LocalDate coldDate) {
         String query = PRODUCT_SELECT + """
                 WHERE p.store_id=? AND p.status='ACTIVE' AND p.deleted_at IS NULL AND c.status='ACTIVE'

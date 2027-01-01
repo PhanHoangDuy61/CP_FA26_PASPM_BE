@@ -29,7 +29,7 @@ GROUPS = {
               "TransactionImportCorrectnessMySqlIntegrationTest", "TransactionRawEvidenceMigrationMySqlTest",
               "TransactionExcelImportMySqlIntegrationTest", "CategoryShelvesMySqlTest",
               "RetailCatalogUtilityMySqlIntegrationTest", "MiningMigrationMySqlTest", "MiningRequestListSortMemoryMySqlTest", "StoreMigrationV27MySqlTest",
-              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CatalogMySqlIntegrationTest", "DemoGrocerySeedMySqlTest", "DemoElectronicsSeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "StockZoneV46MySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "PersonalisationMySqlIntegrationTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
+              "ProductSoftDeleteV28MySqlTest", "JpaPilotMigrationMySqlTest", "CatalogMySqlIntegrationTest", "DemoGrocerySeedMySqlTest", "DemoElectronicsSeedMySqlTest", "DemoBeautySeedMySqlTest", "CampaignSourceRunV35MySqlTest", "LayoutCampaignMySqlTest", "LayoutCapacityPolicyMySqlTest", "StockZoneV46MySqlTest", "CartMySqlIntegrationTest", "CheckoutV40UpgradeMySqlTest", "PersonalisationMySqlIntegrationTest", "StorefrontInteractionMigrationMySqlTest", "CampaignRevenueMySqlTest", "CampaignDashboardMySqlTest"],
 }
 
 if __name__ == "__main__":
