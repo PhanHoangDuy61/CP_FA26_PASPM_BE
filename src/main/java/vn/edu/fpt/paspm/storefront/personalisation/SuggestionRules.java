@@ -14,16 +14,31 @@ public final class SuggestionRules {
         boolean from(int id) { return anchor == 0 ? ids.contains(id) : anchor == id; }
         boolean evidence() { return baskets >= 5 && ("HYBRID".equals(label) || "BEHAVIOR".equals(label)); }
     }
-    public record Pick(int id, int level, String reason) {}
+    public enum ReasonType { BOUGHT_TOGETHER, STORE_PICK, SAME_CATEGORY, BOUGHT_BEFORE }
+    /** Why a product is suggested. The client writes its own sentence from these facts; {@link #text} is the English one. */
+    public record Reason(ReasonType type, String name, String category, Integer count) {
+        String text() {
+            return switch (type) {
+                case BOUGHT_TOGETHER -> "Bought together with " + name + another();
+                case STORE_PICK -> "Picked by the store to go with " + name + another();
+                case SAME_CATEGORY -> "Also in " + name;
+                case BOUGHT_BEFORE -> "Bought " + count + (count == 1 ? " time" : " times");
+            };
+        }
+        private String another() { return category == null ? "" : ", another " + category + " product"; }
+    }
+    public record Pick(int id, int level, Reason why) {
+        public String reason() { return why.text(); }
+    }
     public record Result(List<Pick> forYou, List<Pick> buyAgain) {}
 
     private enum Kind { CART, VIEWED, BOUGHT }
     private record Start(Item item, Kind kind, int order) {}
     private record Option(Start start, Group group, Item reference, Item target, int interest) {
         Pick pick(int level) {
-            String reason = group.evidence() ? "Bought together with " : "Picked by the store to go with ";
-            return new Pick(target.id(), level, reason + reference.name()
-                    + (level == 2 ? ", another " + reference.categoryName() + " product" : ""));
+            return new Pick(target.id(), level, new Reason(
+                    group.evidence() ? ReasonType.BOUGHT_TOGETHER : ReasonType.STORE_PICK,
+                    reference.name(), level == 2 ? reference.categoryName() : null, null));
         }
     }
 
@@ -96,14 +111,14 @@ public final class SuggestionRules {
             }
             targets.values().stream().filter(i -> categories.contains(i.category) && !bought.contains(i.id))
                     .filter(i -> !chosen.containsKey(i.id)).sorted(CATEGORY).limit(4 - chosen.size())
-                    .forEach(i -> chosen.put(i.id, new Pick(i.id, 3, "Also in " + i.categoryName)));
+                    .forEach(i -> chosen.put(i.id, new Pick(i.id, 3, new Reason(ReasonType.SAME_CATEGORY, i.categoryName, null, null))));
         }
         // Stable sorting preserves the newest purchase first for equal order counts.
         List<Pick> repeat = purchases.stream()
                 .filter(p -> items.containsKey(p.id) && items.get(p.id).sellable && !cart.contains(p.id)
                         && !chosen.containsKey(p.id))
                 .sorted(comparingInt(Purchase::times).reversed()).limit(8)
-                .map(p -> new Pick(p.id, 0, "Bought " + p.times + (p.times == 1 ? " time" : " times"))).toList();
+                .map(p -> new Pick(p.id, 0, new Reason(ReasonType.BOUGHT_BEFORE, null, null, p.times))).toList();
         return new Result(List.copyOf(chosen.values()), repeat);
     }
 

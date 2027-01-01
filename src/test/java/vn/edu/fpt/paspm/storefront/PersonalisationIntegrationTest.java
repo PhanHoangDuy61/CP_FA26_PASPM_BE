@@ -195,12 +195,18 @@ class PersonalisationIntegrationTest {
         jdbc.update("UPDATE campaign SET personalisation_enabled=FALSE,buy_again_enabled=FALSE WHERE store_id=?",store);
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.forYou.length()").value(1))
-                .andExpect(jsonPath("$.forYou[0].reason").value("Picked by the store to go with Coffee"));
+                .andExpect(jsonPath("$.forYou[0].reason").value("Picked by the store to go with Coffee"))
+                .andExpect(jsonPath("$.forYou[0].reasonType").value("STORE_PICK"))
+                .andExpect(jsonPath("$.forYou[0].reasonName").value("Coffee"));
         jdbc.update("INSERT INTO recommendation_analysis(store_id,recommendation_id,group_hash,label,metrics,summary) VALUES (?,?,?,'HYBRID',?,'[]')",
                 store,rec,"c".repeat(64),"{\"supportCount\":5}");
         mvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.forYou[0].product.productId").value(y))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Bought together with Coffee"))
+                .andExpect(jsonPath("$.forYou[0].reasonType").value("BOUGHT_TOGETHER"))
+                .andExpect(jsonPath("$.forYou[0].reasonName").value("Coffee"))
+                .andExpect(jsonPath("$.forYou[0].reasonCategory").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.forYou[0].reasonCount").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.forYou[0].product.costPrice").doesNotExist());
         String key = json.readTree(mvc.perform(post(path).contentType("application/json").content(body))
                 .andReturn().getResponse().getContentAsString()).at("/forYou/0/interactionKey").asText();
@@ -239,7 +245,10 @@ class PersonalisationIntegrationTest {
         mvc.perform(post(path).contentType("application/json").content(related))
                 .andExpect(jsonPath("$.forYou[0].level").value(2))
                 .andExpect(jsonPath("$.forYou[0].reason").value("Bought together with Coffee, another Coffee product"))
-                .andExpect(jsonPath("$.forYou[1].level").value(3));
+                .andExpect(jsonPath("$.forYou[0].reasonCategory").value("Coffee"))
+                .andExpect(jsonPath("$.forYou[1].level").value(3))
+                .andExpect(jsonPath("$.forYou[1].reasonType").value("SAME_CATEGORY"))
+                .andExpect(jsonPath("$.forYou[1].reasonName").value("Coffee"));
         int shopper = user("END_CUSTOMER",null);
         String bearer = "Bearer " + auth.token(users.findById(shopper)).accessToken();
         String base = "/api/storefront/" + slug(store);
@@ -342,7 +351,10 @@ class PersonalisationIntegrationTest {
         String body="{\"viewedProductIds\":[]}";
         String bearer="Bearer "+auth.token(users.findById(customer)).accessToken();
         mvc.perform(post(path).header("Authorization",bearer).contentType("application/json").content(body))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.buyAgain[0].reason").value("Bought 2 times"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.buyAgain[0].reason").value("Bought 2 times"))
+                .andExpect(jsonPath("$.buyAgain[0].reasonType").value("BOUGHT_BEFORE"))
+                .andExpect(jsonPath("$.buyAgain[0].reasonCount").value(2))
+                .andExpect(jsonPath("$.buyAgain[0].reasonName").doesNotHaveJsonPath());
         mvc.perform(post(path).header("Authorization","Bearer "+auth.token(users.findById(other)).accessToken())
                 .contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.buyAgain").isEmpty());
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
