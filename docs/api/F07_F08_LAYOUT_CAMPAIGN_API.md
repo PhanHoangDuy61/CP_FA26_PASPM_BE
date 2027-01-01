@@ -368,3 +368,7 @@ Rollback applies the eligible selected layout's previously frozen promotion valu
 ## Automatic suggestions · 30 December 2026
 
 F07/F08 no longer expose campaign switches or PUT /api/campaigns/{id}/personalisation (404). Both V47 columns are true on creation. F09 offers both sections and accepts their signed events whenever the selected layout is READY on an ACTIVE campaign, regardless of flags or industry. Q6, Q7, ranking, limits, the ELECTRONICS and OTHER level 2 exclusion and history isolation remain in force. This amends DEC-20261229-01.
+
+## Retail display contracts (2026-12-30)
+
+SC-03 / SC-08. Below-cost approval warnings identify the product or bundle by name. Weighted Utility Score sums distinct product utilities in the shared snapshot and measures priority, not money.

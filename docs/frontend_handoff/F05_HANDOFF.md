@@ -121,3 +121,7 @@ Java long IDs/divisor and decimal utility values are JSON numbers. Preserve prec
 ## 2026-11-19 — whole-đồng SPMF input (additive fields)
 
 `RequestView` and `RunView` gain `conversionMode` (`LOSSLESS` | `WHOLE_UNIT_HALF_UP`, nullable) and `roundingUnit` (`1` or `null`). When `conversionMode` is `WHOLE_UNIT_HALF_UP`, show "mining input rounded to 1 đồng" next to the request; `totalScaledUtility`, `minUtilSpmf` and pattern `utilitySpmf` are then whole đồng. Pattern `utility` and `effectiveMinUtility` are always đồng. Historical requests show `LOSSLESS`. A request that still overflows returns 400 whose message ends with `even after WHOLE_UNIT_HALF_UP rounding to 1 đồng`. Nothing was removed or renamed. See [F05 API](../api/F05_MINING_API.md) and [DEC-20261119-05](../decisions/2026-11-19/DEC-20261119-05-spmf-whole-dong-fallback.md).
+
+## Retail display contracts (2026-12-30)
+
+SC-07. Poll progress using requestElapsedMs for total time including queue, frozen at terminal stage entry. stageElapsedMs aliases elapsedMs (time since stage entry). Missing stage timestamps can produce null. All durations are milliseconds.

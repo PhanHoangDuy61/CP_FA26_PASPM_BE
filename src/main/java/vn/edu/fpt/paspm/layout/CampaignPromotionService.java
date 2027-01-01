@@ -116,7 +116,7 @@ public class CampaignPromotionService {
             List<ProductPrice> products = targetProducts(storeId, promotion);
             PromotionPricing.Price price = price(promotion, products);
             boolean belowCost = price.finalPrice().compareTo(totalCost(products)) < 0;
-            PromotionPricing.requireCostFloor(price.finalPrice(), totalCost(products),
+            PromotionPricing.requireCostFloor(targetName(promotion, products), price.finalPrice(), totalCost(products),
                     true, confirmBelowCost, promotion.allowBelowCost(), promotion.belowCostReason());
             repository.freeze(storeId, promotion, price.referencePrice(), totalCost(products),
                     price.finalPrice(), activatedAt, belowCost ? actorId : null);
@@ -188,7 +188,7 @@ public class CampaignPromotionService {
                 BigDecimal cost = totalCost(products);
                 if (price.finalPrice().compareTo(cost) < 0
                         && (!promotion.allowBelowCost() || blank(promotion.belowCostReason()))) {
-                    errors.add("Promotion " + promotion.id()
+                    errors.add("Promotion for " + targetName(promotion, products)
                             + " is below cost and requires Store Admin approval and a reason");
                 }
             } catch (ApiException exception) {
@@ -276,6 +276,12 @@ public class CampaignPromotionService {
                 throw new ApiException(409, "A promotion product is not sellable");
             }
         }
+    }
+
+    private static String targetName(PromotionRow promotion, List<ProductPrice> products) {
+        String names = products.stream().map(ProductPrice::name)
+                .collect(java.util.stream.Collectors.joining(", "));
+        return promotion.type() == PromotionType.BUNDLE ? "Bundle (" + names + ")" : names;
     }
 
     private boolean sellable(int storeId, List<ProductPrice> products) {

@@ -132,6 +132,16 @@ class AuthIntegrationTest {
   assertTrue(text.contains(purposeText)||html.contains(purposeText));
  }
 
+ @Test void validationDoesNotReflectInput() throws Exception {
+  mvc.perform(body(post("/api/auth/login"),Map.of("email","invalid","password","x".repeat(80))))
+    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+    .andExpect(jsonPath("$.fieldErrors[?(@.field == 'password')].message").isNotEmpty())
+    .andExpect(jsonPath("$.fieldErrors[?(@.field == 'email')].message").isNotEmpty())
+    .andExpect(result -> org.junit.jupiter.api.Assertions.assertFalse(
+        result.getResponse().getContentAsString().contains("x".repeat(80))));
+  mvc.perform(post("/api/auth/login").contentType("application/json").content("{"))
+    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors").doesNotExist());
+ }
  @Test void loginMeAndAnonymousAccess()throws Exception{
   User u=active("login@example.com","SYSTEM_ADMIN",null);
   var credentials=loginCredentials(u);

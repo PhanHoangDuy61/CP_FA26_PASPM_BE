@@ -39,12 +39,12 @@ final class PromotionPricing {
                 finalPrice.setScale(2, RoundingMode.HALF_UP));
     }
 
-    static void requireCostFloor(BigDecimal finalPrice, BigDecimal totalCost,
+    static void requireCostFloor(String target, BigDecimal finalPrice, BigDecimal totalCost,
             boolean storeAdmin, boolean confirmed, boolean allowBelowCost, String reason) {
         if (totalCost != null && finalPrice.compareTo(money(totalCost)) < 0
                 && (!storeAdmin || !confirmed || !allowBelowCost || reason == null || reason.isBlank())) {
             throw new ApiException(409,
-                    "Promotion price is below cost; Store Admin confirmation and a reason are required",
+                    "Promotion price for " + target + " is below cost; Store Admin confirmation and a reason are required",
                     "PROMOTION_BELOW_COST");
         }
     }

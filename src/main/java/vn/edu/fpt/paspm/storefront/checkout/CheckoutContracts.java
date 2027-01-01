@@ -50,7 +50,13 @@ public final class CheckoutContracts {
             BigDecimal discountAmount, BigDecimal lineTotal) {}
     public record QuoteView(long quoteId, long cartVersion, String currency, Instant quotedAt,
             Instant expiresAt, List<QuoteItem> items, BigDecimal subtotal,
-            BigDecimal savings, BigDecimal totalAmount) {}
+            BigDecimal savings, BigDecimal totalAmount) {
+        @com.fasterxml.jackson.annotation.JsonProperty("originalSubtotal")
+        @io.swagger.v3.oas.annotations.media.Schema(types = {"number", "null"}, accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+        public BigDecimal originalSubtotal() {
+            return subtotal == null || savings == null ? null : subtotal.add(savings);
+        }
+    }
     public record OrderItem(int productId, String name, int quantity, BigDecimal unitPrice,
             BigDecimal discountAmount, BigDecimal lineTotal) {}
     public record OrderSummary(long orderId, String fulfillmentStatus, String paymentStatus,
@@ -58,7 +64,13 @@ public final class CheckoutContracts {
     public record OrderView(long orderId, String fulfillmentStatus, String paymentStatus,
             String currency, BigDecimal subtotal, BigDecimal savings, BigDecimal totalAmount,
             BigDecimal paidAmount, Instant createdAt, Instant expiresAt, long version,
-            List<OrderItem> items, String paymentMethod) {}
+            List<OrderItem> items, String paymentMethod) {
+        @com.fasterxml.jackson.annotation.JsonProperty("originalSubtotal")
+        @io.swagger.v3.oas.annotations.media.Schema(types = {"number", "null"}, accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+        public BigDecimal originalSubtotal() {
+            return subtotal == null || savings == null ? null : subtotal.add(savings);
+        }
+    }
     public record PaymentAccountView(boolean configured, String bankCode, String accountNumber,
             String accountName, long version) {}
     public record PaymentView(long orderId, String paymentStatus, String attemptStatus,

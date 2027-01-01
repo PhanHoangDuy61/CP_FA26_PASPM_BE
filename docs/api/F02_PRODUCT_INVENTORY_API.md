@@ -225,3 +225,7 @@ Merged with F09 (branch `Khoi/merge/f09-storefront-be`). `ProductRequest` and `P
 ### Store category names
 
 POST /api/categories and PUT /api/categories/{id} return 409 CATEGORY_NAME_DUPLICATE for a conflicting name. Comparison ignores case and outer spaces. Inactive categories reserve their names too. An unchanged name is valid even on legacy duplicates. A Store write lock serializes competing writes. No migration renames existing categories.
+
+## F01 and F02 field validation (2026-12-30)
+
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.

@@ -579,6 +579,7 @@ class CartIntegrationTest {
                 .andExpect(jsonPath("$.items[0].discountAmount").value(4))
                 .andExpect(jsonPath("$.items[0].lineTotal").value(16))
                 .andExpect(jsonPath("$.savings").value(4))
+                .andExpect(jsonPath("$.originalSubtotal").value(20))
                 .andExpect(jsonPath("$.subtotal").value(16));
     }
 

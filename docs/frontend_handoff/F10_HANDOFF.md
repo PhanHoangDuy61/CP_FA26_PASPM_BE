@@ -61,6 +61,10 @@ Load the cart with GET, then use POST `/items`, PATCH or DELETE `/items/{itemId}
 5. Never drive the cart from local fixture inventory outside demo mode. Switch cart scope with Store slug and session; cancel or ignore old in-flight responses on navigation. Use a separate cart loading state and handle version 0 for a virtual cart.
 6. Treat cart prices as temporary estimates, not a reservation or checkout quote. Every bundle-add action creates a separate group; if a line is reduced/deleted, refetch and show the backend recalculated discount. Adding a missing component later as a normal item does not make an earlier partial group eligible retroactively.
 
+## Retail display contracts (2026-12-30)
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.
+
 ## Customer design A (DEC-20261231-02)
 
 Keep one cart per customer and Store. Preserve unavailable rows, unknown subtotal, savings, price notices and checkout blockers. Do not replace the cart while a mutation is pending. Match the current Store palette. Cart shelf items that disappear after Add return keyboard focus to their own row heading when it remains available.
@@ -68,3 +72,7 @@ Keep one cart per customer and Store. Preserve unavailable rows, unknown subtota
 ## Customer language (DEC-20270101-01)
 
 Keep the result of a cart change as a code and translate it when it is drawn. Never compare shown text. Names stay as the Store wrote them. A change of language keeps the cart, the open dialog and a pending update.
+
+## Combo price (DEC-20270101-02)
+
+The cart decides the price. `addBundle` adds one of each product with sellable stock. The combo offer applies only when every product of the layout revision was added in full; otherwise each unit has its own product promotion. The rules for the price shown before the cart are in the [F09 handoff](F09_HANDOFF.md#combo-price-dec-20270101-02).

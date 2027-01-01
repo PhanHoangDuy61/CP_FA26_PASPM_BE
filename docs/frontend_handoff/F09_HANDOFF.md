@@ -148,3 +148,7 @@ The full list keeps 12 products per page. Wide screens show page numbers with `a
 Write the reason of a suggestion from `reasonType`, `reasonName`, `reasonCategory` and `reasonCount`. Use `reason` only when the type is missing or unknown. Titles of shelves come from `type` and `name`, those of zones and highlights from their keys.
 
 Translate industries by their code and known units without looking at upper or lower case. Never translate the names and descriptions of Stores, products, categories and combos. A change of language must not load a page again, send a request, clear filters or move the scroll position and the focus.
+
+## Combo price (DEC-20270101-02)
+
+The price of a combo equals what the cart adds for one combo put into an empty cart. Use `promotion.promotionalPrice` only when every product shown is `AVAILABLE` and the sum of their `sellingPrice` equals `promotion.referencePrice`. Without an offer, or when some products are sold out, add `product.promotion.promotionalPrice ?? sellingPrice` of the products that are `AVAILABLE`, and label an incomplete combo “Price of available products”. When none is available, show “Combo out of stock” and no total. When an offer exists, everything shown is available and the two sums differ, show “See the price in your cart”: a product may be missing from the answer, so the offer is not certain.

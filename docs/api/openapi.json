@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PASPM Backend API",
+    "description": "HTTP 400 DTO validation returns error, code VALIDATION_ERROR and fieldErrors [{field, message}]. Malformed JSON returns error only.",
     "version": "0.1.0"
   },
   "servers": [
@@ -11236,7 +11237,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -11246,7 +11248,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
             }
           }
         ],
@@ -11728,7 +11732,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -11738,7 +11743,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
             }
           }
         ],
@@ -11917,7 +11924,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -11927,7 +11935,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
             }
           }
         ],
@@ -11984,7 +11994,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -11994,7 +12005,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
             }
           },
           {
@@ -13111,6 +13124,13 @@
           },
           "savings": {
             "type": "number"
+          },
+          "originalSubtotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "readOnly": true
           }
         }
       },
@@ -17696,6 +17716,20 @@
           },
           "comparisonStatus": {
             "type": "string"
+          },
+          "stageElapsedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requestElapsedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -19403,6 +19437,13 @@
           },
           "totalAmount": {
             "type": "number"
+          },
+          "originalSubtotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "readOnly": true
           }
         }
       },
@@ -19576,6 +19617,13 @@
               "PAY_AT_PICKUP",
               "SEPAY_TRANSFER"
             ]
+          },
+          "originalSubtotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "readOnly": true
           }
         }
       },

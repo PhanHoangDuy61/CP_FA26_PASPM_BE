@@ -201,3 +201,11 @@ Suggestions use the authenticated customer's orders in the selected Store, COMPL
 ### Confirming an order
 
 POST /api/storefront/{storeSlug}/checkout/orders consumes the quoted cart for PAY_AT_PICKUP and SEPAY_TRANSFER at order creation, before settlement. A successful transaction removes all lines and combo groups and advances the cart version once. An error rolls back the entire operation. A matching idempotent retry returns the original order even after new cart edits. Cancellation and expiry do not restore lines. See [DEC-20261229-02](../decisions/2026-12-29/DEC-20261229-02-consume-quoted-cart.md).
+
+## Retail display contracts (2026-12-30)
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
+## F12 pagination (2026-12-30)
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.

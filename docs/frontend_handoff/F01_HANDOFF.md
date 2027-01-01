@@ -133,6 +133,10 @@ Frontend notes:
   - On 409 `STORE_INACTIVE` (mining, schedules, user assignment), say "reactivate the Store first".
 - **Pickers.** The existing pickers (mining, account creation) need no change: the list now returns ACTIVE Stores by default.
 
+## F01 and F02 field validation (2026-12-30)
+
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.
+
 ## Customer language (DEC-20270101-01)
 
 Sign-in, register, activate and forgot password are in the language saved in the browser, for staff too. After a member of staff signs in, every page is English. The choice stays after sign-in and sign-out and is never sent to the server.

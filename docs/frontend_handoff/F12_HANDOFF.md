@@ -128,6 +128,14 @@ END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for 
 
 POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.
 
+## Retail display contracts (2026-12-30)
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
+## F12 pagination (2026-12-30)
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
 ## Customer design A (DEC-20261231-02)
 
 At 900 px and above, display contact and payment beside the item list. On narrow screens stack the form and items. Keep the total and confirmation controls reachable while scrolling. Preserve quote renewal, contact validation, uncertain retry, pickup and transfer behavior.
@@ -141,3 +149,9 @@ Show the order status in the list as a coloured label that always contains its t
 ## Customer language (DEC-20270101-01)
 
 Translate payment methods, fulfillment, payment and attempt statuses by their codes. Amounts, transfer content, references, bank data and customer notes are never translated. A change of language keeps the quote, the typed contact, the idempotency key and a running payment check. `fieldErrors` are English: on a Vietnamese page use the client's own text for that field.
+
+## Field errors and orders from a notification (DEC-20270101-02)
+
+`POST …/checkout/orders` has two answers for single fields with HTTP 400. The pickup contact returns `{error, fieldErrors: {"email": "…"}}`. DTO validation returns `{error, code: "VALIDATION_ERROR", fieldErrors: [{field, message}]}`. Read both. Write a message beside its field, and the general message when no field of the form is named.
+
+An order opened from a notification reads its payment before it offers anything. This mark belongs to that one history entry: an order chosen in the list is an ordinary one, and Back returns to the order of the notification. A notification of the order that is already open reads it again.
