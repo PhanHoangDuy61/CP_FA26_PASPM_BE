@@ -152,3 +152,7 @@ Translate industries by their code and known units without looking at upper or l
 ## Combo price (DEC-20270101-02)
 
 The price of a combo equals what the cart adds for one combo put into an empty cart. Use `promotion.promotionalPrice` only when every product shown is `AVAILABLE` and the sum of their `sellingPrice` equals `promotion.referencePrice`. Without an offer, or when some products are sold out, add `product.promotion.promotionalPrice ?? sellingPrice` of the products that are `AVAILABLE`, and label an incomplete combo “Price of available products”. When none is available, show “Combo out of stock” and no total. When an offer exists, everything shown is available and the two sums differ, show “See the price in your cart”: a product may be missing from the answer, so the offer is not certain.
+
+## Cold home · DEC-20270102-01
+
+Render Enjoy soon, In season, S1, New arrivals, All products. Keep S1 between Buy again and the catalogue for active campaigns. Use the existing loading boundary for shelves and catalogue. Keep the server's S1 selection, including deliberate repeats for small categories. Use On sale for promotions. Refresh combo pricing at the earliest displayed bundle or product offer end.
