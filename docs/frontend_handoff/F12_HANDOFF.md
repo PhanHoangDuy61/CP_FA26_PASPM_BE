@@ -133,3 +133,5 @@ POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns
 At 900 px and above, display contact and payment beside the item list. On narrow screens stack the form and items. Keep the total and confirmation controls reachable while scrolling. Preserve quote renewal, contact validation, uncertain retry, pickup and transfer behavior.
 
 Wide screens show history next to the requested order or the first order on the selected page. Phones use list and detail screens. Each detail comes from the existing owner-only detail request. Only CONFIRMED, PREPARING, READY and COMPLETED show fulfillment progress. Keep payment, expiry, pickup, cancellation and refresh checks independent of the visual progress line.
+
+On wide screens keep the heading “My orders” and preserve the current list and its scroll position when selecting a detail. The order link retains its shareable address and native modified-click behavior. Use browser history for ordinary selections and move focus to the new detail heading. Ignore superseded responses. Keep “All orders” on the phone detail screen.
