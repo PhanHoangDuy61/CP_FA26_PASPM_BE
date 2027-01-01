@@ -69,8 +69,8 @@ public class CustomerCheckoutController {
     @GetMapping("/orders")
     @Operation(operationId = "listCustomerOrders", summary = "List the authenticated customer's Store orders")
     public List<OrderSummary> orders(@AuthenticationPrincipal Jwt jwt, @PathVariable String storeSlug,
-            @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "0"))
-            @RequestParam(defaultValue = "0") int page, @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "1", maximum = "100"))
+            @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int32", defaultValue = "0", minimum = "0"))
+            @RequestParam(defaultValue = "0") int page, @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int32", defaultValue = "20", minimum = "1", maximum = "100"))
             @RequestParam(defaultValue = "20") int pageSize) {
         return checkout.customerOrders(storeSlug, customerId(jwt), page, pageSize);
     }
