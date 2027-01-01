@@ -19,7 +19,7 @@ Mẫu một dòng cho khách hàng (dữ liệu minh họa)
 {"notificationId":101,"type":"ORDER_PAYMENT_SUCCEEDED","title":"Payment successful","message":"We received your payment for order #3.","entityType":"ORDER","entityId":3,"storeId":2,"storeSlug":"bach-hoa","isRead":false,"createdAt":"2026-12-25T07:16:00Z"}
 ```
 
-ID là số nguyên dương. entityId và storeId có thể null khi không có bản ghi đích hoặc phạm vi toàn hệ thống. Bổ sung storeSlug nullable vì F12 của Customer định tuyến bằng slug. Đọc slug hiện hành khi trả dữ liệu. createdAt là thời điểm UTC, FE hiển thị theo múi giờ người dùng. title và message là văn bản thuần bằng tiếng Anh cho cả thông báo mới và lịch sử. FE hiển thị nguyên văn. Tên sản phẩm được giữ theo dữ liệu cửa hàng. Không dùng message để suy ra ID, trạng thái hay quyền.
+ID là số nguyên dương. entityId và storeId có thể null khi không có bản ghi đích hoặc phạm vi toàn hệ thống. Bổ sung storeSlug nullable vì F12 của Customer định tuyến bằng slug. Đọc slug hiện hành khi trả dữ liệu. createdAt là thời điểm UTC, FE hiển thị theo múi giờ người dùng. title và message là văn bản thuần bằng tiếng Anh cho cả thông báo mới và lịch sử. FE hiển thị nguyên văn, trừ trang khách hàng bằng tiếng Việt (mục 6). Tên sản phẩm được giữ theo dữ liệu cửa hàng. Không dùng message để suy ra ID, trạng thái hay quyền.
 
 Lỗi theo mẫu `{"error":"Notification not found","code":"NOTIFICATION_NOT_FOUND"}`. 400 tham số sai, 401 chưa đăng nhập hoặc phiên hết hạn, 403 vai trò hoặc Store bị chặn, 404 tin không tồn tại hoặc ngoài phạm vi. Không tiết lộ chủ sở hữu. Đích đã bị xóa hoặc mất quyền thì quay về danh sách phù hợp.
 
@@ -70,3 +70,10 @@ S = SYSTEM_ADMIN, M = MERCHANDISER, A = STORE_ADMIN, C = END_CUSTOMER. M và A c
 - Test bốn role, hai Store, hai Customer. ID khác chủ trả 404. Đọc tất cả không thay đổi người khác. Kiểm tra mất quyền, phân trang và tin đến trong lúc đánh dấu đọc.
 - Test retry, hai request đồng thời, webhook lặp, lỗi rollback, timeout mining, lô hết hạn hoặc hết hàng và campaign kích hoạt lại. Kiểm tra số tin theo từng người nhận và đúng một lần trừ tồn, tạo sale ở mỗi phương thức.
 - Cảnh báo hạn dùng quét sau khi khởi động một phút, sau đó mỗi 30 phút. Mỗi người nhận có tối đa một tin cho cùng lô và ngày hết hạn.
+
+## 6. Ngôn ngữ và phiên trên trang khách hàng (DEC-20270101-02)
+
+- Trên trang khách, mọi chữ của chuông và bảng theo nút EN | VI, kể cả giờ tương đối và ngày. Trang nhân viên luôn là tiếng Anh. API không đổi.
+- Với tiếng Việt, FE viết `title` và `message` từ `type` và số đơn (`entityId`) cho ORDER_CREATED, ORDER_PREPARING, ORDER_READY, ORDER_COMPLETED, ORDER_CANCELLED, PAYMENT_REQUIRED và ORDER_PAYMENT_SUCCEEDED. Với tiếng Anh, type lạ hoặc không có số đơn, hiện nguyên văn chữ của server.
+- Lần đọc nền (mỗi 30 giây và khi quay lại tab) không được dùng lượt làm mới phiên. Server chỉ cho 30 lượt trong 15 phút. Gặp 401 thì bỏ qua lần đọc đó. Dừng hẳn khi khách đăng xuất.
+- Chuông trên trang khách cao và rộng 44 px. Bảng nằm trọn trong màn hình ở 320 px.

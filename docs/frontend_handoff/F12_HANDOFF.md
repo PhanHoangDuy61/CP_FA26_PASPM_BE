@@ -149,3 +149,9 @@ Show the order status in the list as a coloured label that always contains its t
 ## Customer language (DEC-20270101-01)
 
 Translate payment methods, fulfillment, payment and attempt statuses by their codes. Amounts, transfer content, references, bank data and customer notes are never translated. A change of language keeps the quote, the typed contact, the idempotency key and a running payment check. `fieldErrors` are English: on a Vietnamese page use the client's own text for that field.
+
+## Field errors and orders from a notification (DEC-20270101-02)
+
+`POST …/checkout/orders` has two answers for single fields with HTTP 400. The pickup contact returns `{error, fieldErrors: {"email": "…"}}`. DTO validation returns `{error, code: "VALIDATION_ERROR", fieldErrors: [{field, message}]}`. Read both. Write a message beside its field, and the general message when no field of the form is named.
+
+An order opened from a notification reads its payment before it offers anything. This mark belongs to that one history entry: an order chosen in the list is an ordinary one, and Back returns to the order of the notification. A notification of the order that is already open reads it again.

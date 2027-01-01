@@ -72,3 +72,7 @@ Keep one cart per customer and Store. Preserve unavailable rows, unknown subtota
 ## Customer language (DEC-20270101-01)
 
 Keep the result of a cart change as a code and translate it when it is drawn. Never compare shown text. Names stay as the Store wrote them. A change of language keeps the cart, the open dialog and a pending update.
+
+## Combo price (DEC-20270101-02)
+
+The cart decides the price. `addBundle` adds one of each product with sellable stock. The combo offer applies only when every product of the layout revision was added in full; otherwise each unit has its own product promotion. The rules for the price shown before the cart are in the [F09 handoff](F09_HANDOFF.md#combo-price-dec-20270101-02).
