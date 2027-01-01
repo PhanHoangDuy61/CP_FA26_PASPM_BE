@@ -399,4 +399,43 @@ class PersonalisationIntegrationTest {
         assertEquals(10,api.at("/components/schemas/SuggestionRequest/properties/viewedProductIds/maxItems").asInt());
         assertTrue(api.at("/components/schemas/Request/properties").has("frequency"));
     }
+
+    @Test void onlyFirstFourVisibleRelatedCombosExcludeShelfMembers() throws Exception {
+        int store = store("Grocery", true), actor = user("MERCHANDISER", store), snap = snapshot(store, actor);
+        int start = product(store, "Coffee", false, "ACTIVE", null, null);
+        batch(start, 20, "ACTIVE", null);
+        var ids = new java.util.ArrayList<Integer>();
+        for (int n = 1; n <= 5; n++) {
+            int id = product(store, "Extra " + n, false, "ACTIVE", null, null);
+            batch(id, 20, "ACTIVE", null);
+            ids.add(id);
+        }
+        jdbc.update("INSERT INTO category(store_id,name,status) VALUES (?, 'Coffee','ACTIVE')", store);
+        jdbc.update("UPDATE product SET category_id=(SELECT category_id FROM category WHERE store_id=?) WHERE store_id=?", store, store);
+        long layout = activeLayout(store, snap, actor, start, ids.get(0));
+        var blocks = new java.util.ArrayList<java.util.Map<String,Object>>();
+        for (int i = 0; i < ids.size(); i++) {
+            for (int id : List.of(start, ids.get(i))) {
+                jdbc.update("""
+                        INSERT INTO layout_placement(store_id,layout_id,utility_snapshot_id,product_id,zone,block_no,position)
+                        VALUES (?,?,?,?,'BUNDLE',?,?)
+                        """, store, layout, snap, id, i + 1, blocks.size() + 1);
+                blocks.add(java.util.Map.of("zone", "BUNDLE", "blockNo", i + 1, "productId", id));
+            }
+        }
+        jdbc.update("UPDATE storefront_layout_revision SET placements_json=? WHERE layout_id=?", json.writeValueAsString(blocks), layout);
+        long run = miningRun(store, snap, "COMPLETED");
+        long rec = recommendation(store, snap, actor, "BUNDLE", List.of(start, ids.get(3), ids.get(4)), true);
+        jdbc.update("INSERT INTO high_utility_pattern(store_id,run_id,canonical_key,canonical_hash,utility,utility_spmf,pattern_size) VALUES (?,?,'abc',?,10,10,3)",
+                store, run, "a".repeat(64));
+        jdbc.update("INSERT INTO recommendation_source(store_id,recommendation_id,run_id,pattern_id,provenance) SELECT store_id,?,run_id,pattern_id,'{}' FROM high_utility_pattern WHERE run_id=?", rec, run);
+        jdbc.update("UPDATE campaign SET source_mining_run_id=?,published_at=CURRENT_TIMESTAMP WHERE store_id=?", run, store);
+        String base = "/api/storefront/" + slug(store) + "/products/" + start;
+        mvc.perform(get(base + "/category-shelf")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].products.length()").value(1))
+                .andExpect(jsonPath("$[0].products[0].productId").value(ids.get(4)));
+        mvc.perform(get(base + "/related-products")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].productId").value(ids.get(4)));
+    }
 }

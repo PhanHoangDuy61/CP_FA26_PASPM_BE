@@ -146,4 +146,11 @@ class SuggestionRulesTest {
         for (int i=7; i<=20; i++) add(i, 1, true, 1);
         assertEquals(List.of(3), fallback(items,List.of(direct),all,List.of(1),List.of(),true));
     }
+
+    @Test void fallbackBorrowsAtExactlyHalf() {
+        for (int i = 1; i <= 10; i++) add(i, 1, true, 1);
+        for (int i = 11; i <= 20; i++) add(i, 2, true, 1);
+        var source = new Group(List.of(2, 11), 2, "BEHAVIOR", 5, 1);
+        assertEquals(List.of(11), fallback(items, List.of(), List.of(source), List.of(1), List.of(), true));
+    }
 }

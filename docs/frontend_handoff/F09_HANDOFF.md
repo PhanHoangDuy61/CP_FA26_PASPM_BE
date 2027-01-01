@@ -122,3 +122,13 @@ Use the existing FBT and cross-sell selectors. If either has output, keep detail
 S1 contains at most three shelves. Map `type` to text in one client helper. CATEGORY shows the category name, MORE_IN shows “More in <name>”, MORE_FROM_STORE shows “More from this store”, and CART shows “More like what's in your cart”. Use `name` for S1 filtering and `categoryId` for the detail link. No title is supplied. Keep a delayed S1 response until inserting it will not displace the catalogue. Never scroll back after the shopper moves.
 
 Exclude detail combo products from S2 and S4, keeping combos separate from the mined guard. S1 can repeat products already shown in For you or Buy again. Keep keyboard focus on failed Add and return it to the same row heading on success. Use transparent cart rows under checkout. The two selector tests consume the same shelf-layouts.json fixture. Keep its Git blob identical in both repositories.
+
+## Customer design A (DEC-20261231-02)
+
+Read the Store industry, icon, banner and existing catalog counts. Omit unknown counts. The directory keeps search and filters. The home introduction contains the category options. Preserve the existing order, eligibility, shelfTitle mapping and limit of three category shelves. Short rows have horizontal cards. A missing image uses the industry icon. Show the entire image. After Add, prefer the original button while it exists, then the row heading.
+
+Product images have maximum widths of 440 px, 560 px for electronics and 380 px for fashion. Stack below 900 px. Render description lines as escaped text, paragraph breaks and lists. Leave the details box when the description is absent. Never change the recommendation source or tracking to fit the layout.
+
+For Direction A, cap product card picture height at 300 px, or 220 px on phones. Keep the entire image visible. Use the same industry-tinted combo card on Store home and product detail, with two columns on desktop and one on phones. The Store name is already in context. Omit the promotional introduction and shopping benefit panels. Preserve product links, stock messages, server prices, both combo actions, feedback and interaction sources.
+
+While the Store home loads, reserve the space of the introduction and the category chips so the content below does not move. Do not show a guessed Store name. If the Stores cannot be loaded, show one small state with the message and “Try again”. If the Store does not exist, show “Store not found” with a link to all stores.
