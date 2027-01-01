@@ -1,6 +1,6 @@
 # DEC-20270101-01 — Two languages on the customer pages
 
-Requested by the Product Owner on 1 January 2027. It amends the English-only rule and the exclusion of a language switch in DEC-20261231-02. The Vietnamese wording waits for the Product Owner's review.
+Requested by the Product Owner on 1 January 2027. It amends the English-only rule and the exclusion of a language switch in DEC-20261231-02. The Product Owner accepted the wording on the same day, with two changed sentences.
 
 - Customer pages are in English or Vietnamese. The first visit is English, whatever the browser language is.
 - The choice is saved in the browser for guests and customers. It survives sign-in and sign-out and follows in other open tabs. It is not part of the account, the address or any request.
