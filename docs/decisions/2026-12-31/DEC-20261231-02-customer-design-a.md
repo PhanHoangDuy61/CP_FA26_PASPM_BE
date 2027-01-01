@@ -18,3 +18,10 @@ Keep the Store selector and directory. Use category chips inside the introductio
 Use a centered product purchase block above full-width details. Interpret blank lines and bullet prefixes as text structure. Render all content as plain text. Checkout is pickup only. A wide review separates contact and payment from items. Keep order totals and actions accessible. Show order history beside details on wide screens. Only CONFIRMED, PREPARING, READY and COMPLETED have a progress line. Payment and pickup information continue to come from the existing contracts.
 
 No new endpoint, field, migration, staff control or change to commercial rules. Do not copy sample values, introduce placeholder claims or change the account during checkout.
+
+## Addition of 1 January 2027
+
+Approved by the Product Owner after the Round 2 review.
+
+- The new look of the shared sign-in page is accepted for staff as well as customers. Staff screens after sign-in keep their current look.
+- The price shown for a combo that contains a sold-out product stays as it is. It is handled in a separate task and is not part of this design.

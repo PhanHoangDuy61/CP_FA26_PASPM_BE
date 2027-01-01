@@ -130,3 +130,5 @@ Read the Store industry, icon, banner and existing catalog counts. Omit unknown 
 Product images have maximum widths of 440 px, 560 px for electronics and 380 px for fashion. Stack below 900 px. Render description lines as escaped text, paragraph breaks and lists. Leave the details box when the description is absent. Never change the recommendation source or tracking to fit the layout.
 
 For Direction A, cap product card picture height at 300 px, or 220 px on phones. Keep the entire image visible. Use the same industry-tinted combo card on Store home and product detail, with two columns on desktop and one on phones. The Store name is already in context. Omit the promotional introduction and shopping benefit panels. Preserve product links, stock messages, server prices, both combo actions, feedback and interaction sources.
+
+While the Store home loads, reserve the space of the introduction and the category chips so the content below does not move. Do not show a guessed Store name. If the Stores cannot be loaded, show one small state with the message and “Try again”. If the Store does not exist, show “Store not found” with a link to all stores.
