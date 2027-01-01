@@ -137,3 +137,7 @@ Wide screens show history next to the requested order or the first order on the 
 On wide screens keep the heading “My orders” and preserve the current list and its scroll position when selecting a detail. The order link retains its shareable address and native modified-click behavior. Use browser history for ordinary selections and move focus to the new detail heading. Ignore superseded responses. Keep “All orders” on the phone detail screen.
 
 Show the order status in the list as a coloured label that always contains its text, with a contrast of at least 4.5:1. Keep the existing wording, including “Awaiting pickup”. The list must keep the newest known status of an order after a cancellation, a payment or a refresh, also when another order is selected. A late answer with a lower order version must not replace a newer status. Do not show a number of products, because the list API does not return it.
+
+## Customer language (DEC-20270101-01)
+
+Translate payment methods, fulfillment, payment and attempt statuses by their codes. Amounts, transfer content, references, bank data and customer notes are never translated. A change of language keeps the quote, the typed contact, the idempotency key and a running payment check. `fieldErrors` are English: on a Vietnamese page use the client's own text for that field.

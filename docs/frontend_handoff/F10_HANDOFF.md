@@ -64,3 +64,7 @@ Load the cart with GET, then use POST `/items`, PATCH or DELETE `/items/{itemId}
 ## Customer design A (DEC-20261231-02)
 
 Keep one cart per customer and Store. Preserve unavailable rows, unknown subtotal, savings, price notices and checkout blockers. Do not replace the cart while a mutation is pending. Match the current Store palette. Cart shelf items that disappear after Add return keyboard focus to their own row heading when it remains available.
+
+## Customer language (DEC-20270101-01)
+
+Keep the result of a cart change as a code and translate it when it is drawn. Never compare shown text. Names stay as the Store wrote them. A change of language keeps the cart, the open dialog and a pending update.

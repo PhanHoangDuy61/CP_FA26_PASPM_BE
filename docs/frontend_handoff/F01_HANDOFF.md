@@ -132,3 +132,9 @@ Frontend notes:
   - On 409 `Store name already exists` or `Store slug already exists`, show the error on that field.
   - On 409 `STORE_INACTIVE` (mining, schedules, user assignment), say "reactivate the Store first".
 - **Pickers.** The existing pickers (mining, account creation) need no change: the list now returns ACTIVE Stores by default.
+
+## Customer language (DEC-20270101-01)
+
+Sign-in, register, activate and forgot password are in the language saved in the browser, for staff too. After a member of staff signs in, every page is English. The choice stays after sign-in and sign-out and is never sent to the server.
+
+Decide by status and `code`, not by the text of `error`. Keep the code in state and write the message when it is drawn, so a message on the screen follows a change of language. Show an English sentence of the server only on an English page. E-mails stay English.
