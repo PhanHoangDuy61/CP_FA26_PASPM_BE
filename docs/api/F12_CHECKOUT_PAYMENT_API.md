@@ -58,7 +58,7 @@ When disabled, the payment-attempt endpoint returns `503 SEPAY_DISABLED` even fo
 |---|---|---|---|
 | `GET /api/store/orders` | STORE_ADMIN, MERCHANDISER | `page`, `pageSize`, optional order `status` | 200 own-Store `OrderSummary[]` |
 | `GET /api/store/orders/{orderId}` | STORE_ADMIN, MERCHANDISER | — | 200 own-Store `OrderDetail` |
-| `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN (MERCHANDISER → 403) | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderDetail` |
+| `PATCH /api/store/orders/{orderId}/status` | STORE_ADMIN (MERCHANDISER → 403) | `Idempotency-Key`; `{"expectedVersion":2,"status":"PREPARING"}` | 200 `OrderView` |
 | `POST /api/store/orders/{orderId}/refunds` | STORE_ADMIN | `Idempotency-Key`; `{"amount":10000.00,"reason":"...","reference":"..."}` | 201 `RefundView` |
 | `GET /api/store/payments/sepay/account` | STORE_ADMIN | — | 200 configured account or an unconfigured view |
 | `PUT /api/store/payments/sepay/account` | STORE_ADMIN | `{"bankCode":"...","accountNumber":"...","accountName":"..."}` | 200 account view |
@@ -209,3 +209,12 @@ SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + sa
 ## F12 pagination (2026-12-30)
 
 SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
+## Pickup workflow · DEC-20270102-02
+
+- Both methods hold stock for **15 minutes** or until the earlier batch deadline. For pickup the Store must accept before that time. Preparing and Ready have no collection deadline. Overdue pending orders appear expired immediately in both lists and are closed by a scheduled worker or a detail read.
+- Quotes and order details add pickup with name, address and phone from the Store profile. Hide blank values. Purchased and quoted lines include nullable imageUrl. Only the order owner or same-Store Admin receives the personal contact on detail.
+- GET order detail adds history in transition order, starting with creation. Entries have status, time, actor (CUSTOMER, STORE, SYSTEM), nullable reason and note. No staff identifiers. Legacy cancellations have no reason.
+- GET customer orders accepts filter ALL (default), IN_PROGRESS, COMPLETED or CANCELLED (includes EXPIRED), before page/pageSize. Summaries include firstProductName, firstImageUrl, productCount (distinct products), itemCount (units). The first product follows detail order by product ID.
+- Store status PATCH returns OrderView. A Store Admin cancelling sends e.g. `{"expectedVersion":0,"status":"CANCELLED","reason":"OTHER","note":"The store is closed for repairs."}`. Reasons are OUT_OF_STOCK, CUSTOMER_REQUEST, NOT_COLLECTED and OTHER. Only OTHER requires a nonblank note. Maximum 200 characters. Invalid payloads return 400. Reusing an idempotency key with a different reason or note returns 409. The customer cancel endpoint is unchanged.
+- The inbox receives one ORDER_EXPIRED per expired order for the owning customer. No new endpoint or status code.

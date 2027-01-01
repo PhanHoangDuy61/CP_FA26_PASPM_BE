@@ -65,7 +65,7 @@ public class StoreCheckoutController {
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody OrderStatusRequest request) {
         return checkout.updateStatus(access.currentStoreId(jwt), orderId, userId(jwt),
-                request.expectedVersion(), request.status(), key(idempotencyKey));
+                request.expectedVersion(), request.status(), key(idempotencyKey), request.reason(), request.note());
     }
 
     @GetMapping("/payments/sepay/account")

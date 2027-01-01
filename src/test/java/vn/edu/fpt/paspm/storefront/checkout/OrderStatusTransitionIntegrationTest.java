@@ -77,6 +77,86 @@ class OrderStatusTransitionIntegrationTest {
         batch(product, 10);
     }
 
+    @Autowired PendingOrderExpiry expiry;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PAY_AT_PICKUP", "SEPAY_TRANSFER"})
+    void expiryRacingDetailSendsOneNotice(String paymentMethod) throws Exception {
+        String customer = token("END_CUSTOMER", null);
+        long id = unpaidOrder(customer, product, 1);
+        if ("SEPAY_TRANSFER".equals(paymentMethod)) {
+            jdbc.update("UPDATE customer_order SET payment_method=?,sepay_mode='TEST' WHERE order_id=?", paymentMethod,id);
+        }
+        expireHoldDeadline(id);
+        var job = java.util.concurrent.CompletableFuture.runAsync(expiry::sweep);
+        mvc.perform(get(checkoutUrl() + "/orders/" + id).header("Authorization", "Bearer " + customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fulfillmentStatus").value("EXPIRED"));
+        job.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        expiry.sweep();
+        assertEquals(List.of("Order #" + id + " has expired. The items are no longer held."),
+            jdbc.queryForList("""
+                    SELECT message FROM notification_inbox WHERE entity_id=? AND event_type='ORDER_EXPIRED'
+                      AND title='Order expired' AND recipient_role='END_CUSTOMER'
+                    """, String.class, id));
+        assertEquals(1L, version(id));
+    }
+
+    @Test void repeatedExpiryLeavesPreparingAndReleasesPendingOnce() throws Exception {
+        long preparing = unpaidOrder(1);
+        change(preparing, 0, "PREPARING", "start").andExpect(status().isOk());
+        long pending = unpaidOrder(1);
+        expireHoldDeadline(preparing);
+        expireHoldDeadline(pending);
+        expiry.sweep();
+        expiry.sweep();
+        assertEquals("HELD", reservationStatus(preparing));
+        assertEquals("EXPIRED", reservationStatus(pending));
+        assertEquals(1L, version(pending));
+        assertEquals(10, remaining(product));
+    }
+
+    @Test void pickupHoldPreviewHistoryAndExpiredFilter() throws Exception {
+        String customer = token("END_CUSTOMER", null);
+        long id = unpaidOrder(customer, product, 3);
+        String url = checkoutUrl() + "/orders";
+        mvc.perform(get(url + "?filter=IN_PROGRESS").header("Authorization","Bearer " + customer))
+                .andExpect(jsonPath("$[0].itemCount").value(3)).andExpect(jsonPath("$[0].productCount").value(1))
+                .andExpect(jsonPath("$[0].firstProductName").isNotEmpty());
+        expireHoldDeadline(id);
+        mvc.perform(get(url + "?filter=IN_PROGRESS").header("Authorization","Bearer " + customer))
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(url + "?filter=CANCELLED").header("Authorization","Bearer " + customer))
+                .andExpect(jsonPath("$[0].fulfillmentStatus").value("EXPIRED"));
+        mvc.perform(get("/api/store/orders?status=PENDING_PAYMENT").header("Authorization","Bearer " + admin))
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(url + "/" + id).header("Authorization","Bearer " + customer))
+                .andExpect(jsonPath("$.history[0].actor").value("CUSTOMER"))
+                .andExpect(jsonPath("$.history[1].actor").value("SYSTEM"))
+                .andExpect(jsonPath("$.history[1].status").value("EXPIRED"));
+        assertEquals("EXPIRED", reservationStatus(id));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"CUSTOMER_REQUEST","NOT_COLLECTED","OUT_OF_STOCK","OTHER"})
+    void storeCancellationRequiresAndBindsReason(String reason) throws Exception {
+        long id = unpaidOrder(1);
+        String body = "{\"expectedVersion\":0,\"status\":\"CANCELLED\"";
+        for (String invalid : List.of("", ",\"reason\":\"OTHER\"", ",\"reason\":\"BAD\"", ",\"reason\":\"OTHER\",\"note\":\"" + "x".repeat(201) + "\"")) {
+            mvc.perform(statusRequest(id,admin,0,"CANCELLED","cancel").content(body + invalid + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        var request = body + ",\"reason\":\"" + reason + "\",\"note\":\"Demo\"}";
+        for (int n=0;n<2;n++) mvc.perform(statusRequest(id,admin,0,"CANCELLED","cancel").content(request))
+                .andExpect(status().isOk());
+        mvc.perform(statusRequest(id,admin,0,"CANCELLED","cancel").content(request.replace("Demo","Changed")))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/store/orders/" + id).header("Authorization","Bearer " + admin))
+                .andExpect(jsonPath("$.history[1].actor").value("STORE"))
+                .andExpect(jsonPath("$.history[1].reason").value(reason))
+                .andExpect(jsonPath("$.history[1].note").value("Demo"))
+                .andExpect(jsonPath("$.history[1].actorId").doesNotExist());
+    }
+
     @Test
     void merchandiserCannotChangeStatusButCanStillReadOrders() throws Exception {
         long orderId = unpaidOrder(2);
@@ -385,7 +465,7 @@ class OrderStatusTransitionIntegrationTest {
             String token, long version, String target, String key) throws Exception {
         return patch("/api/store/orders/" + orderId + "/status").header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", key).contentType("application/json")
-                .content(json.writeValueAsString(Map.of("expectedVersion", version, "status", target)));
+                .content(json.writeValueAsString("CANCELLED".equals(target) ? Map.of("expectedVersion",version,"status",target,"reason","CUSTOMER_REQUEST") : Map.of("expectedVersion", version, "status", target)));
     }
 
     private long unpaidOrder(int quantity) throws Exception {

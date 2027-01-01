@@ -155,3 +155,9 @@ Translate payment methods, fulfillment, payment and attempt statuses by their co
 `POST …/checkout/orders` has two answers for single fields with HTTP 400. The pickup contact returns `{error, fieldErrors: {"email": "…"}}`. DTO validation returns `{error, code: "VALIDATION_ERROR", fieldErrors: [{field, message}]}`. Read both. Write a message beside its field, and the general message when no field of the form is named.
 
 An order opened from a notification reads its payment before it offers anything. This mark belongs to that one history entry: an order chosen in the list is an ordinary one, and Back returns to the order of the notification. A notification of the order that is already open reads it again.
+
+## Pickup workflow · DEC-20270102-02
+
+Display pickup on quote and detail, with a phone link when present. Show the placement notice only on the confirmation redirect. Treat the 15-minute pickup limit as the Store acceptance deadline. Remove the timer on preparation. Show expired customers the closure reason and Store link. Link ORDER_EXPIRED to detail like ORDER_CANCELLED. Keep filter in list, page and order links. Show the role-only timeline and product previews. Translate reason codes for customers and display notes verbatim as text. Staff pages stay in English.
+
+Require a cancellation reason in the Store Admin dialog, limit notes to 200 characters and require a note for OTHER. Refresh detail after status changes. Keep the same idempotency key only for unchanged requests. See the F12 contract for exact fields.

@@ -20,6 +20,7 @@ ID ngày: `ROC-YYYYMMDD`; ID phiên: `ROC-YYYYMMDD-NNN`. File phiên dùng số 
 
 | Date / timezone | Daily record | Sessions | Scope | Release status |
 |---|---|---:|---|---|
+| 2027-01-02 / Asia/Ho_Chi_Minh | [Cold home and pickup orders](2027-01-02/README.md) | 2 | F09, F12 and notifications |
 | 2027-01-01 / Asia/Ho_Chi_Minh | [ROC-20270101 — Customer language](2027-01-01/README.md) | 1 | F01, F09, F10 and F12 customer pages in two languages; typed suggestion reasons (001) | UNRELEASED |
 | 2026-12-31 / Asia/Ho_Chi_Minh | [ROC-20261231 — Category shelves](2026-12-31/README.md) | 1 | F09 automatic shelves and related products (001) | UNRELEASED |
 | 2026-12-31 / Asia/Ho_Chi_Minh | [ROC-20261231 — Mixed-availability carts](2026-12-31/README.md) | 1 | F10 cart reads (002) | UNRELEASED |

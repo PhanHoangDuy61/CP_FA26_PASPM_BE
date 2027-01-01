@@ -5,6 +5,7 @@ public enum Notice {
     CAMPAIGN_ACTIVATED("Campaign activated", "Campaign #%s is now active.", "CAMPAIGN", "STORE_ADMIN"),
     MINING_COMPLETED("Mining completed", "Results are ready for mining request #%s.", "MINING_REQUEST", "MERCHANDISER"),
     MINING_FAILED("Mining failed", "Mining request #%s failed.", "MINING_REQUEST", "MERCHANDISER"),
+    ORDER_EXPIRED("Order expired", "Order #%s has expired. The items are no longer held.", "ORDER", "END_CUSTOMER"),
     ORDER_CANCELLED("Order cancelled", "Order #%s has been cancelled.", "ORDER", "END_CUSTOMER"),
     ORDER_COMPLETED("Order completed", "Order #%s is complete.", "ORDER", "END_CUSTOMER"),
     ORDER_CREATED("Order placed", "Your order #%s has been placed.", "ORDER", "END_CUSTOMER"),
