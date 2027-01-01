@@ -152,8 +152,8 @@ public class LayoutRules {
         }
         result.add(new ZonePolicy(PROMOTION, null, properties.getMaxBlocksByZone().get(PROMOTION),
                 properties.getMaxProductsByZone().get(PROMOTION)));
-        return new LayoutPolicyView("Weighted utility (snapshot)",
-                "Sum of distinct products' utility_matrix_item.weighted_utility in the shared snapshot",
+        return new LayoutPolicyView("Weighted Utility Score",
+                "Priority score summing weighted utility once per distinct product in the shared snapshot. It does not measure revenue or profit.",
                 "UNCONFIGURED_LIMITS_ARE_UNBOUNDED", List.copyOf(result), null);
     }
 

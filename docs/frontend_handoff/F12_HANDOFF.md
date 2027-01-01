@@ -128,6 +128,14 @@ END_CUSTOMER calls GET /api/storefront/{storeSlug}/checkout/payment-methods for 
 
 POST /orders/{orderId}/payment-attempts with Idempotency-Key and no body returns 200 PaymentView. Reuse the pending attempt until the original hold expires. GET /orders/{orderId}/payment restores instructions after refresh. Poll every 3–5 seconds while pending. Show qrUrl only when present. Stop on PAID, REVIEW_REQUIRED, CANCELLED or EXPIRED. On review, contact the Store before any further transfer. Never mark paid from a browser action. Orders and summaries expose paymentMethod. PaymentView also exposes fulfillmentStatus.
 
+## Retail display contracts (2026-12-30)
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
+## F12 pagination (2026-12-30)
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
 ## Customer design A (DEC-20261231-02)
 
 At 900 px and above, display contact and payment beside the item list. On narrow screens stack the form and items. Keep the total and confirmation controls reachable while scrolling. Preserve quote renewal, contact validation, uncertain retry, pickup and transfer behavior.

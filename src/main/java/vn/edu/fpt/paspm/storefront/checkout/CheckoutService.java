@@ -517,7 +517,7 @@ public class CheckoutService {
 
     @Transactional(readOnly = true)
     public List<ReconciliationView> reconciliation(int storeId, int page, int pageSize, boolean unassigned) {
-        int offset = Math.multiplyExact(page, pageSize);
+        int offset = pageOffset(page, pageSize);
         String storeFilter = unassigned ? "store_id IS NULL" : "store_id=?";
         Object[] args = unassigned ? new Object[] {pageSize, offset} : new Object[] {storeId, pageSize, offset};
         return jdbc.query("""
@@ -975,14 +975,22 @@ public class CheckoutService {
                 order.expiresAt(), order.version(), items, order.paymentMethod());
     }
 
+    private static int pageOffset(int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw new ApiException(400, "Expected page >= 0, pageSize 1 to 100 and offset <= 2147483647.",
+                    "INVALID_PAGINATION");
+        }
+        return page * size;
+    }
+
     private List<OrderSummary> orderSummaries(String filter, Object... args) {
         int page = (Integer) args[args.length - 2];
         int size = (Integer) args[args.length - 1];
-        if (page < 0 || size < 1 || size > 100) throw new ApiException(400, "Invalid pagination");
+        int offset = pageOffset(page, size);
         Object[] queryArgs = java.util.Arrays.copyOf(args, args.length - 2);
         Object[] all = java.util.Arrays.copyOf(queryArgs, queryArgs.length + 2);
         all[queryArgs.length] = size;
-        all[queryArgs.length + 1] = Math.multiplyExact(page, size);
+        all[queryArgs.length + 1] = offset;
         return jdbc.query("""
                 SELECT *
                 FROM customer_order WHERE""" + " " + filter

@@ -114,3 +114,7 @@ POST /api/storefront/{storeSlug}/interactions accepts CLICK and ADD_TO_CART_CLIC
 ### Cart after order creation
 
 A successful F12 order consumes the quoted Store cart in the order transaction. GET cart returns the same cart ID, the next version, no lines and no bundle groups. Refresh the cart before the next write. No CART_CLEARED event is emitted. Other stores are unaffected. Replaying the order request, cancellation and expiry leave the current cart alone.
+
+## Retail display contracts (2026-12-30)
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.

@@ -90,6 +90,7 @@ class CampaignPromotionServiceTest {
         ApiException denied = assertThrows(ApiException.class,
                 () -> service.activate(STORE, CAMPAIGN, LAYOUT_A, ACTOR, false));
         assertEquals("PROMOTION_BELOW_COST", denied.code());
+        org.junit.jupiter.api.Assertions.assertTrue(denied.getMessage().contains("Milk"));
         verify(repository, never()).freeze(eq(STORE), any(), any(), any(), any(), any(), any());
 
         service.activate(STORE, CAMPAIGN, LAYOUT_A, ACTOR, true);
@@ -117,7 +118,7 @@ class CampaignPromotionServiceTest {
         when(repository.promotionsForLayout(STORE, CAMPAIGN, LAYOUT_A)).thenReturn(List.of(expired, ongoing));
         // Live pricing now differs substantially; rollback must not reprice or update the historical records.
         when(repository.targetProducts(STORE, LAYOUT_A, PRODUCT, 1, PRODUCT_ID))
-                .thenReturn(List.of(new ProductPrice(PRODUCT_ID, BigDecimal.ONE, BigDecimal.TEN, "ACTIVE", false)));
+                .thenReturn(List.of(new ProductPrice(PRODUCT_ID, "Milk", BigDecimal.ONE, BigDecimal.TEN, "ACTIVE", false)));
 
         service.requireRestorable(STORE, CAMPAIGN, LAYOUT_A);
         verify(repository, never()).freeze(eq(STORE), any(), any(), any(), any(), any(), any());
@@ -136,7 +137,7 @@ class CampaignPromotionServiceTest {
     }
 
     private static List<ProductPrice> prices() {
-        return List.of(new ProductPrice(PRODUCT_ID, new BigDecimal("10.00"), new BigDecimal("9.00"), "ACTIVE", false));
+        return List.of(new ProductPrice(PRODUCT_ID, "Milk", new BigDecimal("10.00"), new BigDecimal("9.00"), "ACTIVE", false));
     }
 
     private static PromotionRow offer(long id, long layout, String percent, boolean allowBelowCost) {

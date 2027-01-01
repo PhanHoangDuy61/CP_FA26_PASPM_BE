@@ -8,6 +8,24 @@
 
 - Breaking request change. [Create order](F12_CHECKOUT_PAYMENT_API.md#pickup-contact) requires contact and checks it on replay. Only customer and staff GET detail add nullable contact. Run V48 before deploying and coordinate the FE release.
 
+## 2026-12-30 — F01 and F02 field validation
+
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.
+
+## 2026-12-30 — F12 pagination
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
+## 2026-12-30 — Retail display contracts
+
+SC-07. Poll progress using requestElapsedMs for total time including queue, frozen at terminal stage entry. stageElapsedMs aliases elapsedMs (time since stage entry). Missing stage timestamps can produce null. All durations are milliseconds.
+
+SC-03 / SC-08. Below-cost approval warnings identify the product or bundle by name. Weighted Utility Score sums distinct product utilities in the shared snapshot and measures priority, not money.
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
 ## 2026-12-29 — Customer suggestions
 
 - Add a versioned draft settings PUT and a guest or customer suggestions POST. Extend staff campaign reads, enabled home responses, signed interaction keys and separate analytics lines.
@@ -279,6 +297,7 @@ Rules: [DEC-20261123-01](../decisions/2026-11-23/DEC-20261123-01-store-managemen
 - Added Product imageUrl and description display fields, a distinct public ProductCard response and Store-local availability summary. Public DTOs omit cost, stock quantities, batch data, recommendation evidence and utility.
 - Added migration V29 to assign stable Store slugs and add Store visibility and Product display metadata columns. It was renumbered from V27 during integration because F01 uses V27 and F02 uses V28. See [F09 contract](F09_STOREFRONT_API.md) and [handoff](../frontend_handoff/F09_HANDOFF.md).
 - The combined checked-in OpenAPI now contains 112 paths and 139 operations, including the F01/F02 additions and F09 routes.
+
 ## 2026-11-19 — F04 Excel import brought onto current `dev` (branch `Khoi/feat/f04-excel-import-v26`, PR to `dev`)
 
 The Excel route of 2026-10-26 (entry at the end of this file) is cherry-picked onto `dev` `530651b` without contract change: `POST /api/transactions/imports/excel`, `STORE_ADMIN`, multipart `file`, synchronous `201 ImportSummary`; there is no async Excel route. The sync and async CSV routes keep their behavior and messages. OpenAPI: **101 paths / 122 operations** (100 / 121 plus the Excel route); no existing path or component schema changed. New runtime dependencies: Apache POI `poi-ooxml` 6.0.0 and `commons-io` 2.22.0. No migration.
@@ -348,7 +367,6 @@ The Excel route of 2026-10-26 (entry at the end of this file) is cherry-picked o
 - Canonical settings stay TOKEN_TTL_SECONDS=3600, REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS=2592000, REFRESH_TOKEN_IDLE_TTL_SECONDS=604800, REFRESH_COOKIE_SECURE=true. PASPM_SESSION_ALLOWED_ORIGINS is additive. Earlier local PASPM_SESSION_COOKIE_SECURE/REFRESH_TTL settings are not supported by the reconciled implementation.
 - Evidence/status: [reconciliation report](../testing/reports/F01_SESSION_RECONCILIATION_2026-11-12.md).
 
-
 ## 2026-11-11 — F01 browser session compatibility (uncommitted working tree)
 
 - Email/Google HTTP login now returns `csrfToken` and sets refresh + CSRF cookies.
@@ -356,7 +374,6 @@ The Excel route of 2026-10-26 (entry at the end of this file) is cherry-picked o
 - Added V20 auth session/hash tables; V1–V19 unchanged. Session access JWTs carry `sid`; version-based account invalidation remains active.
 - Secure cookies default on; loopback HTTP development needs the explicit local setting. Existing Frontend implementation unchanged.
 - Actual verification and limitations: [F01 session report](../testing/reports/F01_SESSION_VERIFICATION.md).
-
 
 ## 2026-11-02 — F05 Scheduler branch (`Khoi/feat/f05-scheduled-mining-option-b-completion`, not on `dev`)
 

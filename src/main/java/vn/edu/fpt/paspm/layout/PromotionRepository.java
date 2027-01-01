@@ -23,7 +23,7 @@ class PromotionRepository {
             return campaignSource != null;
         }
     }
-    record ProductPrice(int productId, BigDecimal sellingPrice, BigDecimal costPrice, String status, boolean deleted) {}
+    record ProductPrice(int productId, String name, BigDecimal sellingPrice, BigDecimal costPrice, String status, boolean deleted) {}
     record PromotionRow(long id, long campaignId, PromotionType type, Integer productId, long layoutId, int blockNo,
             PromotionDiscountType discountType, BigDecimal discountValue, BigDecimal referencePrice,
             BigDecimal referenceCost, BigDecimal finalPrice, Instant startsAt, Instant endsAt,
@@ -90,12 +90,12 @@ class PromotionRepository {
                 ? new Object[] {storeId, layoutId, zone, blockNo}
                 : new Object[] {storeId, layoutId, zone, blockNo, productId};
         return jdbc.query("""
-                SELECT p.product_id,p.selling_price,p.cost_price,p.status,p.deleted_at
+                SELECT p.product_id,p.name,p.selling_price,p.cost_price,p.status,p.deleted_at
                 FROM layout_placement lp
                 JOIN product p ON p.store_id=lp.store_id AND p.product_id=lp.product_id
                 WHERE lp.store_id=? AND lp.layout_id=? AND lp.zone=? AND lp.block_no=?
                 """ + productFilter + " ORDER BY lp.position,lp.product_id",
-                (rs, row) -> new ProductPrice(rs.getInt("product_id"), rs.getBigDecimal("selling_price"),
+                (rs, row) -> new ProductPrice(rs.getInt("product_id"), rs.getString("name"), rs.getBigDecimal("selling_price"),
                         rs.getBigDecimal("cost_price"), rs.getString("status"),
                         rs.getTimestamp("deleted_at") != null), args);
     }

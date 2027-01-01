@@ -405,7 +405,11 @@ class OrderStatusTransitionIntegrationTest {
                         .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
                         .content(OrderFixture.body(quote)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).path("orderId").asLong();
+        var result = json.readTree(body);
+        org.junit.jupiter.api.Assertions.assertTrue(result.path("originalSubtotal").isNumber());
+        assertEquals(0, result.path("originalSubtotal").decimalValue().compareTo(
+                result.path("subtotal").decimalValue().add(result.path("savings").decimalValue())));
+        return result.path("orderId").asLong();
     }
 
     /** Simulates the historical exact-transfer settlement (CONFIRMED, PAID, hold consumed). */
@@ -448,7 +452,11 @@ class OrderStatusTransitionIntegrationTest {
     private long quote(String customer) throws Exception {
         String body = mvc.perform(post(checkoutUrl() + "/quotes").header("Authorization", "Bearer " + customer))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).path("quoteId").asLong();
+        var result = json.readTree(body);
+        org.junit.jupiter.api.Assertions.assertTrue(result.path("originalSubtotal").isNumber());
+        assertEquals(0, result.path("originalSubtotal").decimalValue().compareTo(
+                result.path("subtotal").decimalValue().add(result.path("savings").decimalValue())));
+        return result.path("quoteId").asLong();
     }
 
     private String cartUrl() { return "/api/storefront/" + slug + "/cart"; }
@@ -501,6 +509,25 @@ class OrderStatusTransitionIntegrationTest {
     private int batchId(int productId) {
         return jdbc.queryForObject("SELECT MIN(batch_id) FROM inventory_batch WHERE product_id=?",
                 Integer.class, productId);
+    }
+
+    @Test
+    void listPaginationBoundsAreCheckedBeforeQuerying() throws Exception {
+        String system = token("SYSTEM_ADMIN", null);
+        String customer = token("END_CUSTOMER", null);
+        for (var route : Map.of("/api/system/payments/reconciliation", system,
+                "/api/store/payments/reconciliation", admin, "/api/store/orders", admin,
+                checkoutUrl() + "/orders", customer).entrySet()) {
+            for (String query : List.of("pageSize=1", "pageSize=100", "page=0"))
+                mvc.perform(get(route.getKey()+"?"+query).header("Authorization","Bearer "+route.getValue()))
+                        .andExpect(status().isOk());
+            for (String query : List.of("pageSize=0","pageSize=-1","pageSize=101","pageSize=500",
+                    "page=-1","page=2147483647&pageSize=100"))
+                mvc.perform(get(route.getKey()+"?"+query).header("Authorization","Bearer "+route.getValue()))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PAGINATION"));
+        }
+        mvc.perform(get("/api/system/payments/reconciliation?pageSize=0").header("Authorization","Bearer "+admin))
+                .andExpect(status().isForbidden());
     }
 
     private String token(String role, Integer store) {

@@ -33,7 +33,9 @@ public class SystemReconciliationController {
 
     @GetMapping
     @Operation(operationId = "listUnassignedPaymentReconciliation", summary = "List payment exceptions not assigned to a Store")
-    public List<ReconciliationView> list(@RequestParam(defaultValue = "0") int page,
+    public List<ReconciliationView> list(@io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "0"))
+            @RequestParam(defaultValue = "0") int page,
+            @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "1", maximum = "100"))
             @RequestParam(defaultValue = "20") int pageSize) {
         return checkout.reconciliation(0, page, pageSize, true);
     }

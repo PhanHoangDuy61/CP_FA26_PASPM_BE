@@ -659,3 +659,7 @@ Retry (D7): a retryable failure (HTTP 5xx such as an unavailable SPMF runtime, o
 **Catch-up (D6)** — after downtime only the latest missed fire time becomes `PENDING`; each older one is recorded `SKIPPED` in the same transaction that advances the cursor. A very long backlog is recorded in batches of at most 500 per transaction and continues until the latest fire time is reserved. There is no maximum catch-up age.
 
 Evidence: [acceptance matrix](../reports/F05_SCHEDULER_ACCEPTANCE_MATRIX.md). Real-HTTP weekly and monthly activation, SKIPPED history, failure visibility, RBAC and Store isolation ran on MySQL 8.4 with the pinned SPMF 2.67a (Java 25) in `MiningScheduledActivationE2EMySqlTest`; two Backend processes and `kill -9` recovery in `MiningSchedulerMultiJvmMySqlTest`. These are local, opt-in results: they do not constitute release acceptance.
+
+## Retail display contracts (2026-12-30)
+
+SC-07. Poll progress using requestElapsedMs for total time including queue, frozen at terminal stage entry. stageElapsedMs aliases elapsedMs (time since stage entry). Missing stage timestamps can produce null. All durations are milliseconds.

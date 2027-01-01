@@ -38,7 +38,9 @@ public class StoreCheckoutController {
     @PreAuthorize("hasAnyRole('STORE_ADMIN','MERCHANDISER')")
     @Operation(operationId = "listStoreOrders", summary = "List orders in the authenticated Store")
     public List<OrderSummary> orders(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int pageSize,
+            @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "0"))
+            @RequestParam(defaultValue = "0") int page, @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "1", maximum = "100"))
+            @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String status) {
         return checkout.storeOrders(access.currentStoreId(jwt), page, pageSize, status);
     }
@@ -93,7 +95,9 @@ public class StoreCheckoutController {
     @PreAuthorize("hasRole('STORE_ADMIN')")
     @Operation(operationId = "listStorePaymentReconciliation", summary = "List payment exceptions assigned to this Store")
     public List<ReconciliationView> reconciliation(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int pageSize) {
+            @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "0"))
+            @RequestParam(defaultValue = "0") int page, @io.swagger.v3.oas.annotations.Parameter(schema = @io.swagger.v3.oas.annotations.media.Schema(minimum = "1", maximum = "100"))
+            @RequestParam(defaultValue = "20") int pageSize) {
         return checkout.reconciliation(access.currentStoreId(jwt), page, pageSize, false);
     }
 

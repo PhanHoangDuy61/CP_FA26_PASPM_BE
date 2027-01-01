@@ -94,6 +94,9 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 
 ### F01 — Identity & access (DONE)
 
+BB-014 / BB-004. DTO validation returns HTTP 400 with error "Invalid request fields", code VALIDATION_ERROR and fieldErrors [{field, message}]. Show messages beside matching inputs and retain a general fallback. Malformed JSON keeps the error-only response. Rejected values are omitted.
+
+
 - FR-01.1: Sign-in uses email and password, or a Google ID token whose email Google has verified.
 - FR-01.2: Self-registration (End Customer) and invitation both use an email OTP. Registration returns 202 for a new email and for an unfinished email registration (same account, new code, email proved again), and 409 for any other existing account (DEC-20261225-01). An accepted code returns a single-use verification token, valid for 15 minutes, that completing the registration requires (DEC-20261225-02). The OTP e-mail is a professional English multipart e-mail (HTML and plain text) with a purpose-specific subject, the code, the expiry from the configured TTL and a security note; it never shows internal names (DEC-20261128-01).
 - FR-01.3: Session tokens:
@@ -165,6 +168,15 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 - FR-04.6 (2026-11-29): A transaction `unit_price` records the actual price paid on that transaction. F03/F05 use the recorded transaction values; current F02 prices and promotions are never applied retroactively. The existing F04/F03 eligibility rule for below-cost transactions is unchanged.
 
 ### F05 — Mining (DONE; scheduler PARTIAL)
+
+SC-07. Poll progress using requestElapsedMs for total time including queue, frozen at terminal stage entry. stageElapsedMs aliases elapsedMs (time since stage entry). Missing stage timestamps can produce null. All durations are milliseconds.
+
+SC-03 / SC-08. Below-cost approval warnings identify the product or bundle by name. Weighted Utility Score sums distinct product utilities in the shared snapshot and measures priority, not money.
+
+SC-02. CartView exposes read-only originalSubtotal = subtotal + savings before discounts, null if either operand is unavailable. subtotal already includes discounts.
+
+SC-02. QuoteView and OrderView expose read-only originalSubtotal = subtotal + savings before discounts. Keep using totalAmount for payment. Do not subtract savings again.
+
 
 - FR-05.1: Global minUtil policy (percentage or absolute), **versioned**. The algorithm is fixed to EFIM.
 - FR-05.2: Submission:
@@ -268,6 +280,9 @@ Each line gives the behaviour an agent must preserve. Exact request and response
 See [DEC-20261125-06](../decisions/2026-11-25/DEC-20261125-06-f10-f11-mvp-contract.md), [F10 API](../api/F10_BUNDLE_CART_API.md) and [F11 API](../api/F11_DASHBOARD_API.md).
 
 ### F12 — Checkout, orders and SePay transfer
+
+SC-09. Store and system reconciliation and customer and store order lists accept page >= 0 and pageSize 1..100 (defaults 0 and 20). An out-of-range integer or offset above 2147483647 returns HTTP 400 INVALID_PAGINATION. Reset the page when resizing.
+
 
 - FR-12.1: Checkout requires an authenticated `END_CUSTOMER`. A quote is computed from the current F10 cart by reusing the F10 price, product offer and complete-bundle discount calculations. It expires after five minutes and does not reserve inventory. Quote totals, discounts, Store and customer identity are server-owned.
 - FR-12.2: Order creation requires `Idempotency-Key` and a quote owned by the current customer and Store. Under customer/cart/product/promotion locks, backend rechecks cart version, price, discounts and stock. Any changed cart version or amount returns 409 and creates no order. A zero-total quote returns `409 ZERO_TOTAL_NOT_PAYABLE`.
