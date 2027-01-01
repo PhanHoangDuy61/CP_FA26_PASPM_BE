@@ -146,7 +146,7 @@ The response contains forYou and buyAgain arrays. Each entry has a public produc
 | `BOUGHT_TOGETHER` | Bought together with {name} | the viewed or bought product | only for a substitute of that product: “, another {category} product” | — |
 | `STORE_PICK` | Picked by the store to go with {name} | as above | as above | — |
 | `SAME_CATEGORY` | Also in {name} | the category | — | — |
-| `BOUGHT_BEFORE` | Bought {count} time(s) | — | — | number of completed orders |
+| `BOUGHT_BEFORE` | Bought {count} time(s) | — | — | completed and paid orders with this product in the last 90 days, without refunded ones |
 
 Use `reason` only when `reasonType` is missing or unknown.
 
