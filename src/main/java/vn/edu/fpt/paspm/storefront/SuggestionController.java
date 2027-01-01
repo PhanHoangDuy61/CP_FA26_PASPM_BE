@@ -2,6 +2,7 @@ package vn.edu.fpt.paspm.storefront;
 
 import jakarta.servlet.http.HttpServletRequest;
 import vn.edu.fpt.paspm.security.RateLimits;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -25,6 +26,7 @@ import vn.edu.fpt.paspm.storefront.StorefrontRepository.ProductRow;
 import vn.edu.fpt.paspm.storefront.personalisation.SuggestionRepository;
 import vn.edu.fpt.paspm.storefront.personalisation.SuggestionRules;
 import vn.edu.fpt.paspm.utility.UtilityTimeZone;
+import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL;
 import static vn.edu.fpt.paspm.storefront.personalisation.SuggestionRules.*;
 
 @RestController
@@ -34,7 +36,10 @@ public class SuggestionController {
                           List<@NotNull @Positive Integer> viewedProductIds) {
         @Override public String toString() { return "Suggestion request"; }
     }
-    public record Suggestion(ProductCard product, int level, String reason, String interactionKey) {}
+    /** reasonType says why; reasonName, reasonCategory and reasonCount are present only when that reason uses them. */
+    public record Suggestion(ProductCard product, int level, String reason, ReasonType reasonType,
+                             @JsonInclude(NON_NULL) String reasonName, @JsonInclude(NON_NULL) String reasonCategory,
+                             @JsonInclude(NON_NULL) Integer reasonCount, String interactionKey) {}
     public record Sections(List<Suggestion> forYou, List<Suggestion> buyAgain) {}
 
     private final StorefrontRepository stores;
@@ -93,6 +98,7 @@ public class SuggestionController {
         var offers = stores.activeProductPromotions(id,selected,now);
         BiFunction<Pick,InteractionKeys.BlockType,Suggestion> card = (p,type) -> new Suggestion(
                 storefront.card(rows.get(p.id()),stock.get(p.id()),offers.get(p.id())),p.level(),p.reason(),
+                p.why().type(),p.why().name(),p.why().category(),p.why().count(),
                 keys.issue(new InteractionKeys.Context(id,active.campaignId(),active.layoutId(),active.layoutVersion(),type,p.id())));
         return new Sections(picks.forYou().stream().map(p -> card.apply(p,InteractionKeys.BlockType.FOR_YOU)).toList(),
                 picks.buyAgain().stream().map(p -> card.apply(p,InteractionKeys.BlockType.BUY_AGAIN)).toList());

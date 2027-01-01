@@ -132,3 +132,19 @@ Product images have maximum widths of 440 px, 560 px for electronics and 380 px 
 For Direction A, cap product card picture height at 300 px, or 220 px on phones. Keep the entire image visible. Use the same industry-tinted combo card on Store home and product detail, with two columns on desktop and one on phones. The Store name is already in context. Omit the promotional introduction and shopping benefit panels. Preserve product links, stock messages, server prices, both combo actions, feedback and interaction sources.
 
 While the Store home loads, reserve the space of the introduction and the category chips so the content below does not move. Do not show a guessed Store name. If the Stores cannot be loaded, show one small state with the message and “Try again”. If the Store does not exist, show “Store not found” with a link to all stores.
+
+## Store home: limits and loading (1 January 2027)
+
+Layout limits are set by the System Admin, and a layout is never cut. The home shows at first at most 8 products in Enjoy soon, In season, Product Promotions and Featured products, and at most 4 combos, in server order. When there are more, “View all (n)” opens the section in place as a grid and “Show less” closes it. Keep the focus and the place of the button. Changing Store closes the section. Products behind the button use the same interaction source as the others.
+
+Read the public Store list, then the layout and the catalogue of the chosen Store only. Read the first catalogue page (`pageSize=100`, `sortBy=name`) alone and the others at most three at a time. Show the introduction, sections and shelves without waiting for the catalogue. While pages are missing, do not show a product count for the list, “No products found”, category chips or page numbers. The first 12 products may show early only in the default order and when 12 products in stock are already known. If one page fails, show the catalogue error with “Try again”.
+
+On return to the browser tab, read only the layout and the catalogue of the chosen Store again. If its layout answers 404, read the Store list again. Ignore late answers of a Store that the customer has left.
+
+The full list keeps 12 products per page. Wide screens show page numbers with `aria-current="page"`; phones show “Page 5 of 130”. After a change of page, move the focus to the heading of the list and bring it into view.
+
+## Customer language (DEC-20270101-01)
+
+Write the reason of a suggestion from `reasonType`, `reasonName`, `reasonCategory` and `reasonCount`. Use `reason` only when the type is missing or unknown. Titles of shelves come from `type` and `name`, those of zones and highlights from their keys.
+
+Translate industries by their code and known units without looking at upper or lower case. Never translate the names and descriptions of Stores, products, categories and combos. A change of language must not load a page again, send a request, clear filters or move the scroll position and the focus.

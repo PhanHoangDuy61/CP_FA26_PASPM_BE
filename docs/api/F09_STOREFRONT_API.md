@@ -139,6 +139,17 @@ Send zero to ten positive integer IDs, newest first. Ignore missing, deleted, hi
 
 The response contains forYou and buyAgain arrays. Each entry has a public product card, level (1–3 for For you, 0 for Buy again), a reason and an opaque interactionKey. Use the current price. A suggestion alone grants no bundle discount. Never display private weights, costs, quantities or priorities. Retry expired sessions through normal refresh. On failure hide both sections and let shopping continue.
 
+`reason` is a complete English sentence. To write it in another language, use the typed fields (DEC-20270101-01). Optional fields are absent when the reason does not use them.
+
+| `reasonType` | English sentence | `reasonName` | `reasonCategory` | `reasonCount` |
+|---|---|---|---|---|
+| `BOUGHT_TOGETHER` | Bought together with {name} | the viewed or bought product | only for a substitute of that product: “, another {category} product” | — |
+| `STORE_PICK` | Picked by the store to go with {name} | as above | as above | — |
+| `SAME_CATEGORY` | Also in {name} | the category | — | — |
+| `BOUGHT_BEFORE` | Bought {count} time(s) | — | — | completed and paid orders with this product in the last 90 days, without refunded ones |
+
+Use `reason` only when `reasonType` is missing or unknown.
+
 Guest history stays in sessionStorage of the current tab. Only a direct sign-in transfers that tab's history. Passive tabs discard their copies. Signed-in history uses browser storage scoped by account and Store for seven days inclusive. Sign-out clears it. A shared open tab can expose a shared guest history. A product view may be missed if the customer leaves the detail page before the Store home response confirms availability.
 
 See [the ranking and privacy decision](../decisions/2026-12-29/DEC-20261229-01-customer-suggestions.md).

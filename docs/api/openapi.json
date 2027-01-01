@@ -12386,6 +12386,25 @@
           "reason": {
             "type": "string"
           },
+          "reasonType": {
+            "type": "string",
+            "enum": [
+              "BOUGHT_TOGETHER",
+              "STORE_PICK",
+              "SAME_CATEGORY",
+              "BOUGHT_BEFORE"
+            ]
+          },
+          "reasonName": {
+            "type": "string"
+          },
+          "reasonCategory": {
+            "type": "string"
+          },
+          "reasonCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "interactionKey": {
             "type": "string"
           }

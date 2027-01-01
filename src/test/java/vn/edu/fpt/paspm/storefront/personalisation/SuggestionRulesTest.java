@@ -71,6 +71,24 @@ class SuggestionRulesTest {
         assertEquals(List.of(4,3),ids());
     }
 
+    @Test void eachReasonHasATypeAndTheFactsOfItsSentence() {
+        for (int i=1;i<=5;i++) add(i,1,true,1);
+        group(0,"HYBRID",8,1,6);
+        group(0,"BUSINESS",8,1,7);
+        group(5,"BEHAVIOR",5,5,9);
+        viewed=List.of(1);
+        purchases=List.of(new Purchase(10,1));
+        assertEquals(List.of(new Reason(ReasonType.BOUGHT_TOGETHER,"P1",null,null),
+                new Reason(ReasonType.STORE_PICK,"P1",null,null),
+                new Reason(ReasonType.SAME_CATEGORY,"Coffee",null,null),
+                new Reason(ReasonType.SAME_CATEGORY,"Coffee",null,null)),run().forYou().stream().map(Pick::why).toList());
+        assertEquals(new Reason(ReasonType.BOUGHT_BEFORE,null,null,1),run().buyAgain().get(0).why());
+        assertEquals("Bought 1 time",run().buyAgain().get(0).reason());
+        viewed=List.of(2);
+        assertEquals(new Reason(ReasonType.BOUGHT_TOGETHER,"P1","Coffee",null),run().forYou().get(0).why());
+        assertEquals("Bought together with P1, another Coffee product",run().forYou().get(0).reason());
+    }
+
     @Test void broadCategoryAndFillingLimits() {
         for(int i=1;i<=10;i++) add(i,1,true,i==2?2:1);
         assertEquals(List.of(2,10,9,8),ids());
@@ -98,7 +116,7 @@ class SuggestionRulesTest {
         viewed = List.of(1,2);
         group(0,"HYBRID",5,1,2);
         assertTrue(ids().isEmpty());
-        assertEquals(List.of(new Pick(1,0,"Bought 2 times")), run().buyAgain());
+        assertEquals(List.of(new Pick(1,0,new Reason(ReasonType.BOUGHT_BEFORE,null,null,2))), run().buyAgain());
         cart = List.of(1);
         assertTrue(run().buyAgain().isEmpty());
     }
