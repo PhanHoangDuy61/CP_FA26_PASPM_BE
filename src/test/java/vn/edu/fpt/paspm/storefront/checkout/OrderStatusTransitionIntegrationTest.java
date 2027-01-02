@@ -62,9 +62,9 @@ class OrderStatusTransitionIntegrationTest {
     @Autowired UserRepository users;
     @Autowired ObjectMapper json;
 
-    private int storeId;
+    int storeId;
     private String slug;
-    private String admin;
+    String admin;
     private int product;
 
     @BeforeEach
@@ -115,6 +115,181 @@ class OrderStatusTransitionIntegrationTest {
         assertEquals(10, remaining(product));
     }
 
+    /** The history key of the expiry is already taken, so closing this order fails every time. */
+    private void blockExpiry(long orderId) {
+        jdbc.update("""
+                INSERT INTO customer_order_status_history(store_id,order_id,actor_type,from_status,to_status,idempotency_key)
+                VALUES (?,?,'SYSTEM','PENDING_PAYMENT','EXPIRED',?)
+                """, storeId, orderId, "expiry-" + orderId);
+    }
+
+    private void unblockExpiry(long orderId) {
+        jdbc.update("DELETE FROM customer_order_status_history WHERE order_id=? AND idempotency_key=?",
+                orderId, "expiry-" + orderId);
+    }
+
+    void overdueSince(long orderId, int seconds) {
+        expireHoldDeadline(orderId);
+        jdbc.update("UPDATE customer_order SET expires_at=? WHERE order_id=?",
+                Timestamp.from(Instant.now().minusSeconds(seconds)), orderId);
+    }
+
+    String storedStatus(long orderId) {
+        return jdbc.queryForObject("SELECT fulfillment_status FROM customer_order WHERE order_id=?", String.class, orderId);
+    }
+
+    int expiryRecords(long orderId) {
+        return jdbc.queryForObject("""
+                SELECT (SELECT COUNT(*) FROM customer_order_status_history WHERE order_id=? AND to_status='EXPIRED') * 100
+                     + (SELECT COUNT(*) FROM notification_inbox WHERE entity_id=? AND event_type='ORDER_EXPIRED')
+                """, Integer.class, orderId, orderId);
+    }
+
+    /** Copies of one order, without items or a hold. */
+    List<Long> copies(long source, int count) {
+        var ids = new java.util.ArrayList<Long>();
+        for (int n = 0; n < count; n++) {
+            jdbc.update("""
+                    INSERT INTO checkout_quote(store_id,customer_user_id,cart_id,cart_version,currency,status,quoted_at,expires_at,
+                        subtotal,savings,total_amount)
+                    SELECT q.store_id,q.customer_user_id,q.cart_id,q.cart_version,q.currency,q.status,q.quoted_at,q.expires_at,
+                        q.subtotal,q.savings,q.total_amount
+                    FROM checkout_quote q JOIN customer_order o ON o.quote_id=q.quote_id WHERE o.order_id=?
+                    """, source);
+            String key = UUID.randomUUID().toString();
+            jdbc.update("""
+                    INSERT INTO customer_order(store_id,customer_user_id,quote_id,idempotency_key,subtotal,savings,total_amount,
+                        expires_at,payment_method)
+                    SELECT store_id,customer_user_id,(SELECT MAX(quote_id) FROM checkout_quote),?,subtotal,savings,total_amount,
+                        expires_at,payment_method
+                    FROM customer_order WHERE order_id=?
+                    """, key, source);
+            ids.add(jdbc.queryForObject("SELECT order_id FROM customer_order WHERE idempotency_key=?", Long.class, key));
+        }
+        return ids;
+    }
+
+    @Test
+    void anOrderThatAlwaysFailsDoesNotStopLaterOrders() throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(PendingOrderExpiry.class);
+        var logged = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        logged.start();
+        var level = logger.getLevel();
+        logger.setLevel(ch.qos.logback.classic.Level.WARN);
+        logger.addAppender(logged);
+        long failing = unpaidOrder(1), second = unpaidOrder(1), third = unpaidOrder(1);
+        overdueSince(failing, 7200);
+        overdueSince(second, 7100);
+        overdueSince(third, 7000);
+        blockExpiry(failing);
+        try {
+            expiry.sweep();
+            assertEquals(List.of("PENDING_PAYMENT", "EXPIRED", "EXPIRED"),
+                    Stream.of(failing, second, third).map(this::storedStatus).toList());
+            assertEquals("HELD", reservationStatus(failing));
+            assertEquals(List.of(101, 101), Stream.of(second, third).map(this::expiryRecords).toList());
+            assertEquals(List.of("Could not close overdue order " + failing + " of Store " + storeId + "."), logged.list.stream()
+                    .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .filter(text -> text.contains(" " + failing + " ")).distinct().toList());
+            logged.list.forEach(event -> org.junit.jupiter.api.Assertions.assertNull(event.getThrowableProxy()));
+        } finally {
+            logger.detachAppender(logged);
+            logger.setLevel(level);
+            unblockExpiry(failing);
+        }
+        expiry.sweep();
+        expiry.sweep();
+        assertEquals(List.of(101, 101, 101), Stream.of(failing, second, third).map(this::expiryRecords).toList());
+        assertEquals("EXPIRED", reservationStatus(failing));
+        assertEquals(1L, version(failing));
+    }
+
+    @Test
+    void moreFailingOrdersThanOnePageDoNotHideNewerOnes() throws Exception {
+        long newer = unpaidOrder(1);
+        overdueSince(newer, 9000);
+        var failing = copies(newer, 105);
+        // Equal deadlines on both sides of a page end are told apart by order ID.
+        for (long id : failing) blockExpiry(id);
+        overdueSince(newer, 7000);
+        try {
+            expiry.sweep();
+            assertEquals("EXPIRED", storedStatus(newer));
+            assertEquals(101, expiryRecords(newer));
+            assertEquals(Set.of("PENDING_PAYMENT"), failing.stream().map(this::storedStatus)
+                    .collect(java.util.stream.Collectors.toSet()));
+        } finally {
+            failing.forEach(id -> forceState(id, "CANCELLED", "UNPAID"));
+        }
+    }
+
+    @Test
+    void aSweepThatReachesItsLimitContinuesInTheNextOne() throws Exception {
+        long newer = unpaidOrder(1);
+        overdueSince(newer, 9000);
+        var failing = copies(newer, 7);
+        for (long id : failing) blockExpiry(id);
+        overdueSince(newer, 7000);
+        try {
+            expiry.sweep(2, 4);
+            expiry.sweep(2, 4);
+            assertEquals("EXPIRED", storedStatus(newer));
+            assertEquals(101, expiryRecords(newer));
+        } finally {
+            failing.forEach(id -> forceState(id, "CANCELLED", "UNPAID"));
+            expiry.sweep(); // The second sweep also stopped at its limit, so this one goes back to the oldest order.
+        }
+    }
+
+    @Test
+    void everyOrderFilterKeepsTheEffectiveStatusOrderAndPaging() throws Exception {
+        String customer = token("END_CUSTOMER", null);
+        long source = unpaidOrder(customer, product, 1);
+        var ids = new java.util.ArrayList<>(copies(source, 16));
+        ids.add(source);
+        var shown = new java.util.HashMap<Long, String>();
+        var now = Instant.now();
+        for (int n = 0; n < ids.size(); n++) {
+            // Two orders of each status, and three overdue ones that no sweep has closed yet; creation times repeat.
+            String status = n < 14 ? STATUSES.get(n % 7) : "PENDING_PAYMENT";
+            jdbc.update("UPDATE customer_order SET fulfillment_status=?,created_at=?,expires_at=? WHERE order_id=?", status,
+                    Timestamp.from(now.minusSeconds(n % 5)), Timestamp.from(now.plusSeconds(n < 14 ? 3600 : -5)), ids.get(n));
+            shown.put(ids.get(n), n < 14 ? status : "EXPIRED");
+        }
+        var created = new java.util.HashMap<Long, Integer>();
+        for (int n = 0; n < ids.size(); n++) created.put(ids.get(n), n % 5);
+        var newest = ids.stream().sorted(java.util.Comparator.<Long>comparingInt(created::get)
+                .thenComparing(java.util.Comparator.reverseOrder())).toList();
+        var groups = new java.util.LinkedHashMap<String, Set<String>>();
+        groups.put("?filter=ALL", Set.copyOf(STATUSES));
+        groups.put("?filter=IN_PROGRESS", Set.of("PENDING_PAYMENT", "CONFIRMED", "PREPARING", "READY"));
+        groups.put("?filter=COMPLETED", Set.of("COMPLETED"));
+        groups.put("?filter=CANCELLED", Set.of("CANCELLED", "EXPIRED"));
+        for (String status : STATUSES) groups.put("?status=" + status, Set.of(status));
+        try {
+            for (var group : groups.entrySet()) {
+                boolean own = group.getKey().startsWith("?filter");
+                String url = (own ? checkoutUrl() + "/orders" : "/api/store/orders") + group.getKey();
+                var expected = newest.stream().filter(id -> group.getValue().contains(shown.get(id))).toList();
+                for (int size : List.of(2, 100)) {
+                    var read = new java.util.ArrayList<Long>();
+                    for (int page = 0; page <= expected.size() / size; page++) {
+                        var rows = json.readTree(mvc.perform(get(url + "&pageSize=" + size + "&page=" + page)
+                                        .header("Authorization", "Bearer " + (own ? customer : admin)))
+                                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                        for (var row : rows) {
+                            read.add(row.path("orderId").asLong());
+                            assertEquals(shown.get(row.path("orderId").asLong()), row.path("fulfillmentStatus").asText());
+                        }
+                    }
+                    assertEquals(expected, read, url + " by " + size);
+                }
+            }
+        } finally {
+            ids.forEach(id -> forceState(id, "CANCELLED", "UNPAID"));
+        }
+    }
+
     @Test void pickupHoldPreviewHistoryAndExpiredFilter() throws Exception {
         String customer = token("END_CUSTOMER", null);
         long id = unpaidOrder(customer, product, 3);
@@ -155,6 +330,27 @@ class OrderStatusTransitionIntegrationTest {
                 .andExpect(jsonPath("$.history[1].reason").value(reason))
                 .andExpect(jsonPath("$.history[1].note").value("Demo"))
                 .andExpect(jsonPath("$.history[1].actorId").doesNotExist());
+    }
+
+    @Test
+    void aBlankCancellationNoteIsTheSameAsNoNote() throws Exception {
+        String body = "{\"expectedVersion\":0,\"status\":\"CANCELLED\",\"reason\":\"%s\"%s}";
+        var same = List.of("", ",\"note\":null", ",\"note\":\"\"", ",\"note\":\"  \\t \"");
+        for (String first : same) {
+            long id = unpaidOrder(1);
+            for (String note : java.util.stream.Stream.concat(Stream.of(first), same.stream()).toList()) {
+                mvc.perform(statusRequest(id, admin, 0, "CANCELLED", "blank").content(body.formatted("OUT_OF_STOCK", note)))
+                        .andExpect(status().isOk());
+            }
+            assertEquals(List.of("none"), jdbc.queryForList("""
+                    SELECT COALESCE(cancellation_note,'none') FROM customer_order_status_history WHERE order_id=?
+                    """, String.class, id));
+            mvc.perform(statusRequest(id, admin, 0, "CANCELLED", "blank").content(body.formatted("OUT_OF_STOCK", ",\"note\":\"Demo\"")))
+                    .andExpect(status().isConflict());
+        }
+        long other = unpaidOrder(1);
+        mvc.perform(statusRequest(other, admin, 0, "CANCELLED", "blank").content(body.formatted("OTHER", ",\"note\":\"   \"")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -468,7 +664,7 @@ class OrderStatusTransitionIntegrationTest {
                 .content(json.writeValueAsString("CANCELLED".equals(target) ? Map.of("expectedVersion",version,"status",target,"reason","CUSTOMER_REQUEST") : Map.of("expectedVersion", version, "status", target)));
     }
 
-    private long unpaidOrder(int quantity) throws Exception {
+    long unpaidOrder(int quantity) throws Exception {
         return unpaidOrder(product, quantity);
     }
 
@@ -564,7 +760,7 @@ class OrderStatusTransitionIntegrationTest {
                 Integer.class, storeId, Long.toString(orderId));
     }
 
-    private String reservationStatus(long orderId) {
+    String reservationStatus(long orderId) {
         return jdbc.queryForObject("SELECT status FROM inventory_reservation WHERE order_id=?", String.class, orderId);
     }
 

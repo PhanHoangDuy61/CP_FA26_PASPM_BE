@@ -227,9 +227,9 @@ public class CheckoutService {
         int storeId = requireStore(slug).id();
         String clause = switch (filter) {
             case "ALL" -> "";
-            case "IN_PROGRESS" -> " AND effective_status IN ('PENDING_PAYMENT','CONFIRMED','PREPARING','READY')";
-            case "COMPLETED" -> " AND effective_status='COMPLETED'";
-            case "CANCELLED" -> " AND effective_status IN ('CANCELLED','EXPIRED')";
+            case "IN_PROGRESS" -> " AND (fulfillment_status IN ('CONFIRMED','PREPARING','READY') OR (" + OPEN + "))";
+            case "COMPLETED" -> " AND fulfillment_status='COMPLETED'";
+            case "CANCELLED" -> " AND (fulfillment_status IN ('CANCELLED','EXPIRED') OR (" + OVERDUE + "))";
             default -> throw new ApiException(400, "Invalid order filter");
         };
         return orderSummaries("store_id=? AND customer_user_id=?" + clause, storeId, customerId, page, pageSize);
@@ -239,10 +239,17 @@ public class CheckoutService {
     public List<OrderSummary> storeOrders(int storeId, int page, int pageSize, String status) {
         if (status != null && !List.of("PENDING_PAYMENT","CONFIRMED","PREPARING","READY","COMPLETED","CANCELLED","EXPIRED")
                 .contains(status)) throw new ApiException(400, "Invalid order status filter");
-        String filter = "store_id=?" + (status == null ? "" : " AND effective_status=?");
-        return status == null
-                ? orderSummaries(filter, storeId, page, pageSize)
-                : orderSummaries(filter, storeId, status, page, pageSize);
+        if (status == null) return orderSummaries("store_id=?", storeId, page, pageSize);
+        if ("EXPIRED".equals(status)) {
+            // Each half reads one status in index order; an OR would sort every expired order of the Store.
+            String half = "(SELECT * FROM customer_order WHERE store_id=" + storeId
+                    + " AND %s ORDER BY created_at DESC,order_id DESC LIMIT "
+                    + ((long) pageOffset(page, pageSize) + pageSize) + ")";
+            return orderSummariesFrom("(" + half.formatted("fulfillment_status='EXPIRED'") + " UNION ALL "
+                    + half.formatted(OVERDUE) + ") expired", "store_id=?", storeId, page, pageSize);
+        }
+        return orderSummaries("store_id=? AND " + ("PENDING_PAYMENT".equals(status) ? OPEN
+                : "fulfillment_status='" + status + "'"), storeId, page, pageSize);
     }
 
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -411,11 +418,13 @@ public class CheckoutService {
 
     @Transactional(noRollbackFor = ExpiredOrderException.class)
     public OrderView updateStatus(int storeId, long orderId, int actorId, long expectedVersion,
-            String status, String idempotencyKey, String reason, String note) {
+            String status, String idempotencyKey, String reason, String requestedNote) {
+        // A note without text is no note, also when the same request is sent again.
+        String note = requestedNote == null || requestedNote.isBlank() ? null : requestedNote;
         boolean cancel = "CANCELLED".equals(status);
         if (cancel ? reason == null || !List.of("OUT_OF_STOCK","CUSTOMER_REQUEST","NOT_COLLECTED","OTHER").contains(reason)
-                || ("OTHER".equals(reason) && (note == null || note.isBlank())) || (note != null && note.length() > 200)
-                : reason != null || note != null) {
+                || ("OTHER".equals(reason) && note == null) || (note != null && note.length() > 200)
+                : reason != null || requestedNote != null) {
             throw new ApiException(400, "Invalid store cancellation reason or note");
         }
         jdbc.query("""
@@ -1055,7 +1064,15 @@ public class CheckoutService {
         return page * size;
     }
 
+    /** A pending order that no sweep has closed yet is shown as expired. Stored columns keep the indexes usable. */
+    private static final String OPEN = "fulfillment_status='PENDING_PAYMENT' AND expires_at>CURRENT_TIMESTAMP(6)";
+    private static final String OVERDUE = "fulfillment_status='PENDING_PAYMENT' AND expires_at<=CURRENT_TIMESTAMP(6)";
+
     private List<OrderSummary> orderSummaries(String filter, Object... args) {
+        return orderSummariesFrom("customer_order", filter, args);
+    }
+
+    private List<OrderSummary> orderSummariesFrom(String source, String filter, Object... args) {
         int page = (Integer) args[args.length - 2];
         int size = (Integer) args[args.length - 1];
         int offset = pageOffset(page, size);
@@ -1064,12 +1081,10 @@ public class CheckoutService {
         all[queryArgs.length] = size;
         all[queryArgs.length + 1] = offset;
         var orders = jdbc.query("""
-                SELECT * FROM (
-                    SELECT o.*, CASE WHEN fulfillment_status='PENDING_PAYMENT' AND expires_at<=CURRENT_TIMESTAMP(6)
-                        THEN 'EXPIRED' ELSE fulfillment_status END AS effective_status
-                    FROM customer_order o
-                ) effective WHERE %s ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?
-                """.formatted(filter),
+                SELECT order_id,payment_status,total_amount,created_at,expires_at,version,payment_method,
+                  CASE WHEN %s THEN 'EXPIRED' ELSE fulfillment_status END AS effective_status
+                FROM %s WHERE %s ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?
+                """.formatted(OVERDUE, source, filter),
                 (rs, row) -> new OrderSummary(rs.getLong("order_id"), rs.getString("effective_status"), rs.getString("payment_status"),
                         rs.getBigDecimal("total_amount"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant(),
                         rs.getLong("version"), method(rs), null, null, 0, 0), all);

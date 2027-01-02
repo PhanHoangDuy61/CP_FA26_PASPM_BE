@@ -85,7 +85,7 @@ public class ShelfService {
                 }
             }
             var ranked = groups.values().stream();
-            if (snapshot == null) {
+            if (active == null && snapshot == null) {
                 var timely = new HashSet<>(repository.timelyProducts(store.id(), today));
                 ranked = ranked.sorted(Comparator.<List<ProductRow>>comparingLong(rows ->
                         rows.stream().filter(row -> timely.contains(row.id())).count())
