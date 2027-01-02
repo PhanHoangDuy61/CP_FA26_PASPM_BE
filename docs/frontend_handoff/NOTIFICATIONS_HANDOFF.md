@@ -47,6 +47,7 @@ S = SYSTEM_ADMIN, M = MERCHANDISER, A = STORE_ADMIN, C = END_CUSTOMER. M và A c
 | PAYMENT_REQUIRED | C | ORDER / orderId | Tạo mới yêu cầu SePay đang chờ. Mở thanh toán, gọi GET payment trước khi hiện QR. Không phát khi tái sử dụng yêu cầu hoặc trả tại quầy. |
 | ORDER_PAYMENT_SUCCEEDED | C | ORDER / orderId | Đơn chuyển PAID. Không phát khi chỉ nhận webhook hoặc cần đối soát. |
 | ORDER_COMPLETED | C | ORDER / orderId | Đã hoàn tất giao nhận. |
+| ORDER_EXPIRED | C | ORDER / orderId | Once when a pending order expires, for either payment method. |
 | ORDER_CANCELLED | C | ORDER / orderId | Đơn chuyển CANCELLED. Không tự đổi EXPIRED thành CANCELLED. |
 
 Đơn của C mở theo storeSlug và orderId. A mở theo orderId trong Store hiện tại. Với thông báo thanh toán cũ, nếu đã trả, hủy, hết hạn hoặc cần đối soát thì không cho chuyển thêm. Tin cũ giữ nguyên nội dung lịch sử. Kiểu chưa biết vẫn hiển thị và đánh dấu đọc được, không tự tạo URL.
@@ -74,6 +75,6 @@ S = SYSTEM_ADMIN, M = MERCHANDISER, A = STORE_ADMIN, C = END_CUSTOMER. M và A c
 ## 6. Ngôn ngữ và phiên trên trang khách hàng (DEC-20270101-02)
 
 - Trên trang khách, mọi chữ của chuông và bảng theo nút EN | VI, kể cả giờ tương đối và ngày. Trang nhân viên luôn là tiếng Anh. API không đổi.
-- Với tiếng Việt, FE viết `title` và `message` từ `type` và số đơn (`entityId`) cho ORDER_CREATED, ORDER_PREPARING, ORDER_READY, ORDER_COMPLETED, ORDER_CANCELLED, PAYMENT_REQUIRED và ORDER_PAYMENT_SUCCEEDED. Với tiếng Anh, type lạ hoặc không có số đơn, hiện nguyên văn chữ của server.
+- Với tiếng Việt, FE viết `title` và `message` từ `type` và số đơn (`entityId`) cho ORDER_CREATED, ORDER_PREPARING, ORDER_READY, ORDER_COMPLETED, ORDER_CANCELLED, ORDER_EXPIRED, PAYMENT_REQUIRED và ORDER_PAYMENT_SUCCEEDED. Với tiếng Anh, type lạ hoặc không có số đơn, hiện nguyên văn chữ của server.
 - Lần đọc nền (mỗi 30 giây và khi quay lại tab) không được dùng lượt làm mới phiên. Server chỉ cho 30 lượt trong 15 phút. Gặp 401 thì bỏ qua lần đọc đó. Dừng hẳn khi khách đăng xuất.
 - Chuông trên trang khách cao và rộng 44 px. Bảng nằm trọn trong màn hình ở 320 px.

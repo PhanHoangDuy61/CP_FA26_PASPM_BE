@@ -219,32 +219,86 @@ public class CheckoutService {
 
     @Transactional(readOnly = true)
     public List<OrderSummary> customerOrders(String slug, int customerId, int page, int pageSize) {
+        return customerOrders(slug, customerId, page, pageSize, "ALL");
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderSummary> customerOrders(String slug, int customerId, int page, int pageSize, String filter) {
         int storeId = requireStore(slug).id();
-        return orderSummaries("store_id=? AND customer_user_id=?", storeId, customerId, page, pageSize);
+        String clause = switch (filter) {
+            case "ALL" -> "";
+            case "IN_PROGRESS" -> " AND (fulfillment_status IN ('CONFIRMED','PREPARING','READY') OR (" + OPEN + "))";
+            case "COMPLETED" -> " AND fulfillment_status='COMPLETED'";
+            case "CANCELLED" -> " AND (fulfillment_status IN ('CANCELLED','EXPIRED') OR (" + OVERDUE + "))";
+            default -> throw new ApiException(400, "Invalid order filter");
+        };
+        return orderSummaries("store_id=? AND customer_user_id=?" + clause, storeId, customerId, page, pageSize);
     }
 
     @Transactional(readOnly = true)
     public List<OrderSummary> storeOrders(int storeId, int page, int pageSize, String status) {
         if (status != null && !List.of("PENDING_PAYMENT","CONFIRMED","PREPARING","READY","COMPLETED","CANCELLED","EXPIRED")
                 .contains(status)) throw new ApiException(400, "Invalid order status filter");
-        String filter = "store_id=?" + (status == null ? "" : " AND fulfillment_status=?");
-        return status == null
-                ? orderSummaries(filter, storeId, page, pageSize)
-                : orderSummaries(filter, storeId, status, page, pageSize);
+        if (status == null) return orderSummaries("store_id=?", storeId, page, pageSize);
+        if ("EXPIRED".equals(status)) {
+            // Each half reads one status in index order; an OR would sort every expired order of the Store.
+            String half = "(SELECT * FROM customer_order WHERE store_id=" + storeId
+                    + " AND %s ORDER BY created_at DESC,order_id DESC LIMIT "
+                    + ((long) pageOffset(page, pageSize) + pageSize) + ")";
+            return orderSummariesFrom("(" + half.formatted("fulfillment_status='EXPIRED'") + " UNION ALL "
+                    + half.formatted(OVERDUE) + ")", "store_id=?", storeId, page, pageSize);
+        }
+        return orderSummaries("store_id=? AND " + ("PENDING_PAYMENT".equals(status) ? OPEN
+                : "fulfillment_status='" + status + "'"), storeId, page, pageSize);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrderDetail getCustomerOrderDetail(String slug, int customerId, long orderId) {
         int storeId = requireStore(slug).id();
-        var order = customerOrder(storeId, customerId, orderId);
-        return new OrderDetail(order, contactOf(storeId, orderId));
+        lockOrder(storeId, customerId, orderId);
+        return detail(storeId, customerOrder(storeId, customerId, orderId), true);
     }
 
-    /** DEC-20261230-02: without {@code withContact} the contact columns are not read at all. */
-    @Transactional(readOnly = true)
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrderDetail getStoreOrderDetail(int storeId, long orderId, boolean withContact) {
-        var order = storeOrder(storeId, orderId);
-        return new OrderDetail(order, withContact ? contactOf(storeId, orderId) : null);
+        lockStoreOrder(storeId, orderId);
+        return detail(storeId, storeOrder(storeId, orderId), withContact);
+    }
+
+    private PickupLocation location(int store) {
+        return jdbc.queryForObject("SELECT name,address,phone FROM store WHERE store_id=?",
+                (rs,n) -> new PickupLocation(rs.getString(1),rs.getString(2),rs.getString(3)), store);
+    }
+
+    private OrderDetail detail(int store, OrderView order, boolean withContact) {
+        long id = order.orderId();
+        if (expireIfNeeded(store, id, order)) order = storeOrder(store, id);
+        List<StatusEvent> events = new ArrayList<>();
+        events.add(new StatusEvent("PENDING_PAYMENT", order.createdAt(), "CUSTOMER", null, null));
+        events.addAll(jdbc.query("""
+                SELECT h.to_status,h.created_at,
+                  CASE WHEN h.actor_type='SYSTEM' THEN 'SYSTEM'
+                       WHEN h.actor_user_id=o.customer_user_id THEN 'CUSTOMER' ELSE 'STORE' END,
+                  h.cancellation_reason,h.cancellation_note
+                FROM customer_order_status_history h JOIN customer_order o
+                    ON h.store_id=o.store_id AND h.order_id=o.order_id
+                WHERE h.store_id=? AND h.order_id=? ORDER BY h.history_id
+                """, (rs,n) -> new StatusEvent(rs.getString(1),rs.getTimestamp(2).toInstant(),
+                        rs.getString(3),rs.getString(4),rs.getString(5)), store,id));
+        return new OrderDetail(order, withContact ? contactOf(store,id) : null, location(store), List.copyOf(events));
+    }
+
+    private void lockStoreOrder(int store, long id) {
+        jdbc.queryForList("SELECT order_id FROM customer_order WHERE store_id=? AND order_id=? FOR UPDATE", store, id);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void expirePending(int store, long id) {
+        var locked = jdbc.queryForList("""
+                SELECT order_id FROM customer_order WHERE store_id=? AND order_id=?
+                  AND fulfillment_status='PENDING_PAYMENT' AND expires_at<=CURRENT_TIMESTAMP(6) FOR UPDATE
+                """, store,id);
+        if (!locked.isEmpty()) expireIfNeeded(store,id,storeOrder(store,id));
     }
 
     private PickupContact contactOf(int storeId, long orderId) {
@@ -359,6 +413,20 @@ public class CheckoutService {
     @Transactional(noRollbackFor = ExpiredOrderException.class)
     public OrderView updateStatus(int storeId, long orderId, int actorId, long expectedVersion,
             String status, String idempotencyKey) {
+        return updateStatus(storeId,orderId,actorId,expectedVersion,status,idempotencyKey,null,null);
+    }
+
+    @Transactional(noRollbackFor = ExpiredOrderException.class)
+    public OrderView updateStatus(int storeId, long orderId, int actorId, long expectedVersion,
+            String status, String idempotencyKey, String reason, String requestedNote) {
+        // A note without text is no note, also when the same request is sent again.
+        String note = requestedNote == null || requestedNote.isBlank() ? null : requestedNote;
+        boolean cancel = "CANCELLED".equals(status);
+        if (cancel ? reason == null || !List.of("OUT_OF_STOCK","CUSTOMER_REQUEST","NOT_COLLECTED","OTHER").contains(reason)
+                || ("OTHER".equals(reason) && note == null) || (note != null && note.length() > 200)
+                : reason != null || requestedNote != null) {
+            throw new ApiException(400, "Invalid store cancellation reason or note");
+        }
         jdbc.query("""
                 SELECT order_id FROM customer_order WHERE store_id=? AND order_id=? FOR UPDATE
                 """, (rs, row) -> rs.getLong(1), storeId, orderId).stream().findFirst()
@@ -370,6 +438,11 @@ public class CheckoutService {
                 .stream().findFirst().orElse(null);
         if (prior != null) {
             if (!prior.equals(status)) throw idempotencyConflict();
+            if (cancel && !jdbc.queryForObject("""
+                    SELECT cancellation_reason,cancellation_note FROM customer_order_status_history
+                    WHERE store_id=? AND order_id=? AND idempotency_key=?
+                    """, (rs,n) -> reason.equals(rs.getString(1)) && java.util.Objects.equals(note,rs.getString(2)),
+                    storeId, orderId, idempotencyKey)) throw idempotencyConflict();
             return storeOrder(storeId, orderId);
         }
         OrderView order = storeOrder(storeId, orderId);
@@ -393,6 +466,10 @@ public class CheckoutService {
                             requireUnexpiredPending(storeId, orderId, order);
                         }
                         changeOrderStatus(storeId, orderId, actorId, expectedVersion, status, idempotencyKey);
+                        jdbc.update("""
+                                UPDATE customer_order_status_history SET cancellation_reason=?, cancellation_note=?
+                                WHERE store_id=? AND order_id=? AND idempotency_key=?
+                                """, reason,note,storeId,orderId,idempotencyKey);
                         jdbc.update("""
                                 UPDATE inventory_reservation SET status='RELEASED',version=version+1
                                 WHERE store_id=? AND order_id=? AND status='HELD'
@@ -672,6 +749,7 @@ public class CheckoutService {
                         UPDATE inventory_reservation SET status='EXPIRED',version=version+1
                         WHERE store_id=? AND reservation_id=? AND status='HELD'
                         """, attempt.storeId(), reservation.reservationId());
+                inbox.order(attempt.storeId(), attempt.orderId(), ORDER_EXPIRED, 0);
             }
             return new TransferResult(eventId, "MANUAL_REVIEW", false);
         }
@@ -898,6 +976,7 @@ public class CheckoutService {
                         from_status,to_status,idempotency_key)
                     VALUES (?,?,NULL,'SYSTEM','PENDING_PAYMENT','EXPIRED',?)
                     """, storeId, orderId, "expiry-" + orderId);
+            inbox.order(storeId, orderId, ORDER_EXPIRED, 0);
             jdbc.update("""
                     UPDATE inventory_reservation SET status='EXPIRED',version=version+1
                     WHERE store_id=? AND order_id=? AND status='HELD'
@@ -963,12 +1042,14 @@ public class CheckoutService {
                         rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant(), rs.getLong("version"), List.of(), method(rs)),
                 args).stream().findFirst().orElseThrow(() -> new ApiException(404, "Order not found"));
         List<OrderItem> items = jdbc.query("""
-                SELECT product_id,product_name,SUM(quantity) quantity,unit_price,
+                SELECT i.product_id,product_name,SUM(quantity) quantity,unit_price,
                     SUM(discount_amount) discount_amount,SUM(line_total) line_total
-                FROM customer_order_item WHERE store_id=? AND order_id=?
-                GROUP BY product_id,product_name,unit_price ORDER BY product_id,unit_price
+                 ,MAX(p.image_url)
+                FROM customer_order_item i LEFT JOIN product p USING(store_id,product_id)
+                WHERE i.store_id=? AND i.order_id=?
+                GROUP BY i.product_id,product_name,unit_price ORDER BY i.product_id,unit_price
                 """, (rs, row) -> new OrderItem(rs.getInt(1), rs.getString(2), rs.getInt(3),
-                rs.getBigDecimal(4), rs.getBigDecimal(5), rs.getBigDecimal(6)), args[0],
+                rs.getBigDecimal(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getString(7)), args[0],
                 args[args.length - 1]);
         return new OrderView(order.orderId(), order.fulfillmentStatus(), order.paymentStatus(), order.currency(),
                 order.subtotal(), order.savings(), order.totalAmount(), order.paidAmount(), order.createdAt(),
@@ -983,7 +1064,15 @@ public class CheckoutService {
         return page * size;
     }
 
+    /** A pending order that no sweep has closed yet is shown as expired. Stored columns keep the indexes usable. */
+    private static final String OPEN = "fulfillment_status='PENDING_PAYMENT' AND expires_at>CURRENT_TIMESTAMP(6)";
+    private static final String OVERDUE = "fulfillment_status='PENDING_PAYMENT' AND expires_at<=CURRENT_TIMESTAMP(6)";
+
     private List<OrderSummary> orderSummaries(String filter, Object... args) {
+        return orderSummariesFrom("customer_order", filter, args);
+    }
+
+    private List<OrderSummary> orderSummariesFrom(String source, String filter, Object... args) {
         int page = (Integer) args[args.length - 2];
         int size = (Integer) args[args.length - 1];
         int offset = pageOffset(page, size);
@@ -991,13 +1080,33 @@ public class CheckoutService {
         Object[] all = java.util.Arrays.copyOf(queryArgs, queryArgs.length + 2);
         all[queryArgs.length] = size;
         all[queryArgs.length + 1] = offset;
-        return jdbc.query("""
-                SELECT *
-                FROM customer_order WHERE""" + " " + filter
-                + " ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?",
-                (rs, row) -> new OrderSummary(rs.getLong("order_id"), rs.getString("fulfillment_status"), rs.getString("payment_status"),
+        var orders = jdbc.query("""
+                SELECT o.*, CASE WHEN %s THEN 'EXPIRED' ELSE fulfillment_status END AS effective_status
+                FROM %s o WHERE %s ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?
+                """.formatted(OVERDUE, source, filter),
+                (rs, row) -> new OrderSummary(rs.getLong("order_id"), rs.getString("effective_status"), rs.getString("payment_status"),
                         rs.getBigDecimal("total_amount"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant(),
-                        rs.getLong("version"), method(rs)), all);
+                        rs.getLong("version"), method(rs), null, null, 0, 0), all);
+        if (orders.isEmpty()) return orders;
+        var ids = new ArrayList<Object>();
+        ids.add(args[0]);
+        orders.forEach(o -> ids.add(o.orderId()));
+        record Preview(long id, String name, String image, int units, int products) {}
+        var previews = jdbc.query("""
+                SELECT i.order_id,i.product_name,p.image_url,SUM(i.quantity),i.product_id
+                FROM customer_order_item i LEFT JOIN product p ON p.store_id=i.store_id AND p.product_id=i.product_id
+                WHERE i.store_id=? AND i.order_id IN (%s)
+                GROUP BY i.order_id,i.product_id,i.product_name,p.image_url ORDER BY i.product_id
+                """.formatted(String.join(",", java.util.Collections.nCopies(orders.size(), "?"))),
+                (rs,n) -> new Preview(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getInt(4),1),ids.toArray())
+                .stream().collect(java.util.stream.Collectors.toMap(Preview::id, x -> x, (x,y) ->
+                        new Preview(x.id(),x.name(),x.image(),x.units()+y.units(),x.products()+1)));
+        return orders.stream().map(o -> {
+            var p = previews.get(o.orderId());
+            return p == null ? o : new OrderSummary(o.orderId(),o.fulfillmentStatus(),o.paymentStatus(),
+                    o.totalAmount(),o.createdAt(),o.expiresAt(),o.version(),o.paymentMethod(),
+                    p.name(),p.image(),p.units(),p.products());
+        }).toList();
     }
 
     private QuoteView quote(int storeId, int customerId, long quoteId) {
@@ -1009,15 +1118,16 @@ public class CheckoutService {
                 storeId, customerId, quoteId).stream().findFirst().orElseThrow();
         return new QuoteView(quoteId, (long) header[0], (String) header[1], (Instant) header[2],
                 (Instant) header[3], quoteItems(storeId, quoteId), (BigDecimal) header[4],
-                (BigDecimal) header[5], (BigDecimal) header[6]);
+                (BigDecimal) header[5], (BigDecimal) header[6], location(storeId));
     }
 
     private List<QuoteItem> quoteItems(int storeId, long quoteId) {
         return jdbc.query("""
-                SELECT product_id,product_name,quantity,unit_price,discount_amount,line_total
-                FROM checkout_quote_item WHERE store_id=? AND quote_id=? ORDER BY quote_item_id
+                SELECT i.product_id,product_name,quantity,unit_price,discount_amount,line_total
+                ,p.image_url FROM checkout_quote_item i LEFT JOIN product p USING(store_id,product_id)
+                WHERE i.store_id=? AND i.quote_id=? ORDER BY quote_item_id
                 """, (rs, row) -> new QuoteItem(rs.getInt(1),rs.getString(2),rs.getInt(3),
-                        rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6)), storeId, quoteId);
+                        rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getString(7)), storeId, quoteId);
     }
 
     private static boolean sameQuotePricing(List<QuoteItem> frozen, List<CartLineView> current) {

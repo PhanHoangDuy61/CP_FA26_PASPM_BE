@@ -78,12 +78,27 @@ public class ShelfService {
                 (ProductRow row) -> totals.getOrDefault(row.id(), BigDecimal.ZERO)).reversed()));
         List<Shelf> selected;
         if (home) {
-            selected = groups.values().stream().map(rows -> {
+            var highlighted = new HashSet<Integer>();
+            if (active == null) {
+                for (String key : List.of("PUSH_PRIORITY", "SEASONAL")) {
+                    repository.highlightProducts(store.id(), today, key).forEach(p -> highlighted.add(p.id()));
+                }
+            }
+            var ranked = groups.values().stream();
+            if (active == null && snapshot == null) {
+                var timely = new HashSet<>(repository.timelyProducts(store.id(), today));
+                ranked = ranked.sorted(Comparator.<List<ProductRow>>comparingLong(rows ->
+                        rows.stream().filter(row -> timely.contains(row.id())).count())
+                        .thenComparingInt(List::size).reversed());
+            }
+            selected = ranked.map(rows -> {
                 var first = rows.get(0);
                 var total = rows.stream().map(row -> totals.getOrDefault(row.id(), BigDecimal.ZERO))
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
+                var distinct = rows.stream().filter(row -> !highlighted.contains(row.id())).toList();
+                var visible = distinct.size() >= 4 ? distinct : rows;
                 return new Shelf(first.categoryId(), first.categoryName(), ShelfType.CATEGORY,
-                        rows.stream().limit(8).toList(), total);
+                        visible.stream().limit(8).toList(), total);
             }).sorted(Comparator.comparing(Shelf::total).reversed()).limit(HOME_LIMIT).toList();
         } else {
             var rows = rotate(categories, groups);

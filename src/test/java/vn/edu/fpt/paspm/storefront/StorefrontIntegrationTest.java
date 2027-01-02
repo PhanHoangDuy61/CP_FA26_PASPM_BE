@@ -717,6 +717,24 @@ class StorefrontIntegrationTest {
                 .andExpect(jsonPath("$[0].products[0].productId").value(b.get(2)));
     }
 
+    @Test void coldHomeCountsDistinctTimelyProductsAndProtectsTheMinimum() throws Exception {
+        int store = store("Timely", true);
+        shelfProducts(store, shelfCategory(store, "Alpha"), 7);
+        var small = shelfProducts(store, shelfCategory(store, "Beta"), 4);
+        var large = shelfProducts(store, shelfCategory(store, "Zulu"), 5);
+        var today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        for (int id : List.of(small.get(0), large.get(0))) {
+            jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", id);
+            jdbc.update("UPDATE inventory_batch SET expiry_date=?, push_day=? WHERE product_id=?", today.plusDays(2), today, id);
+        }
+        var rows = shelves("/api/storefront/" + slug(store) + "/category-shelves");
+        assertEquals(List.of("Zulu", "Beta", "Alpha"), List.of(
+                rows.at("/0/name").asText(), rows.at("/1/name").asText(), rows.at("/2/name").asText()));
+        assertEquals(4, rows.at("/0/products").size());
+        assertFalse(rows.at("/0/products").findValuesAsText("productId").contains(large.get(0).toString()));
+        assertTrue(rows.at("/1/products").findValuesAsText("productId").contains(small.get(0).toString()));
+    }
+
     @Test void coldShelvesUsePushDaySeasonThenNewestAndDominantTitle() throws Exception {
         int store = store("Cold start", true);
         var ids = shelfProducts(store, shelfCategory(store,"Fruit"),5);
@@ -944,12 +962,7 @@ class StorefrontIntegrationTest {
         }
     }
 
-    @Test void categoryShelvesUseNewestSnapshotForOperationalCampaign() throws Exception {
-        int store = store("Shelf operations", true), actor = user("MERCHANDISER", store);
-        var a = shelfProducts(store, shelfCategory(store, "A"), 4);
-        var b = shelfProducts(store, shelfCategory(store, "B"), 4);
-        frozenSale(store, snapshot(store, actor), a.get(0), 50, 1);
-        frozenSale(store, snapshot(store, actor), b.get(0), 4, 1);
+    private void operationalCampaign(int store, int actor) {
         jdbc.update("""
                 INSERT INTO campaign(store_id,name,created_by,campaign_source,priority_mode,priority_reference_date)
                 VALUES (?,'Test',?,'OPERATIONAL','COMBINED',CURRENT_DATE)
@@ -958,6 +971,35 @@ class StorefrontIntegrationTest {
         jdbc.update("INSERT INTO storefront_layout(store_id,campaign_id,role,status,version,name,created_by) VALUES (?,?,'A','READY',1,'A',?)", store,campaign,actor);
         long layout = jdbc.queryForObject("SELECT layout_id FROM storefront_layout WHERE campaign_id=?", Long.class,campaign);
         jdbc.update("UPDATE campaign SET layout_a_id=?,selected_layout_id=?,decision='KEEP_A',status='ACTIVE' WHERE campaign_id=?",layout,layout,campaign);
+    }
+
+    @Test void operationalCampaignWithoutSnapshotKeepsItsShelfOrder() throws Exception {
+        int store = store("Campaign without snapshot", true), actor = user("MERCHANDISER", store);
+        shelfProducts(store, shelfCategory(store, "Alpha"), 4);
+        shelfProducts(store, shelfCategory(store, "Beta"), 5);
+        var timely = shelfProducts(store, shelfCategory(store, "Zulu"), 6);
+        var today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        jdbc.update("UPDATE product SET requires_expiry=TRUE WHERE product_id=?", timely.get(5));
+        jdbc.update("UPDATE inventory_batch SET expiry_date=?, push_day=? WHERE product_id=?", today.plusDays(2), today, timely.get(5));
+        String path = "/api/storefront/" + slug(store) + "/category-shelves";
+        assertEquals(List.of("Zulu", "Beta", "Alpha"), shelfNames(path));
+        operationalCampaign(store, actor);
+        assertEquals(List.of("Alpha", "Beta", "Zulu"), shelfNames(path));
+        assertEquals(6, shelves(path).at("/2/products").size());
+    }
+
+    private List<String> shelfNames(String path) throws Exception {
+        return java.util.stream.StreamSupport.stream(shelves(path).spliterator(), false)
+                .map(row -> row.path("name").asText()).toList();
+    }
+
+    @Test void categoryShelvesUseNewestSnapshotForOperationalCampaign() throws Exception {
+        int store = store("Shelf operations", true), actor = user("MERCHANDISER", store);
+        var a = shelfProducts(store, shelfCategory(store, "A"), 4);
+        var b = shelfProducts(store, shelfCategory(store, "B"), 4);
+        frozenSale(store, snapshot(store, actor), a.get(0), 50, 1);
+        frozenSale(store, snapshot(store, actor), b.get(0), 4, 1);
+        operationalCampaign(store, actor);
         assertEquals("B", shelves("/api/storefront/" + slug(store) + "/category-shelves").at("/0/name").asText());
         String bearer = shelfCart(store, user("END_CUSTOMER", null), List.of(b.get(2)));
         String base = "/api/storefront/" + slug(store);

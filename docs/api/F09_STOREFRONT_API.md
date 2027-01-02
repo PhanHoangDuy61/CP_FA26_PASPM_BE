@@ -179,3 +179,7 @@ The two singular category routes accept `exclude` (up to eight comma-separated p
 On detail, visible related combo members are excluded before selecting S2 and S4. A combo never activates the FBT or cross-sell guard. A row with no remaining members is omitted. S1 may overlap For you and Buy again. S4 borrowing is evaluated per starting category. A different majority category does not prevent borrowing. ELECTRONICS and OTHER never borrow. Direct unplaced groups remain eligible independently of those restrictions.
 
 Selection rules are in [DEC-20261231-01](../decisions/2026-12-31/DEC-20261231-01-category-shelves.md).
+
+## Cold-start S1 · DEC-20270102-01
+
+Without a snapshot, sort qualifying categories by distinct sellable push-or-season count and sellable count descending, then name and ID ascending. With a snapshot retain total utility ordering. Without an active campaign, remove products in the first two highlight rows only when four or more members remain in that category. Ranking precedes exclusion. The public payload is unchanged.

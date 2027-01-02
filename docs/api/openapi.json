@@ -244,7 +244,8 @@
             "description": "Service configuration or required dependency unavailable"
           }
         },
-        "security": []
+        "security": [],
+        "description": "Up to three qualifying categories. Without a snapshot, the most timely and then best-stocked categories come first. Cold-start rows avoid repeating the first two highlights when at least four products remain."
       }
     },
     "/api/storefront/{storeSlug}/cart/related-products": {
@@ -11252,6 +11253,22 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "IN_PROGRESS",
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            },
+            "description": "Applied before pagination. CANCELLED includes expired orders."
           }
         ],
         "responses": {
@@ -12489,7 +12506,8 @@
               "PAYMENT_REQUIRED",
               "ORDER_PAYMENT_SUCCEEDED",
               "ORDER_COMPLETED",
-              "ORDER_CANCELLED"
+              "ORDER_CANCELLED",
+              "ORDER_EXPIRED"
             ],
             "type": "string"
           },
@@ -19398,6 +19416,12 @@
           },
           "lineTotal": {
             "type": "number"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -19444,6 +19468,9 @@
               "null"
             ],
             "readOnly": true
+          },
+          "pickup": {
+            "$ref": "#/components/schemas/PickupLocation"
           }
         }
       },
@@ -19485,6 +19512,58 @@
           }
         }
       },
+      "PickupLocation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StatusEvent": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "STORE",
+              "SYSTEM"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "OrderDetail": {
         "allOf": [
           {
@@ -19503,6 +19582,15 @@
                     "type": "null"
                   }
                 ]
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StatusEvent"
+                }
+              },
+              "pickup": {
+                "$ref": "#/components/schemas/PickupLocation"
               }
             }
           }
@@ -19562,6 +19650,12 @@
           },
           "lineTotal": {
             "type": "number"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -19765,17 +19859,33 @@
         "properties": {
           "expectedVersion": {
             "type": "integer",
-            "format": "int64", "minimum": 0
+            "format": "int64",
+            "minimum": 0
           },
           "status": {
             "type": "string",
             "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "OUT_OF_STOCK",
+              "CUSTOMER_REQUEST",
+              "NOT_COLLECTED",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
           }
         },
         "required": [
           "expectedVersion",
           "status"
-        ]
+        ],
+        "description": "Store cancellations require reason. OTHER also requires a nonblank note. Do not supply either field for other transitions."
       },
       "ReconciliationView": {
         "type": "object",
@@ -19836,6 +19946,26 @@
               "PAY_AT_PICKUP",
               "SEPAY_TRANSFER"
             ]
+          },
+          "firstProductName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstImageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
