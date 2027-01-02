@@ -246,7 +246,7 @@ public class CheckoutService {
                     + " AND %s ORDER BY created_at DESC,order_id DESC LIMIT "
                     + ((long) pageOffset(page, pageSize) + pageSize) + ")";
             return orderSummariesFrom("(" + half.formatted("fulfillment_status='EXPIRED'") + " UNION ALL "
-                    + half.formatted(OVERDUE) + ") expired", "store_id=?", storeId, page, pageSize);
+                    + half.formatted(OVERDUE) + ")", "store_id=?", storeId, page, pageSize);
         }
         return orderSummaries("store_id=? AND " + ("PENDING_PAYMENT".equals(status) ? OPEN
                 : "fulfillment_status='" + status + "'"), storeId, page, pageSize);
@@ -1081,9 +1081,8 @@ public class CheckoutService {
         all[queryArgs.length] = size;
         all[queryArgs.length + 1] = offset;
         var orders = jdbc.query("""
-                SELECT order_id,payment_status,total_amount,created_at,expires_at,version,payment_method,
-                  CASE WHEN %s THEN 'EXPIRED' ELSE fulfillment_status END AS effective_status
-                FROM %s WHERE %s ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?
+                SELECT o.*, CASE WHEN %s THEN 'EXPIRED' ELSE fulfillment_status END AS effective_status
+                FROM %s o WHERE %s ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?
                 """.formatted(OVERDUE, source, filter),
                 (rs, row) -> new OrderSummary(rs.getLong("order_id"), rs.getString("effective_status"), rs.getString("payment_status"),
                         rs.getBigDecimal("total_amount"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant(),
